@@ -1,0 +1,22 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Pre-commit (ruff, lockfile, file hygiene)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+      - name: Tests
+        # Exit code 5 = no tests collected (none yet); drop the "||" once tests exist.
+        run: uv run pytest || test $? -eq 5
