@@ -1,1 +1,62 @@
-# social-dilemma-inference
+# Social Dilemmas as Inference
+
+Control as inference for social dilemma games.
+Francisco Emiliano Lopez, Vivaik Malik, Kains Kavuluri.
+
+**Question.** Can an agent derived from a graphical model by control as inference (Levine 2018)
+learn to cooperate in social dilemmas, and how does it compare with Advantage Alignment
+(Duque et al. 2024) and a Bayesian theory-of-mind agent (Kleiman-Weiner et al. 2025)?
+
+Full proposal: [`docs/proposal.md`](docs/proposal.md). Decision log: [`docs/decisions.md`](docs/decisions.md).
+Working with an AI coding assistant: [`CLAUDE.md`](CLAUDE.md).
+
+## Plan
+
+| # | Step | Package | Status |
+|---|---|---|---|
+| 1 | Games: iterated Prisoner's Dilemma and Stag Hunt, Coin Game, Melting Pot adapter | `sdi/envs/` | not started |
+| 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | not started |
+| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | not started |
+| 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | not started |
+| 5 | Tournaments, metrics, figures | `sdi/evaluation/` | not started |
+
+## Setup
+
+Install [uv](https://docs.astral.sh/uv/) once, then:
+
+```bash
+uv sync                          # Python 3.12 + exact locked deps into .venv/
+uv run pre-commit install        # ruff + lockfile checks on every commit
+uv run pytest
+```
+
+Optional extras:
+
+```bash
+uv sync --extra torch            # or --extra jax; the backend is still undecided
+uv sync --extra meltingpot       # Linux or macOS
+```
+
+`uv.lock` pins every package version, so everyone and every machine gets the same
+environment. Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never
+`pip install`, and commit the updated `uv.lock`.
+
+Formatting and lint (`ruff`) run on every commit through pre-commit and again in CI; type checks
+(`ty`) are advisory. See `CLAUDE.md`.
+
+## Layout
+
+```
+sdi/               the package
+  envs/            games: matrix games, Coin Game, Melting Pot adapter
+  inference/       forward filtering, soft Bellman backup, variational inference
+  agents/          CaI agent, AdAlign and Bayesian ToM reproductions, RL baselines
+  evaluation/      tournaments, metrics, figures
+scripts/           thin CLI entry points
+configs/           YAML, one file per experiment
+tests/             pytest
+third_party/       git submodules: reference implementations
+outputs/           gitignored; runs, checkpoints, figures
+docs/              proposal, decisions log
+notebooks/         exploration only, nothing load-bearing
+```
