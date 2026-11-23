@@ -163,13 +163,15 @@ class IteratedMatrixGame:
     # --- batched simulator ----------------------------------------------------------
 
     def reset(
-        self, *, seed: int | np.random.Generator, batch_size: int = 1
+        self, *, seed: int | np.random.Generator | None, batch_size: int = 1
     ) -> np.ndarray:
         """Start ``batch_size`` episodes.
 
         Args:
             seed: seed or generator for the execution noise, the game's only
-                randomness.
+                randomness. Required on the first reset; pass ``None`` afterwards
+                to keep drawing from the same generator, so each batch gets fresh
+                noise.
             batch_size: number of episodes played in parallel.
 
         Returns:
@@ -178,7 +180,10 @@ class IteratedMatrixGame:
         """
         if batch_size < 1:
             raise ValueError(f"batch_size must be at least 1, got {batch_size}")
-        self._rng = np.random.default_rng(seed)
+        if seed is not None:
+            self._rng = np.random.default_rng(seed)
+        elif self._rng is None:
+            raise ValueError("the first reset needs a seed")
         self.state = np.full(batch_size, START)
         self.rounds_played = 0
         return self._observations(self.state)
