@@ -18,5 +18,4 @@ jobs:
       - name: Pre-commit (ruff, lockfile, file hygiene)
         run: uv run pre-commit run --all-files --show-diff-on-failure
       - name: Tests
-        # Exit code 5 = no tests collected (none yet); drop the "||" once tests exist.
-        run: uv run pytest || test $? -eq 5
+        run: uv run pytest
