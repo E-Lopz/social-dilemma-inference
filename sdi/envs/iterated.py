@@ -115,15 +115,17 @@ class IteratedMatrixGame:
         """Exact expected discounted return of each player under two memory-1 policies.
 
         ``pi_i[o, a]`` is the probability that player ``i`` plays ``a`` when it
-        observes ``o`` (its own view, see ``observe``). Under fixed policies the state
-        is a Markov chain, with transition matrix and expected rewards
+        observes ``o`` (its own view, see ``observe``). A policy may also change with
+        the round, ``pi_i[t, o, a]``, like the policy of a finite-horizon backup.
+        Under the policies the state is a Markov chain, with round-``t`` transition
+        matrix and expected rewards
 
-            M[s, s']   = Σ_{a0,a1} π0(a0 | o0(s)) π1(a1 | o1(s)) P[s, a0, a1, s']
-            rbar[s, i] = Σ_{a0,a1,s'} π0(a0 | o0(s)) π1(a1 | o1(s)) P[s, a0, a1, s'] r[s, a0, a1, s', i]
+            M_t[s, s']   = Σ_{a0,a1} π0_t(a0 | o0(s)) π1_t(a1 | o1(s)) P[s, a0, a1, s']
+            rbar_t[s, i] = Σ_{a0,a1,s'} π0_t(a0 | o0(s)) π1_t(a1 | o1(s)) P[s, a0, a1, s'] r[s, a0, a1, s', i]
 
         and the returns follow by propagating the state distribution d_t:
 
-            d_0 = δ_START,   d_{t+1} = d_t M,   V_i = Σ_{t=0}^{n_rounds-1} γ^t d_t · rbar[:, i].
+            d_0 = δ_START,   d_{t+1} = d_t M_t,   V_i = Σ_{t=0}^{n_rounds-1} γ^t d_t · rbar_t[:, i].
 
         This is the finite-horizon version of the memory-1 Markov chain used to analyse
         the IPD (Press and Dyson, 2012; Foerster et al., 2018).
@@ -134,16 +136,17 @@ class IteratedMatrixGame:
         pi0 = self._check_policy(pi0)
         pi1 = self._check_policy(pi1)
         states = np.arange(self.n_states)
-        joint = (
-            pi0[self.observe(states, 0)][:, :, None]
-            * pi1[self.observe(states, 1)][:, None, :]
-        )
-        M = np.einsum("sab,sabt->st", joint, self.transitions)
-        rbar = np.einsum("sab,sabt,sabti->si", joint, self.transitions, self.rewards)
+        o0, o1 = self.observe(states, 0), self.observe(states, 1)
         d = np.zeros(self.n_states)
         d[START] = 1.0
         returns = np.zeros(2)
         for t in range(self.n_rounds):
+            # The policies can change with the round, so the chain does too.
+            joint = pi0[t, o0][:, :, None] * pi1[t, o1][:, None, :]
+            M = np.einsum("sab,sabt->st", joint, self.transitions)
+            rbar = np.einsum(
+                "sab,sabt,sabti->si", joint, self.transitions, self.rewards
+            )
             returns += gamma**t * (d @ rbar)
             d = d @ M
         return returns
