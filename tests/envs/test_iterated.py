@@ -11,12 +11,15 @@ import pytest
 
 from sdi.envs import COOPERATE as C
 from sdi.envs import DEFECT as D
-from sdi.envs import START, IteratedMatrixGame, prisoners_dilemma
+from sdi.envs import START, IteratedMatrixGame, prisoners_dilemma, stag_hunt
 
 # Arbitrary valid payoffs, not from any paper. All distinct, so a swapped index
 # changes the result.
 R, S, T, P = 3.0, -2.0, 5.0, 0.5
 PD = prisoners_dilemma(R=R, S=S, T=T, P=P)
+# Arbitrary valid Stag Hunt payoffs (R > T > P > S), also not from any paper.
+SH_R, SH_S, SH_T, SH_P = 4.0, -1.0, 2.5, 1.0
+SH = stag_hunt(R=SH_R, S=SH_S, T=SH_T, P=SH_P)
 
 # States as each player sees them: (own last action, other's last action).
 CC, CD, DC, DD = 1, 2, 3, 4
@@ -146,16 +149,35 @@ def test_known_matchups(pi0, pi1, expected):
     np.testing.assert_allclose(simulated, expected)
 
 
+@pytest.mark.parametrize(
+    ("pi0", "pi1", "expected"),
+    [
+        (TFT, TFT, [N * SH_R, N * SH_R]),
+        (ALLC, ALLD, [N * SH_S, N * SH_T]),  # ALLC always hunts stag, ALLD hare
+        (TFT, ALLD, [SH_S + (N - 1) * SH_P, SH_T + (N - 1) * SH_P]),
+    ],
+    ids=["tft-tft", "allc-alld", "tft-alld"],
+)
+def test_known_matchups_stag_hunt(pi0, pi1, expected):
+    # Action 0 is Stag, so ALLC, ALLD and TFT here mean always stag, always hare
+    # and copy the other's last action.
+    game = IteratedMatrixGame(SH, n_rounds=N)
+    np.testing.assert_allclose(game.expected_returns(pi0, pi1), expected)
+    simulated = play_episodes(game, pi0, pi1, batch_size=1, seed=0)[0]
+    np.testing.assert_allclose(simulated, expected)
+
+
+@pytest.mark.parametrize("stage", [PD, SH], ids=["pd", "stag-hunt"])
 @pytest.mark.parametrize("noise", [0.0, 0.2])
 @pytest.mark.parametrize("n_rounds", [1, 2, 5])
 @pytest.mark.parametrize("gamma", [1.0, 0.9])
-def test_expected_returns_match_brute_force(noise, n_rounds, gamma):
+def test_expected_returns_match_brute_force(stage, noise, n_rounds, gamma):
     rng = np.random.default_rng(0)
     pi0, pi1 = random_policy(rng), random_policy(rng)
-    game = IteratedMatrixGame(PD, n_rounds=n_rounds, noise=noise)
+    game = IteratedMatrixGame(stage, n_rounds=n_rounds, noise=noise)
     np.testing.assert_allclose(
         game.expected_returns(pi0, pi1, gamma=gamma),
-        brute_force_returns(PD, pi0, pi1, n_rounds, noise, gamma),
+        brute_force_returns(stage, pi0, pi1, n_rounds, noise, gamma),
     )
 
 

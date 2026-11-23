@@ -29,12 +29,22 @@ for the sampled methods:
 ```python
 game = IteratedMatrixGame(prisoners_dilemma(R=..., S=..., T=..., P=...), n_rounds=16)
 ```
+The Iterated Stag Hunt uses the same class:
+```python
+game = IteratedMatrixGame(stag_hunt(R=..., S=..., T=..., P=...), n_rounds=...)
+```
+`stag_hunt` requires R > T ≥ P > S. Unlike the PD there is no temptation (R > T), but stag
+is risky (P > S), so both (Stag, Stag) and (Hare, Hare) are equilibria: the problem is trust,
+not greed.
+
 
 Payoffs have no defaults: each experiment's config gives them, with their source.
 
 Conventions:
 
-- Actions: 0 = C (cooperate), 1 = D (defect). `payoffs[i, a0, a1]` is player `i`'s payoff.
+- Actions: 0 = the cooperative action (C in the PD, Stag in the Stag Hunt), 1 = the other
+  (D, Hare). `payoffs[i, a0, a1]` is player `i`'s payoff. The state names below use C and D
+  for both games.
 - State: what was played last round. `START` (0) before the first round, then the executed joint
   action `(a0, a1)` as `1 + a0 * n + a1`. For the PD: `START, CC, CD, DC, DD`.
 - Observations: each player sees the state from its own side, as (own action, other's action),

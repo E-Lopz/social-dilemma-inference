@@ -14,7 +14,7 @@ Working with an AI coding assistant: [`CLAUDE.md`](CLAUDE.md).
 
 | # | Step | Package | Status |
 |---|---|---|---|
-| 1 | Games: iterated Prisoner's Dilemma and Stag Hunt, Coin Game, Melting Pot adapter | `sdi/envs/` | not started |
+| 1 | Games: iterated Prisoner's Dilemma and Stag Hunt, Coin Game, Melting Pot adapter | `sdi/envs/` | in progress: IPD and Stag Hunt done |
 | 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | not started |
 | 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | not started |
 | 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | not started |
