@@ -152,11 +152,20 @@ class IteratedMatrixGame:
         return returns
 
     def _check_policy(self, pi: np.ndarray) -> np.ndarray:
+        """Check a policy and return it per round, shape ``(n_rounds, n_states, n)``.
+
+        A stationary policy ``pi[o, a]`` is repeated for every round.
+        """
         pi = np.asarray(pi, dtype=float)
-        shape = (self.n_states, self.stage.n_actions)
+        given = pi.shape
+        if pi.ndim == 2:
+            pi = np.broadcast_to(pi, (self.n_rounds, *pi.shape))
+        shape = (self.n_rounds, self.n_states, self.stage.n_actions)
         if pi.shape != shape:
-            raise ValueError(f"policy must have shape {shape}, got {pi.shape}")
-        if np.any(pi < 0) or not np.allclose(pi.sum(axis=1), 1.0):
+            raise ValueError(
+                f"policy must have shape {shape[1:]} or {shape}, got {given}"
+            )
+        if np.any(pi < 0) or not np.allclose(pi.sum(axis=-1), 1.0):
             raise ValueError("each row of a policy must be a probability distribution")
         return pi
 
