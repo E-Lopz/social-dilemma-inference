@@ -24,6 +24,8 @@ The game has two views, like ``IteratedMatrixGame``:
 - a batched simulator, ``reset`` and ``step``, for sampled rollouts.
 """
 
+from functools import cached_property
+
 import numpy as np
 
 from sdi.envs.tables import SparseTables, expected_returns, noise_kernel
@@ -56,8 +58,9 @@ class CoinGame:
     and are paid for, the executed moves.
 
     Args:
-        height, width: grid size; at least 3 cells, so a new coin always has a free
-            cell.
+        height, width: grid size; each at least 2, so the four moves all leave the
+            cell (on a 1-wide torus, two of them would be "stay") and a new coin always
+            has a free cell.
         n_rounds: steps per episode.
         penalty: what a coin's owner loses when the other player takes it. Must be
             greater than 1, the gain of the taker, or taking the other's coin would not
@@ -68,7 +71,8 @@ class CoinGame:
     Attributes:
         n_states: ``cells**3 * 2 * N_TAKERS**2``.
         tables: exact model in the shared sparse form; successor ``k`` of a row is
-            the coin landing on cell ``k``.
+            the coin landing on cell ``k``. Built on first use: the simulator does not
+            need it, and it takes hundreds of MB above 3 x 3.
         state: global state of each episode in the batch, set by ``reset``.
         rounds_played: steps played so far in the current episodes.
     """
@@ -76,8 +80,8 @@ class CoinGame:
     def __init__(
         self, height: int, width: int, n_rounds: int, penalty: float, noise: float = 0.0
     ) -> None:
-        if height < 1 or width < 1 or height * width < 3:
-            raise ValueError(f"need at least 3 cells, got {height} x {width}")
+        if height < 2 or width < 2:
+            raise ValueError(f"need at least 2 x 2 cells, got {height} x {width}")
         if n_rounds < 1:
             raise ValueError(f"n_rounds must be at least 1, got {n_rounds}")
         if not penalty > 1:
@@ -93,7 +97,6 @@ class CoinGame:
         self._dims = (C, C, C, 2, N_TAKERS, N_TAKERS)
         self.n_states = int(np.prod(self._dims))
         self._swap = self._swap_table()
-        self.tables = self._sparse_tables()
 
         self._rng: np.random.Generator | None = None
         self.state: np.ndarray | None = None
@@ -102,6 +105,11 @@ class CoinGame:
     @property
     def n_actions(self) -> int:
         return N_ACTIONS
+
+    @cached_property
+    def tables(self) -> SparseTables:
+        """Exact model, built on first use; see ``_sparse_tables``."""
+        return self._sparse_tables()
 
     # --- states -----------------------------------------------------------------------
 
@@ -142,11 +150,12 @@ class CoinGame:
         networks with a recurrent state keep their own memory.
 
         Returns:
-            Shape ``(*obs.shape, 4, height, width)``, floats.
+            Shape ``(*obs.shape, 4, height, width)``, float32, the default dtype of
+            network weights.
         """
         obs = np.asarray(obs)
         pos0, pos1, coin, owner, _, _ = self.unpack(obs)
-        one_hot = np.eye(self.n_cells)
+        one_hot = np.eye(self.n_cells, dtype=np.float32)
         coin_grid = one_hot[coin]
         channels = [
             one_hot[pos0],

@@ -251,6 +251,15 @@ def test_encode_marks_each_channel_from_the_observers_side():
     # Player 1 sees the same grid with the channels swapped.
     seen = game.encode(game.observe(state, 1))
     np.testing.assert_array_equal(seen, game.encode(state)[[1, 0, 3, 2]])
+    assert grid.dtype == np.float32  # what network weights expect
+
+
+def test_simulating_does_not_build_the_tables():
+    # 5 x 5 tables would take GBs; the simulator only needs the rules.
+    game = CoinGame(5, 5, n_rounds=2, penalty=PENALTY)
+    game.reset(seed=0, batch_size=4)
+    game.step(np.zeros((4, 2), dtype=int))
+    assert "tables" not in vars(game)
 
 
 def test_episode_ends_after_n_rounds():
@@ -264,7 +273,7 @@ def test_episode_ends_after_n_rounds():
 
 def test_rejects_bad_arguments():
     with pytest.raises(ValueError):
-        CoinGame(1, 2, n_rounds=2, penalty=2)  # no free cell for a new coin
+        CoinGame(1, 3, n_rounds=2, penalty=2)  # up and down would be "stay"
     with pytest.raises(ValueError):
         CoinGame(3, 3, n_rounds=0, penalty=2)
     with pytest.raises(ValueError):
