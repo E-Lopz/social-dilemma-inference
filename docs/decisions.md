@@ -17,6 +17,7 @@ KK = Kains Kavuluri.
 
 | Date | Area | Decision | By |
 |---|---|---|---|
+| 2026-11-25 | envs | Every env has `n_actions` (actions per player), so generic agent code asks every game the same way. `IteratedMatrixGame` gets it as a property returning `stage.n_actions` (additive; `stage.n_actions` still works); `CoinGame` has it directly, since it has no stage game. | FEL |
 | 2026-11-23 | envs | Iterated Stag Hunt = `IteratedMatrixGame` over `stag_hunt(R, S, T, P)`, same layout as the PD. Requires R > T ≥ P > S: no temptation (R > T) but stag is risky (P > S), so (Stag, Stag) and (Hare, Hare) are both equilibria. T = P is allowed. We do not enforce that (Hare, Hare) is the safer equilibrium (T + P > R + S); the payoff config decides. No Stag Hunt payoffs are sourced yet; payoffs are required arguments, as for the PD. | VM |
 | 2026-11-23 | envs | In every two-action matrix game, action 0 is the cooperative action (C in the PD, Stag in the Stag Hunt) and action 1 the other (D, Hare). So `COOPERATE`, the state numbering (CC, CD, DC, DD) and memory-1 strategies carry over between games unchanged. | VM |
 | 2026-11-21 | envs | Env interface: every env is a batched simulator, `reset(seed=..., batch_size=...)` and `step(actions) -> obs, rewards, done, info`, with one column per player. Small games also expose exact tables, `transitions[s, a0, a1, s']` and `rewards[s, a0, a1, s', i]`. Each player observes the state from its own side. Details in `sdi/envs/README.md`. | KK |

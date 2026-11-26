@@ -12,6 +12,7 @@ Every env is a batched simulator. This part is required, and it is all that samp
   observes in episode `b`. The seed is required: it drives all of the env's randomness.
 - `obs, rewards, done, info = env.step(actions)` plays one step. `actions[b, i]` is player `i`'s
   action and `rewards[b, i]` its payoff.
+- `env.n_actions`: actions per player.
 
 Games small enough to enumerate also expose exact tables, for exact inference and as ground truth
 for the sampled methods:
