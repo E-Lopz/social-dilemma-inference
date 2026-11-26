@@ -22,6 +22,9 @@ for the sampled methods:
   because with noise the payoff follows the executed actions, which `s'` records, and the exact
   and variational soft Bellman backups treat that randomness differently.
 
+The Coin Game is too big for dense tables and gives the same model in sparse form instead
+(see its section below).
+
 ## Iterated matrix games
 
 `IteratedMatrixGame(stage, n_rounds, noise)` (`iterated.py`) repeats any two-player `MatrixGame`
@@ -55,3 +58,58 @@ Conventions:
 - Noise: with probability `noise`, each player's executed action is a random other action
   (Kleiman-Weiner et al. 2025). Both players see, and are paid for, the executed actions.
 - `expected_returns(pi0, pi1, gamma)`: exact expected returns of two memory-1 policies.
+
+## Coin Game
+
+`CoinGame(height, width, n_rounds, penalty, noise)` (`coin_game.py`):
+
+```python
+game = CoinGame(3, 3, n_rounds=..., penalty=...)
+```
+
+Two players move on a grid that wraps around. One coin, owned by one player, is on the board.
+Whoever steps on it gets +1; if the other player took it, its owner loses `penalty`. Taking every
+coin is greedy, leaving the other's coins is cooperative, and `penalty > 1` (required) makes that a
+dilemma. `penalty` and `n_rounds` have no defaults: the LOQA code uses 2, the AdAlign paper's text
+says 3 (see `docs/decisions.md`).
+
+The rules follow LOQA (github.com/MiladInk/loqa, `coin_game.py`), the env AdAlign's Coin Game
+agents were evaluated in:
+
+- Moves: 0 left, 1 right, 2 up, 3 down; no "stay". Simultaneous; players may share a cell.
+- If both step on the coin, both get +1, and the owner also loses `penalty`.
+- After a pickup a new coin appears uniformly on a cell without a player, owned by the other
+  player than the last one. The start state is uniform: positions, owner, and coin on a free cell.
+- Noise: as in the IPD, with probability `noise` a player's executed move is a random other one.
+
+Conventions:
+
+- State: `(pos0, pos1, coin, owner, taker0, taker1)`, packed into one integer like the digits
+  of a number (`pack` and `unpack` convert). `taker_i` is who took the last coin of player `i`'s
+  colour, as LOQA's `prev_coin_takers`: `NOBODY` (0) before the first, else 1 + that player; if
+  both step on a coin, the one who does not own it is recorded. This memory plays the role of the
+  IPD's last joint action, with one coin as one round, so policies on the state can retaliate,
+  and a robbery is remembered until that colour is taken again. 3 x 3 gives 9·9·9·2·3·3 = 13122
+  states.
+- Observations: from each player's own side, so player 1's view swaps the positions, the owners
+  and the two takers (and who they are). One policy table `pi[obs, action]` works in either
+  seat, as in the IPD.
+- `encode(obs)`: one-hot grid `(…, 4, height, width)` for networks, with LOQA's channels (me,
+  other, my coin, other's coin); the takers are left out, as in LOQA's observation.
+- `info`: `executed` moves, `takers[b, i]` (did player `i` take the coin) and `coin_owner[b]`,
+  for metrics such as the own-coin rate.
+- `expected_returns(pi0, pi1, gamma)`: exact expected returns, through `tables`.
+
+Exact tables: `game.tables`, a `SparseTables` (`tables.py`). A dense `P[s, a0, a1, s']` would be
+13122 · 16 · 13122 entries, several GB, and almost all zeros, so instead:
+
+- `initial[s]`: distribution of the first state.
+- `action_noise[a, e]`: probability that a player who intends `a` executes `e`.
+- `next_states[s, e0, e1, k]`, `next_probs[s, e0, e1, k]`: the possible next states after the
+  *executed* joint action, and their probabilities; here `k` is the cell the coin is on next.
+  Entries with probability 0 are padding.
+- `rewards[s, e0, e1, i]`: player `i`'s payoff for the executed joint action.
+
+So `P(s' | s, a0, a1) = Σ_e K(e0 | a0) K(e1 | a1) Σ_k next_probs[s, e0, e1, k] [next_states[...] = s']`.
+The noise is kept apart because folding it in would multiply each row by the 16 executed joint
+moves.

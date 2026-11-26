@@ -1,5 +1,6 @@
 """Games: matrix games and their iterated versions, Coin Game, Melting Pot adapter."""
 
+from sdi.envs.coin_game import CoinGame
 from sdi.envs.iterated import START, IteratedMatrixGame
 from sdi.envs.matrix_game import (
     COOPERATE,
@@ -13,6 +14,7 @@ __all__ = [
     "COOPERATE",
     "DEFECT",
     "START",
+    "CoinGame",
     "IteratedMatrixGame",
     "MatrixGame",
     "prisoners_dilemma",
