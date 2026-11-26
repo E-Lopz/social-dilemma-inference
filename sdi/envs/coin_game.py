@@ -6,8 +6,7 @@ owner loses ``penalty``. Taking every coin is greedy; leaving the other's coins 
 cooperative choice, and it pays off for both when ``penalty > 1``.
 
 The rules follow the LOQA implementation (github.com/MiladInk/loqa, ``coin_game.py``),
-the environment Advantage Alignment's Coin Game agents were evaluated in; see
-``docs/decisions.md``. Moves are simultaneous, there are four (no "stay"), and players
+whose code is available; see ``docs/decisions.md``. Moves are simultaneous, there are four (no "stay"), and players
 may share a cell. If both step on the coin, both get +1 and the owner also loses
 ``penalty``. After a pickup a new coin appears on a uniformly random cell without a
 player, owned by the other player than the last coin.

@@ -70,11 +70,11 @@ game = CoinGame(3, 3, n_rounds=..., penalty=...)
 Two players move on a grid that wraps around. One coin, owned by one player, is on the board.
 Whoever steps on it gets +1; if the other player took it, its owner loses `penalty`. Taking every
 coin is greedy, leaving the other's coins is cooperative, and `penalty > 1` (required) makes that a
-dilemma. `penalty` and `n_rounds` have no defaults: the LOQA code uses 2, the AdAlign paper's text
-says 3 (see `docs/decisions.md`).
+dilemma. We use `penalty=2`, as LOQA; like the IPD payoffs it has no default, so configs set it.
+`n_rounds` has no default either. When reproducing AdAlign, note its paper says 3 (see
+`docs/decisions.md`).
 
-The rules follow LOQA (github.com/MiladInk/loqa, `coin_game.py`), the env AdAlign's Coin Game
-agents were evaluated in:
+The rules follow LOQA (github.com/MiladInk/loqa, `coin_game.py`), whose code is available:
 
 - Moves: 0 left, 1 right, 2 up, 3 down; no "stay". Simultaneous; players may share a cell.
 - If both step on the coin, both get +1, and the owner also loses `penalty`.

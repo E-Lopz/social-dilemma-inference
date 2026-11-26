@@ -1,8 +1,8 @@
 """Exact tables of a two-player game in sparse, factored form.
 
 The Coin Game uses this form because its dense tables would not fit in memory. The
-IPD keeps its own dense tables; whether every game should also expose this form is an
-open question for the inference workstream (see ``docs/decisions.md``).
+IPD keeps its own dense tables; each game keeps its own format for now (see
+``docs/decisions.md``).
 
 The dynamics are split in two:
 
