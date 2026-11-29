@@ -69,6 +69,11 @@ class IteratedMatrixGame:
         self.state: np.ndarray | None = None
         self.rounds_played = 0
 
+    @property
+    def n_actions(self) -> int:
+        """Actions per player, the stage game's; every env has ``n_actions``."""
+        return self.stage.n_actions
+
     # --- exact tables ---------------------------------------------------------------
 
     def _transition_table(self) -> np.ndarray:
