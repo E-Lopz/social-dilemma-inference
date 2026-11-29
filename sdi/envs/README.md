@@ -33,14 +33,16 @@ The Coin Game is too big for dense tables and gives the same model in sparse for
 ```python
 game = IteratedMatrixGame(prisoners_dilemma(R=..., S=..., T=..., P=...), n_rounds=16)
 ```
+
 The Iterated Stag Hunt uses the same class:
+
 ```python
 game = IteratedMatrixGame(stag_hunt(R=..., S=..., T=..., P=...), n_rounds=...)
 ```
+
 `stag_hunt` requires R > T ≥ P > S. Unlike the PD there is no temptation (R > T), but stag
 is risky (P > S), so both (Stag, Stag) and (Hare, Hare) are equilibria: the problem is trust,
 not greed.
-
 
 Payoffs have no defaults: each experiment's config gives them, with their source.
 
