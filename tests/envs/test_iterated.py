@@ -90,6 +90,7 @@ def brute_force_returns(stage, pi0, pi1, n_rounds, noise, gamma):
 def test_states_and_tables_have_the_expected_shapes():
     game = IteratedMatrixGame(PD, n_rounds=1)
     assert game.n_states == 5
+    assert game.n_actions == 2
     assert game.transitions.shape == (5, 2, 2, 5)
     assert game.rewards.shape == (5, 2, 2, 5, 2)
 
