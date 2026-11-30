@@ -16,7 +16,7 @@ Working with an AI coding assistant: [`CLAUDE.md`](CLAUDE.md).
 |---|---|---|---|
 | 1 | Games: iterated Prisoner's Dilemma and Stag Hunt, Coin Game, Melting Pot adapter | `sdi/envs/` | in progress: IPD, Stag Hunt and Coin Game done |
 | 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | not started |
-| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | not started |
+| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | in progress: PyTorch learners for AdAlign, with a naive baseline |
 | 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | not started |
 | 5 | Tournaments, metrics, figures | `sdi/evaluation/` | not started |
 
@@ -33,7 +33,6 @@ uv run pytest
 Optional extras:
 
 ```bash
-uv sync --extra torch            # or --extra jax; the backend is still undecided
 uv sync --extra meltingpot       # Linux or macOS
 ```
 
@@ -52,6 +51,7 @@ sdi/               the package
   inference/       forward filtering, soft Bellman backup, variational inference
   agents/          CaI agent, AdAlign and Bayesian ToM reproductions, RL baselines
   evaluation/      tournaments, metrics, figures
+  training/        playing episodes, the training loop, experiments from configs
 scripts/           thin CLI entry points
 configs/           YAML, one file per experiment
 tests/             pytest
