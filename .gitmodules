@@ -1,3 +1,6 @@
 [submodule "third_party/evolution"]
 	path = third_party/evolution
 	url = https://github.com/maxkw/evolution
+[submodule "third_party/loqa"]
+	path = third_party/loqa
+	url = https://github.com/MiladInk/loqa
