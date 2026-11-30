@@ -1,0 +1,28 @@
+# Two naive learners with GRU policies on the Iterated Prisoner's Dilemma.
+#
+# "paper" values are from Duque et al. (2024), arXiv:2406.14662v3: Table 1, unless
+# another section is given. "ours" values are not in the paper. Two parts of the
+# paper's setup are not implemented: self-play and the replay buffer of past agents.
+
+env:
+  game: prisoners_dilemma
+  # LOLA's payoffs (Foerster et al., 2018, arXiv:1709.04326, Table 1). The AdAlign
+  # paper does not give its IPD payoffs.
+  payoffs: {R: -1.0, S: -3.0, T: 0.0, P: -2.0}
+  n_rounds: 16  # paper, Sec. 5.1
+  noise: 0.0  # ours
+
+network:
+  hidden_size: 64  # paper, for the actor and the critic
+
+train:
+  gamma: 0.9  # paper, Sec. 5.1
+  gae_lambda: 0.0  # ours; the paper uses GAE but does not give its lambda
+  actor_lr: 0.0001  # paper
+  critic_lr: 0.001  # paper
+  entropy_coef: 0.15  # paper, but not how it is averaged or discounted (see actor_loss)
+  target_ema: 0.99  # paper
+  batch_size: 2048  # paper
+  iterations: 1000  # ours; the paper does not say how long it trains
+  critic_warmup: 0  # ours
+  log_every: 50

@@ -82,3 +82,26 @@ code.
 Scope: `memory_one` and the named strategies are (5, 2) tables, so they fit two-action iterated
 matrix games only (the IPD and the Stag Hunt, with C = Stag, D = Hare). `FixedAgent` accepts any
 `pi[obs, action]` table. The Coin Game needs its own baselines.
+
+## Learning agents
+
+Networks, gradients and optimisers use PyTorch. This folder holds the agents and how each one
+learns. [`sdi/training/`](../training/README.md) plays the games and runs the learning: it imports
+from this folder, but nothing here imports from it.
+
+| File | What it does |
+|---|---|
+| `networks.py` | Tabular and GRU policies and critics. Every policy has the same interface. |
+| `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat. |
+| `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
+
+Every algorithm updates its policy with the same `actor_loss` and changes only the weights, through
+a `WeightsFn`. The naive baseline uses `naive_weights`. AdAlign will add its own weights function,
+which can use both players' advantages. The tabular and GRU versions of an algorithm therefore share
+all of their code except their networks.
+
+`PolicyAgent` follows the agent interface proposed on `feat/fixed-strategies`, so learned and fixed
+agents can play each other.
+
+AdAlign's weights aren't written yet. `docs/decisions.md` lists the network details that its paper
+leaves out, and what we use instead.
