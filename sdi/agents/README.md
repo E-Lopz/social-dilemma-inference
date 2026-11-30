@@ -7,3 +7,78 @@ reproduction (Duque et al. 2024), the Bayesian theory-of-mind reproduction
 - Reproductions follow the paper's setup (payoffs, discount, horizon, hyperparameters) and
   record any gap from the paper's numbers in `docs/decisions.md`.
 - Upstream reference code lives in `third_party/` as submodules; adapters live here.
+
+## Agent interface
+
+One agent per seat. The env's observation for a seat is already from that player's side (see
+`sdi/envs/README.md`), so one agent works in either seat.
+
+- `agent.reset(batch_size)` is called when the env starts `batch_size` new episodes. Agents with
+  memory (e.g. a belief about the opponent) clear it here. In iterated matrix games each
+  observation is the last executed joint action, so an agent can rebuild the full history from
+  the observations it receives. For agents with memory, the batch passed to `act` must match the
+  `batch_size` given to `reset`.
+- `agent.act(obs, rng) -> actions`: `obs` and `actions` are int arrays of shape `(B,)`. All
+  randomness comes from the passed `numpy.random.Generator` (repo rule: no hidden randomness).
+- Learning (parameter updates between batches of episodes) is not part of this interface yet. It
+  will be decided when the first learning agent (AdAlign or an RL baseline) is added.
+
+The play loop:
+
+```python
+game = IteratedMatrixGame(prisoners_dilemma(R=..., S=..., T=..., P=...), n_rounds=16)
+agent0, agent1 = FixedAgent(TFT), FixedAgent(WSLS)
+B = 1024
+rng = np.random.default_rng(1)  # agents' randomness; the env's noise is seeded in reset
+obs = game.reset(seed=0, batch_size=B)
+agent0.reset(B)
+agent1.reset(B)
+done = False
+while not done:
+    actions = np.stack([agent0.act(obs[:, 0], rng), agent1.act(obs[:, 1], rng)], axis=1)
+    obs, rewards, done, info = game.step(actions)  # obs, rewards: (B, 2)
+```
+
+Status: proposed by VM, to be confirmed by FEL and KK (see `docs/decisions.md`). `FixedAgent` is
+the first implementation.
+
+## Fixed strategies
+
+In `sdi/agents/fixed.py`, a memory-1 strategy is a table `pi[obs, action]` of shape (5, 2), set
+by the probability of cooperating after each observation: `memory_one(start, cc, cd, dc, dd)`.
+The observation is (own last action, other's last action), in the (p_cc, p_cd, p_dc, p_dd)
+notation of Press & Dyson (2012), plus a first move.
+
+| Strategy | START | CC | CD | DC | DD |
+|---|---|---|---|---|---|
+| `ALLC` | 1 | 1 | 1 | 1 | 1 |
+| `ALLD` | 0 | 0 | 0 | 0 | 0 |
+| `TFT` (tit for tat) | 1 | 1 | 0 | 1 | 0 |
+| `WSLS` (win-stay, lose-shift) | 1 | 1 | 0 | 0 | 1 |
+| `GRIM` | 1 | 1 | 0 | 0 | 0 |
+| `RANDOM` | ½ | ½ | ½ | ½ | ½ |
+| `FORGIVER` | 1 | 1 | 0 | 1 | 1 |
+| `gtft(q)` (generous TFT) | 1 | 1 | q | 1 | q |
+| `extortion(R, S, T, P, χ)` | 0 | p_cc | p_cd | p_dc | 0 |
+
+- WSLS repeats its own action after CC or DC (a win) and switches after CD or DD (a loss).
+- GRIM cooperates until anyone defects, then defects. Without noise that is "defect forever":
+  its own last action is in the state, so after its first D it observes DC or DD. Under
+  execution noise it can forgive: if its D is flipped to C and the other cooperates, it
+  observes CC.
+- `gtft(q)` forgives a defection with probability q.
+- `FORGIVER` is TFT that also cooperates after DD, so it recovers from noise-induced mutual
+  defection. As Forgiver in `maxkw/evolution` (agents.py).
+- `extortion` is a zero-determinant strategy: in the long run its surplus over P is χ times the
+  opponent's. Formulas from Press & Dyson (2012), φ at the midpoint of the range where all four values are probabilities, and first move
+  D, as `ZDAgent` in `maxkw/evolution`; see the docstring.
+
+Why they matter: their behaviour is known, so they make clear opponents for learned agents. They
+are also exact ground truth: the same table goes into `IteratedMatrixGame.expected_returns(pi0,
+pi1)` (exact) and into `FixedAgent(table)` in the batched simulator (sampled), and the sampled
+mean return must match the exact one. This checks the env, the agent and later the tournament
+code.
+
+Scope: `memory_one` and the named strategies are (5, 2) tables, so they fit two-action iterated
+matrix games only (the IPD and the Stag Hunt, with C = Stag, D = Hare). `FixedAgent` accepts any
+`pi[obs, action]` table. The Coin Game needs its own baselines.
