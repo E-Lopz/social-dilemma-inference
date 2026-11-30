@@ -42,6 +42,10 @@ WSLS = memory_one(1, 1, 0, 0, 1)
 # and the other cooperates, it observes CC.
 GRIM = memory_one(1, 1, 0, 0, 0)
 RANDOM = memory_one(0.5, 0.5, 0.5, 0.5, 0.5)  # cooperate with probability 1/2
+# Forgiver: like TFT, but cooperates again after mutual defection, so it can leave a
+# run of mutual defection that an execution error started. As Forgiver in
+# github.com/maxkw/evolution (agents.py).
+FORGIVER = memory_one(1, 1, 0, 1, 1)
 
 
 def gtft(generosity: float) -> np.ndarray:
@@ -50,6 +54,58 @@ def gtft(generosity: float) -> np.ndarray:
     ``memory_one(1, 1, q, 1, q)``; ``gtft(0)`` is TFT and ``gtft(1)`` is ALLC.
     """
     return memory_one(1, 1, generosity, 1, generosity)
+
+
+def extortion(R: float, S: float, T: float, P: float, chi: float) -> np.ndarray:
+    """Zero-determinant extortion strategy for a Prisoner's Dilemma (Press & Dyson 2012).
+
+    Guarantee: against any opponent, in the long run (average payoff per round over
+    infinitely many rounds), s_X - P = chi * (s_Y - P). It gets chi times the opponent's
+    surplus over mutual defection; chi = 1 gives both players the same surplus.
+
+    Press & Dyson (2012), Eq. 12, with u = (T - P) / (P - S):
+
+        p_cc = 1 - phi * (chi - 1) * (R - P) / (P - S)
+        p_cd = 1 - phi * (1 + chi * u)
+        p_dc = phi * (chi + u)
+        p_dd = 0
+
+    These are probabilities for phi in (0, phi_max]. p_cd >= 0 gives
+    phi <= (P - S) / ((P - S) + chi * (T - P)) (Eq. 13). p_dc <= 1 gives
+    phi <= (P - S) / (chi * (P - S) + (T - P)). p_cc stays in [0, 1] for chi >= 1
+    because R < T. So phi_max is the smaller of the two bounds, and at the midpoint
+    phi = phi_max / 2 the binding probability (p_cd, or p_dc when T - P < P - S) is
+    exactly 1/2. The second bound is our addition, for PDs with T + S < 2P; it never
+    binds when T - P >= P - S, as in every donation game, where phi_max is Eq. 13.
+    As ``ZDAgent`` in github.com/maxkw/evolution (agents.py), phi is set to the
+    midpoint of the range and the first move is D. That code only handles donation-game
+    payoffs (R = b - c, S = -c, T = b, P = 0); this version takes any PD payoffs.
+
+    Args:
+        R, S, T, P: reward, sucker, temptation, punishment payoffs, T > R > P > S.
+        chi: extortion factor, >= 1.
+
+    Returns:
+        ``memory_one(0, p_cc, p_cd, p_dc, 0)``.
+
+    Raises:
+        ValueError: if the payoffs are not T > R > P > S, or chi < 1.
+    """
+    if not T > R > P > S:
+        raise ValueError(
+            f"extortion needs T > R > P > S, got R={R}, S={S}, T={T}, P={P}"
+        )
+    if chi < 1:
+        raise ValueError(
+            f"chi must be >= 1, got {chi}; below 1 the formula gives probabilities "
+            "outside [0, 1]"
+        )
+    phi_max = (P - S) / max((P - S) + chi * (T - P), chi * (P - S) + (T - P))
+    phi = phi_max / 2
+    p_cc = 1 - phi * (chi - 1) * (R - P) / (P - S)
+    p_cd = 1 - phi * (1 + chi * (T - P) / (P - S))
+    p_dc = phi * (chi + (T - P) / (P - S))
+    return memory_one(0, p_cc, p_cd, p_dc, 0)
 
 
 class FixedAgent:

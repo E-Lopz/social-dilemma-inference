@@ -3,11 +3,13 @@
 from sdi.agents.fixed import (
     ALLC,
     ALLD,
+    FORGIVER,
     GRIM,
     RANDOM,
     TFT,
     WSLS,
     FixedAgent,
+    extortion,
     gtft,
     memory_one,
 )
@@ -15,11 +17,13 @@ from sdi.agents.fixed import (
 __all__ = [
     "ALLC",
     "ALLD",
+    "FORGIVER",
     "GRIM",
     "RANDOM",
     "TFT",
     "WSLS",
     "FixedAgent",
+    "extortion",
     "gtft",
     "memory_one",
 ]

@@ -57,7 +57,9 @@ notation of Press & Dyson (2012), plus a first move.
 | `WSLS` (win-stay, lose-shift) | 1 | 1 | 0 | 0 | 1 |
 | `GRIM` | 1 | 1 | 0 | 0 | 0 |
 | `RANDOM` | ½ | ½ | ½ | ½ | ½ |
+| `FORGIVER` | 1 | 1 | 0 | 1 | 1 |
 | `gtft(q)` (generous TFT) | 1 | 1 | q | 1 | q |
+| `extortion(R, S, T, P, χ)` | 0 | p_cc | p_cd | p_dc | 0 |
 
 - WSLS repeats its own action after CC or DC (a win) and switches after CD or DD (a loss).
 - GRIM cooperates until anyone defects, then defects. Without noise that is "defect forever":
@@ -65,6 +67,11 @@ notation of Press & Dyson (2012), plus a first move.
   execution noise it can forgive: if its D is flipped to C and the other cooperates, it
   observes CC.
 - `gtft(q)` forgives a defection with probability q.
+- `FORGIVER` is TFT that also cooperates after DD, so it recovers from noise-induced mutual
+  defection. As Forgiver in `maxkw/evolution` (agents.py).
+- `extortion` is a zero-determinant strategy: in the long run its surplus over P is χ times the
+  opponent's. Formulas from Press & Dyson (2012), φ at the midpoint of the range where all four values are probabilities, and first move
+  D, as `ZDAgent` in `maxkw/evolution`; see the docstring.
 
 Why they matter: their behaviour is known, so they make clear opponents for learned agents. They
 are also exact ground truth: the same table goes into `IteratedMatrixGame.expected_returns(pi0,
