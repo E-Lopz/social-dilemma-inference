@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import torch
 import torch.nn.functional as F
-from torch import Tensor
+from torch import Tensor, nn
 from torch.distributions import Categorical
 
 from sdi.agents.networks import Networks
@@ -187,11 +187,9 @@ class ActorCritic:
             for target, current in pairs:
                 target.lerp_(current, 1 - self.config.target_ema)
 
-    @torch.no_grad()
     def advantages(self, inputs: Tensor, rewards: Tensor) -> Tensor:
-        """``gae`` with the current critic."""
-        values = _with_final_zero(self.critic(inputs))
-        return gae(rewards, values, self.config.gamma, self.config.gae_lambda)
+        """``estimate_advantages`` with the current critic."""
+        return estimate_advantages(self.critic, inputs, rewards, self.config)
 
     def update_actor(self, inputs: Tensor, actions: Tensor, weights: Tensor) -> None:
         """One Adam step on ``actor_loss``."""
@@ -199,6 +197,15 @@ class ActorCritic:
         config = self.config
         loss = actor_loss(logits, actions, weights, config.gamma, config.entropy_coef)
         _adam_step(self.actor_optimizer, loss)
+
+
+@torch.no_grad()
+def estimate_advantages(
+    critic: nn.Module, inputs: Tensor, rewards: Tensor, config: TrainConfig
+) -> Tensor:
+    """``gae`` with any critic, for whole episodes: ``(B, T, ...)`` and ``(B, T)``."""
+    values = _with_final_zero(critic(inputs))
+    return gae(rewards, values, config.gamma, config.gae_lambda)
 
 
 def _with_final_zero(values: Tensor) -> Tensor:
