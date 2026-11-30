@@ -16,7 +16,7 @@ Working with an AI coding assistant: [`CLAUDE.md`](CLAUDE.md).
 |---|---|---|---|
 | 1 | Games: iterated Prisoner's Dilemma and Stag Hunt, Coin Game, Melting Pot adapter | `sdi/envs/` | in progress: IPD, Stag Hunt and Coin Game done |
 | 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | not started |
-| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | in progress: PyTorch learners for AdAlign, with a naive baseline |
+| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | in progress: PyTorch learners and self-play for AdAlign, with a naive baseline |
 | 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | not started |
 | 5 | Tournaments, metrics, figures | `sdi/evaluation/` | not started |
 
