@@ -29,8 +29,8 @@ CC, CD, DC, DD = 1, 2, 3, 4
 def agent(probs):
     """An agent that plays the policy table ``probs[obs, action]``."""
     policy = TabularPolicy(*np.shape(probs), init_std=0.0)
-    policy.table.data = torch.as_tensor(np.log(np.maximum(probs, 1e-300)))
-    return PolicyAgent(policy)
+    policy.table.data = torch.as_tensor(probs).log()  # -inf for probability 0
+    return PolicyAgent(policy, encode=lambda obs: obs)
 
 
 def deterministic(actions):
@@ -70,15 +70,15 @@ def test_each_player_acts_on_its_own_view(tables, obs, actions, rewards):
         assert batch.rewards[b].tolist() == rewards
 
 
-def test_rollouts_have_the_dtypes_that_training_needs():
+def test_rollouts_have_an_entry_for_each_episode_round_and_player():
     env = IteratedMatrixGame(PD, n_rounds=3)
     batch = play(
         env, [deterministic(ALLC), deterministic(TFT)], 4, np.random.default_rng(0)
     )
-    for tensor in (batch.obs, batch.actions, batch.rewards):
-        assert tensor.shape == (4, 3, 2)
-    assert batch.obs.dtype == batch.actions.dtype == torch.int64
-    assert batch.rewards.dtype == torch.float32
+    for array in (batch.obs, batch.actions, batch.rewards):
+        assert array.shape == (4, 3, 2)
+    assert batch.obs.dtype == batch.actions.dtype == np.int64
+    assert batch.rewards.dtype == np.float64
 
 
 def test_rollouts_store_the_sampled_actions_not_the_executed_ones():
@@ -86,9 +86,9 @@ def test_rollouts_store_the_sampled_actions_not_the_executed_ones():
     batch = play(
         env, [deterministic(ALLC), deterministic(ALLC)], 3, np.random.default_rng(0)
     )
-    assert torch.all(batch.actions == C)
-    assert torch.all(batch.rewards == P)  # both executed D
-    assert torch.all(batch.obs[:, 1] == DD)
+    assert np.all(batch.actions == C)
+    assert np.all(batch.rewards == P)  # both executed D
+    assert np.all(batch.obs[:, 1] == DD)
 
 
 @pytest.mark.parametrize("game", ["ipd", "coin-game"])
@@ -99,7 +99,8 @@ def test_the_numpy_rng_is_the_only_source_of_randomness(game):
         env = CoinGame(2, 2, n_rounds=8, penalty=2.0, noise=0.2)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(0)
-        agents = [PolicyAgent(gru_networks(env, hidden_size=8)[0]) for _ in range(2)]
+        networks = [gru_networks(env, hidden_size=8) for _ in range(2)]
+    agents = [PolicyAgent(player.policy, player.encode) for player in networks]
 
     def play_twice(seed, torch_seed):
         with torch.random.fork_rng(devices=[]):
@@ -112,10 +113,10 @@ def test_the_numpy_rng_is_the_only_source_of_randomness(game):
 
     (first, second), (again, _) = play_twice(0, 1), play_twice(0, 2)
     other, _ = play_twice(1, 1)
-    assert torch.equal(first.actions, again.actions)
-    assert torch.equal(first.rewards, again.rewards)
-    assert not torch.equal(first.actions, other.actions)
-    assert not torch.equal(first.actions, second.actions)  # the rng moves on
+    np.testing.assert_array_equal(first.actions, again.actions)
+    np.testing.assert_array_equal(first.rewards, again.rewards)
+    assert not np.array_equal(first.actions, other.actions)
+    assert not np.array_equal(first.actions, second.actions)  # the rng moves on
 
 
 def test_each_rollout_gets_new_noise():
@@ -123,7 +124,7 @@ def test_each_rollout_gets_new_noise():
     agents = [deterministic(ALLC), deterministic(ALLC)]  # only the noise is random
     rng = np.random.default_rng(0)
     first, second = (play(env, agents, 16, rng) for _ in range(2))
-    assert not torch.equal(first.rewards, second.rewards)
+    assert not np.array_equal(first.rewards, second.rewards)
 
 
 def test_players_sample_independently_with_the_right_probabilities():
@@ -135,7 +136,7 @@ def test_players_sample_independently_with_the_right_probabilities():
     agents = [agent(np.tile(p, (env.n_states, 1))) for p in (probs, probs[::-1])]
     batch = play(env, agents, n, np.random.default_rng(0))
     joint = batch.actions[:, 0, 0] * 3 + batch.actions[:, 0, 1]
-    rates = torch.bincount(joint, minlength=9).numpy() / n
+    rates = np.bincount(joint, minlength=9) / n
     expected = np.outer(probs, probs[::-1]).ravel()
     assert np.all(np.abs(rates - expected) < 4 * np.sqrt(expected / n))
 
@@ -145,7 +146,7 @@ def test_average_return_matches_the_exact_one():
     env = IteratedMatrixGame(PD, n_rounds=8, noise=0.1)
     pis = np.random.default_rng(0).dirichlet(np.ones(2), size=(2, 5))
     batch = play(env, [agent(pi) for pi in pis], n, np.random.default_rng(1))
-    returns = np.einsum("bti,t->bi", batch.rewards.double(), gamma ** np.arange(8))
+    returns = np.einsum("bti,t->bi", batch.rewards, gamma ** np.arange(8))
     stderr = returns.std(axis=0, ddof=1) / np.sqrt(n)
     error = np.abs(returns.mean(axis=0) - env.expected_returns(*pis, gamma))
     assert np.all(error < 4 * stderr)

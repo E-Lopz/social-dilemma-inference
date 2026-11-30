@@ -3,9 +3,10 @@
 Every policy has the same interface, so the learning code does not need to know which
 kind it has:
 
-    logits, state = policy(obs, state)
+    logits, state = policy(inputs, state)
 
-- ``obs``: L consecutive observations from each of B episodes, int64, shape ``(B, L)``.
+- ``inputs``: L consecutive observations from each of B episodes, in the form that the
+  network needs, shape ``(B, L, ...)``. ``Networks.encode`` makes them.
 - ``logits``: shape ``(B, L, A)``, one row of action logits per observation.
 - ``state``: the policy's memory. Pass ``None`` at the start of an episode, then the
   state that the previous call returned.
@@ -13,22 +14,34 @@ kind it has:
 Players act one observation at a time (``L = 1``), and training passes whole episodes
 (``L = T``). Both give the same logits.
 
-A critic maps whole episodes to values: ``critic(obs)`` has the same shape as ``obs``,
-``(B, T)``. ``tabular_networks`` and ``gru_networks`` build both for one player.
+A critic maps whole episodes to values: ``critic(inputs)`` has shape ``(B, T)``.
 
-The trained tables are read with ``F.embedding``, not ``table[obs]``. With several CPU
-threads, the gradient of ``table[obs]`` adds numbers up in an order that changes from
-run to run, so the same seed could give slightly different results.
+``tabular_networks`` and ``gru_networks`` build everything that one player needs.
 """
+
+import math
+from collections.abc import Callable
+from typing import NamedTuple
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from torch import Tensor, nn
 
-from sdi.envs import CoinGame, IteratedMatrixGame
+from sdi.envs import Env, FiniteEnv
 
-Env = IteratedMatrixGame | CoinGame
+
+class Networks(NamedTuple):
+    """One player's networks, and how it turns observations into their inputs.
+
+    Attributes:
+        policy, critic: the networks. They share no parameters.
+        encode: turns the env's observations into the networks' inputs, as numpy
+            arrays with the same leading axes.
+    """
+
+    policy: nn.Module
+    critic: nn.Module
+    encode: Callable[[np.ndarray], np.ndarray]
 
 
 # --- tabular ----------------------------------------------------------------------------
@@ -37,8 +50,8 @@ Env = IteratedMatrixGame | CoinGame
 class TabularPolicy(nn.Module):
     """A table of logits with one row per observation, and no memory.
 
-    In the matrix games this is a memory-1 policy, because the observation is last
-    round's joint action.
+    Its inputs are observation numbers. In the matrix games this is a memory-1 policy,
+    because the observation is last round's joint action.
 
     Args:
         n_obs: number of observations.
@@ -50,32 +63,38 @@ class TabularPolicy(nn.Module):
         super().__init__()
         self.table = nn.Parameter(init_std * torch.randn(n_obs, n_actions))
 
-    def forward(self, obs: Tensor, state: None = None) -> tuple[Tensor, None]:
-        return F.embedding(obs, self.table), None
+    def forward(self, inputs: Tensor, state: None = None) -> tuple[Tensor, None]:
+        return self.table[inputs], None
 
 
 class TabularCritic(nn.Module):
     """A table of values ``table[t, o]``, starting at 0.
 
-    The round is an index because the games have a known last round, so the value of
-    an observation depends on how many rounds are left.
+    Its inputs are observation numbers. The round is an index because the games have a
+    known last round, so the value of an observation depends on how many rounds are
+    left.
     """
 
     def __init__(self, n_rounds: int, n_obs: int) -> None:
         super().__init__()
         self.table = nn.Parameter(torch.zeros(n_rounds, n_obs))
 
-    def forward(self, obs: Tensor) -> Tensor:
-        n_obs = self.table.shape[1]
-        rounds = torch.arange(obs.shape[1], device=obs.device)
-        entries = self.table.reshape(-1, 1)  # entry (t, o) is at t * n_obs + o
-        return F.embedding(rounds * n_obs + obs, entries).squeeze(-1)
+    def forward(self, inputs: Tensor) -> Tensor:
+        rounds = torch.arange(inputs.shape[1], device=inputs.device)
+        return self.table[rounds, inputs]
 
 
-def tabular_networks(env: Env, init_std: float) -> tuple[nn.Module, nn.Module]:
-    """A tabular policy and critic for one player."""
-    policy = TabularPolicy(env.n_states, env.n_actions, init_std)
-    return policy, TabularCritic(env.n_rounds, env.n_states)
+def tabular_networks(env: FiniteEnv, init_std: float) -> Networks:
+    """A tabular policy and critic, which use the env's observation numbers."""
+    return Networks(
+        policy=TabularPolicy(env.n_states, env.n_actions, init_std),
+        critic=TabularCritic(env.n_rounds, env.n_states),
+        encode=_same,
+    )
+
+
+def _same(obs: np.ndarray) -> np.ndarray:
+    return obs
 
 
 # --- recurrent --------------------------------------------------------------------------
@@ -84,11 +103,11 @@ def tabular_networks(env: Env, init_std: float) -> tuple[nn.Module, nn.Module]:
 class GRUNetwork(nn.Module):
     """A linear layer with ReLU, then a GRU, then a linear output layer.
 
-        x_t = ReLU(W f(o_t) + b),    h_t = GRU(x_t, h_{t-1}),    h_{-1} = 0,
+        x_t = ReLU(W i_t + b),    h_t = GRU(x_t, h_{t-1}),    h_{-1} = 0,
         output_t = V h_t + c,
 
-    where ``f(o)`` is the feature vector of observation ``o``. The output depends on
-    the whole history, through ``h_t``.
+    where ``i_t`` is the flattened input of round t. The output depends on the whole
+    history, through ``h_t``.
 
     This is POLA's network (Zhao et al., 2022) with one layer before the GRU: class
     ``RNN`` in ``jax_files/POLA_dice_jax.py`` of github.com/Silent-Zebra/POLA. Duque et
@@ -96,56 +115,46 @@ class GRUNetwork(nn.Module):
     Table 1.
 
     Args:
-        features: ``f``, one row per observation, shape ``(n_obs, n_features)``. Not
-            trained. See ``observation_features``.
+        input_shape: shape of one input.
         n_outputs: the number of actions for a policy, or 1 for a critic.
         hidden_size: width of the first layer and of the GRU.
     """
 
-    features: Tensor
-
-    def __init__(self, features: Tensor, n_outputs: int, hidden_size: int) -> None:
+    def __init__(
+        self, input_shape: tuple[int, ...], n_outputs: int, hidden_size: int
+    ) -> None:
         super().__init__()
-        # Not saved with the weights: it can always be rebuilt from the env.
-        self.register_buffer("features", features, persistent=False)
-        self.encoder = nn.Linear(features.shape[1], hidden_size)
+        self.input_layer = nn.Sequential(
+            nn.Flatten(start_dim=2),
+            nn.Linear(math.prod(input_shape), hidden_size),
+            nn.ReLU(),
+        )
         self.gru = nn.GRU(hidden_size, hidden_size, batch_first=True)
         self.head = nn.Linear(hidden_size, n_outputs)
 
     def forward(
-        self, obs: Tensor, state: Tensor | None = None
+        self, inputs: Tensor, state: Tensor | None = None
     ) -> tuple[Tensor, Tensor]:
-        x = F.relu(self.encoder(self.features[obs]))
-        x, state = self.gru(x, state)
+        x, state = self.gru(self.input_layer(inputs), state)
         return self.head(x), state
 
 
 class GRUCritic(nn.Module):
-    """A ``GRUNetwork`` with one output. It shares no parameters with the policy."""
+    """A ``GRUNetwork`` with one output, the value."""
 
-    def __init__(self, features: Tensor, hidden_size: int) -> None:
+    def __init__(self, input_shape: tuple[int, ...], hidden_size: int) -> None:
         super().__init__()
-        self.network = GRUNetwork(features, 1, hidden_size)
+        self.network = GRUNetwork(input_shape, 1, hidden_size)
 
-    def forward(self, obs: Tensor) -> Tensor:
-        values, _ = self.network(obs)
+    def forward(self, inputs: Tensor) -> Tensor:
+        values, _ = self.network(inputs)
         return values.squeeze(-1)
 
 
-def observation_features(env: Env) -> Tensor:
-    """Network input for every observation, shape ``(env.n_states, n_features)``.
-
-    The env's own ``encode``, flattened, if it has one (the Coin Game). Otherwise, one
-    feature per observation (one-hot).
-    """
-    if isinstance(env, CoinGame):
-        grids = env.encode(np.arange(env.n_states))
-        return torch.from_numpy(grids).flatten(start_dim=1)
-    return torch.eye(env.n_states)
-
-
-def gru_networks(env: Env, hidden_size: int) -> tuple[nn.Module, nn.Module]:
-    """A GRU policy and critic for one player."""
-    features = observation_features(env)
-    policy = GRUNetwork(features, env.n_actions, hidden_size)
-    return policy, GRUCritic(features, hidden_size)
+def gru_networks(env: Env, hidden_size: int) -> Networks:
+    """A GRU policy and critic, which use the env's encoded observations."""
+    return Networks(
+        policy=GRUNetwork(env.input_shape, env.n_actions, hidden_size),
+        critic=GRUCritic(env.input_shape, hidden_size),
+        encode=env.encode,
+    )

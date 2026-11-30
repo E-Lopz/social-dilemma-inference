@@ -15,7 +15,6 @@ from pathlib import Path
 import numpy as np
 import torch
 import yaml
-from torch import nn
 
 from sdi.agents.actor_critic import (
     ActorCritic,
@@ -23,20 +22,26 @@ from sdi.agents.actor_critic import (
     WeightsFn,
     naive_weights,
 )
-from sdi.agents.networks import Env
+from sdi.agents.networks import Networks
 from sdi.agents.policy_agent import PolicyAgent
-from sdi.envs import CoinGame, IteratedMatrixGame, prisoners_dilemma, stag_hunt
+from sdi.envs import (
+    CoinGame,
+    FiniteEnv,
+    IteratedMatrixGame,
+    prisoners_dilemma,
+    stag_hunt,
+)
 from sdi.training.loop import train
-from sdi.training.rollout import Rollout, play
+from sdi.training.rollout import play
 
 OUTPUTS = Path(__file__).resolve().parents[2] / "outputs"
 STAGE_GAMES = {"prisoners_dilemma": prisoners_dilemma, "stag_hunt": stag_hunt}
 
-# Builds one player's (policy, critic) from the env and the config's network section.
-MakeNetworks = Callable[..., tuple[nn.Module, nn.Module]]
+# Builds one player's networks from the env and the config's network section.
+MakeNetworks = Callable[..., Networks]
 
 
-def make_env(game: str, **settings) -> Env:
+def make_env(game: str, **settings) -> FiniteEnv:
     """Build the game that a config's ``env`` section describes.
 
     ``game`` is ``coin_game`` or one of ``STAGE_GAMES``. The other settings are that
@@ -49,7 +54,7 @@ def make_env(game: str, **settings) -> Env:
 
 
 def make_players(
-    env: Env,
+    env: FiniteEnv,
     make_networks: MakeNetworks,
     network: dict,
     config: TrainConfig,
@@ -64,32 +69,7 @@ def make_players(
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
         networks = [make_networks(env, **network) for _ in range(2)]
-    return [
-        ActorCritic(policy.to(device), critic.to(device), config)
-        for policy, critic in networks
-    ]
-
-
-def first_action_rates(batch: Rollout, n_obs: int) -> tuple[np.ndarray, np.ndarray]:
-    """How often each player chose action 0 after each observation.
-
-    In the matrix games, action 0 is the cooperative one, so these are the empirical
-    cooperation rates that Figure 1(b) of Duque et al. (2024) shows. A rate is noisy if
-    its observation was rarely seen, so the counts are returned too.
-
-    Returns:
-        The rates, NaN where a player never saw the observation, and how many times
-        each player saw each observation. Both have shape ``(2, n_obs)``.
-    """
-    rates = np.full((2, n_obs), np.nan)
-    counts = np.zeros((2, n_obs), dtype=int)
-    for i in range(2):
-        obs = batch.obs[..., i].numpy().ravel()
-        chose_first = batch.actions[..., i].numpy().ravel() == 0
-        counts[i] = np.bincount(obs, minlength=n_obs)
-        chosen = np.bincount(obs, weights=chose_first, minlength=n_obs)
-        np.divide(chosen, counts[i], out=rates[i], where=counts[i] > 0)
-    return rates, counts
+    return [ActorCritic(player, config, device) for player in networks]
 
 
 def run(
@@ -102,6 +82,10 @@ def run(
 ) -> None:
     """Train two players, print their progress and save the run in ``out``.
 
+    To make runs repeatable, this turns on PyTorch's deterministic algorithms for the
+    whole process. Where PyTorch has no deterministic version, as for some operations
+    on Apple GPUs, it warns and the results can vary between runs.
+
     Saves:
         - ``config.yaml``: the config.
         - ``metrics.npz``: ``iteration``, shape ``(L,)``, and ``payoffs``, shape
@@ -110,6 +94,7 @@ def run(
           played by the final policies. See ``Rollout``.
         - ``policy0.pt`` and ``policy1.pt``: the final policies' ``state_dict``s.
     """
+    torch.use_deterministic_algorithms(True, warn_only=True)
     env = make_env(**config["env"])
     train_config = TrainConfig(**config["train"])
     players = make_players(
@@ -130,27 +115,16 @@ def run(
         payoffs.append(payoff)
     np.savez(out / "metrics.npz", iteration=iterations, payoffs=payoffs)
 
-    agents = [PolicyAgent(player.policy) for player in players]
+    agents = [PolicyAgent(player.policy, player.encode) for player in players]
     final = play(env, agents, train_config.batch_size, rng)
     np.savez(
         out / "final_play.npz",
-        obs=final.obs.numpy(),
-        actions=final.actions.numpy(),
-        rewards=final.rewards.numpy(),
+        obs=final.obs,
+        actions=final.actions,
+        rewards=final.rewards,
     )
     for i, player in enumerate(players):
         torch.save(player.policy.state_dict(), out / f"policy{i}.pt")
-
-    if isinstance(env, IteratedMatrixGame):
-        names = env.stage.action_names
-        columns = ["START", *(f"{own}/{other}" for own in names for other in names)]
-        print(f"how often each player chose {names[0]} after (own, other) last actions")
-        print(" " * 10 + "".join(f"{column:>11}" for column in columns))
-        for i, (rates, counts) in enumerate(
-            zip(*first_action_rates(final, env.n_states), strict=True)
-        ):
-            print(f"player {i}: " + "".join(f"{rate:11.2f}" for rate in rates))
-            print("   times: " + "".join(f"{count:11d}" for count in counts))
 
 
 def main(

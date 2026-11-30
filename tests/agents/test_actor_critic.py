@@ -22,6 +22,7 @@ from sdi.agents.actor_critic import (
 )
 from sdi.agents.networks import TabularCritic, gru_networks, tabular_networks
 from sdi.envs import START, IteratedMatrixGame, prisoners_dilemma
+from sdi.training.loop import one_side
 from sdi.training.rollout import play
 
 # Arbitrary valid payoffs, not from any paper. All distinct, so a swapped index
@@ -48,7 +49,7 @@ SMALL = TrainConfig(
 def make_players(env, build, config=SMALL, seed=0):
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
-        return [ActorCritic(*build(env), config) for _ in range(2)]
+        return [ActorCritic(build(env), config) for _ in range(2)]
 
 
 class Scripted:
@@ -140,16 +141,17 @@ def test_actor_loss_gives_the_exact_policy_gradient(build, player):
     the sum over episodes of their probability times their return.
     """
     env = IteratedMatrixGame(PD, n_rounds=3)
-    policies = [p.policy.double() for p in make_players(env, build)]
+    players = make_players(env, build)
+    policies = [p.policy.double() for p in players]
     batch = every_episode(env)
-    rewards = batch.rewards[..., player].double()
-    discounted = 0.9 ** torch.arange(env.n_rounds) * rewards
+    sides = [one_side(batch, i, p) for i, p in enumerate(players)]
+    # Networks need float64 inputs here, but tables use whole numbers.
+    inputs = [x.double() if x.is_floating_point() else x for x, _, _ in sides]
+    discounted = 0.9 ** torch.arange(env.n_rounds) * sides[player].rewards.double()
 
     log_probs = [
-        Categorical(logits=policy(batch.obs[..., i])[0])
-        .log_prob(batch.actions[..., i])
-        .sum(dim=1)
-        for i, policy in enumerate(policies)
+        Categorical(logits=policy(x)[0]).log_prob(side.actions).sum(dim=1)
+        for policy, x, side in zip(policies, inputs, sides, strict=True)
     ]
     probs = (log_probs[0] + log_probs[1]).exp()
     assert probs.sum().item() == pytest.approx(1.0)
@@ -160,8 +162,8 @@ def test_actor_loss_gives_the_exact_policy_gradient(build, player):
     to_go = discounted.flip(1).cumsum(dim=1).flip(1)
     # actor_loss averages over episodes, so this turns its average into an expectation.
     weights = len(probs) * probs[:, None] * to_go
-    logits, _ = policies[player](batch.obs[..., player])
-    actions = batch.actions[..., player]
+    logits, _ = policies[player](inputs[player])
+    actions = sides[player].actions
     loss = actor_loss(logits, actions, weights.detach(), gamma=0.9, entropy_coef=0.0)
     estimate = torch.autograd.grad(loss, parameters)
     for ours, true in zip(estimate, exact, strict=True):
@@ -199,7 +201,9 @@ def test_critic_learns_the_exact_values(player, target_ema):
         lambda i, tickets: Tickets(quarters[i], tickets),
         every_combination(4, env.n_rounds),
     )
-    obs, rewards = batch.obs[..., player], batch.rewards[..., player]
+    config = replace(SMALL, critic_lr=0.03, target_ema=target_ema)
+    learner = make_players(env, BUILDERS["tabular"], config)[player]
+    obs, _, rewards = one_side(batch, player, learner)  # a table's inputs are its obs
 
     # The exact value of (t, o): the average discounted return from round t on.
     pis = [np.stack([np.array(q) / 4, 1 - np.array(q) / 4], axis=1) for q in quarters]
@@ -209,8 +213,6 @@ def test_critic_learns_the_exact_values(player, target_ema):
     expected = env.expected_returns(*pis, 0.9)[player]
     assert to_go[:, 0].mean().item() == pytest.approx(expected, rel=1e-5)
 
-    config = replace(SMALL, critic_lr=0.03, target_ema=target_ema)
-    learner = make_players(env, BUILDERS["tabular"], config)[player]
     for _ in range(1500):
         learner.update_critic(obs, rewards)
     table = learner.critic.table
@@ -261,8 +263,8 @@ def test_target_critic_moves_slowly():
     env = IteratedMatrixGame(PD, n_rounds=3)
     learner = make_players(env, BUILDERS["gru"])[0]
     before = [p.clone() for p in learner.target_critic.parameters()]
-    batch = every_episode(env)
-    learner.update_critic(batch.obs[..., 0], batch.rewards[..., 0])
+    side = one_side(every_episode(env), 0, learner)
+    learner.update_critic(side.inputs, side.rewards)
     for target, old, new in zip(
         learner.target_critic.parameters(),
         before,

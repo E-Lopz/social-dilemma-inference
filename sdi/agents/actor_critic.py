@@ -15,8 +15,10 @@ from dataclasses import dataclass
 
 import torch
 import torch.nn.functional as F
-from torch import Tensor, nn
+from torch import Tensor
 from torch.distributions import Categorical
+
+from sdi.agents.networks import Networks
 
 # weights_fn(own, other, gamma): the weights w[b, t] for one player's policy gradient,
 # from its own and the other player's advantages. All have shape (B, T).
@@ -134,21 +136,35 @@ def actor_loss(
 class ActorCritic:
     """One player's policy and critic, each with its own Adam optimiser.
 
+    The methods take whole episodes, as tensors on the player's device: ``inputs``, made
+    by ``encode``, shape ``(B, T, ...)``, and everything else ``(B, T)``.
+
     ``target_critic`` is a copy of the critic that moves more slowly. The critic's
     targets come from this copy, so they do not shift as soon as the critic changes.
+
+    Args:
+        networks: the policy, critic and encoding. See ``networks.py``.
+        config: the hyperparameters.
+        device: where the networks live.
     """
 
     def __init__(
-        self, policy: nn.Module, critic: nn.Module, config: TrainConfig
+        self, networks: Networks, config: TrainConfig, device: str = "cpu"
     ) -> None:
-        self.policy = policy
-        self.critic = critic
-        self.target_critic = copy.deepcopy(critic).requires_grad_(False)
-        self.actor_optimizer = torch.optim.Adam(policy.parameters(), config.actor_lr)
-        self.critic_optimizer = torch.optim.Adam(critic.parameters(), config.critic_lr)
+        self.policy = networks.policy.to(device)
+        self.critic = networks.critic.to(device)
+        self.encode = networks.encode
+        self.target_critic = copy.deepcopy(self.critic).requires_grad_(False)
+        self.actor_optimizer = torch.optim.Adam(
+            self.policy.parameters(), config.actor_lr
+        )
+        self.critic_optimizer = torch.optim.Adam(
+            self.critic.parameters(), config.critic_lr
+        )
         self.config = config
+        self.device = device
 
-    def update_critic(self, obs: Tensor, rewards: Tensor) -> None:
+    def update_critic(self, inputs: Tensor, rewards: Tensor) -> None:
         """One Adam step on the mean squared TD(0) error, then one target update:
 
             y_t = r_t + gamma V_target(h_{t+1}),    y_{T-1} = r_{T-1},
@@ -160,9 +176,10 @@ class ActorCritic:
         used here because it is minimised by the mean, which is what V is.
         """
         with torch.no_grad():
-            next_values = _with_final_zero(self.target_critic(obs))[:, 1:]
+            next_values = _with_final_zero(self.target_critic(inputs))[:, 1:]
             targets = rewards + self.config.gamma * next_values
-        _adam_step(self.critic_optimizer, F.mse_loss(self.critic(obs), targets))
+        loss = F.mse_loss(self.critic(inputs), targets)
+        _adam_step(self.critic_optimizer, loss)
         with torch.no_grad():
             pairs = zip(
                 self.target_critic.parameters(), self.critic.parameters(), strict=True
@@ -171,14 +188,14 @@ class ActorCritic:
                 target.lerp_(current, 1 - self.config.target_ema)
 
     @torch.no_grad()
-    def advantages(self, obs: Tensor, rewards: Tensor) -> Tensor:
-        """``gae`` with the current critic, shape ``(B, T)``."""
-        values = _with_final_zero(self.critic(obs))
+    def advantages(self, inputs: Tensor, rewards: Tensor) -> Tensor:
+        """``gae`` with the current critic."""
+        values = _with_final_zero(self.critic(inputs))
         return gae(rewards, values, self.config.gamma, self.config.gae_lambda)
 
-    def update_actor(self, obs: Tensor, actions: Tensor, weights: Tensor) -> None:
+    def update_actor(self, inputs: Tensor, actions: Tensor, weights: Tensor) -> None:
         """One Adam step on ``actor_loss``."""
-        logits, _ = self.policy(obs)
+        logits, _ = self.policy(inputs)
         config = self.config
         loss = actor_loss(logits, actions, weights, config.gamma, config.entropy_coef)
         _adam_step(self.actor_optimizer, loss)

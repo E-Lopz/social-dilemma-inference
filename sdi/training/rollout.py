@@ -1,34 +1,31 @@
-"""Playing batches of episodes between two agents.
-
-Envs and agents pass each other numpy arrays; a batch comes back as torch tensors, ready
-for learning. All randomness comes from the numpy ``Generator`` that the caller passes.
-"""
+"""Playing batches of episodes between two agents."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
-import torch
-from torch import Tensor
 
-from sdi.agents.networks import Env
 from sdi.agents.policy_agent import Agent
+from sdi.envs import Env
 
 
 @dataclass(frozen=True)
 class Rollout:
-    """A batch of whole episodes. Every tensor has shape ``(B, T, 2)``.
+    """A batch of whole episodes, as numpy arrays.
+
+    Each array starts with axes for the episode, round and player, ``(B, T, 2)``.
 
     Attributes:
-        obs: ``obs[b, t, i]`` is what player ``i`` saw *before* acting in round ``t``.
-        actions: ``actions[b, t, i]`` is the action player ``i`` sampled, before any
+        obs: ``obs[b, t, i]`` is what player ``i`` saw *before* acting in round ``t``,
+            as the env gave it.
+        actions: ``actions[b, t, i]`` is the action player ``i`` chose, before any
             execution noise.
         rewards: ``rewards[b, t, i]`` is player ``i``'s payoff for round ``t``.
     """
 
-    obs: Tensor
-    actions: Tensor
-    rewards: Tensor
+    obs: np.ndarray
+    actions: np.ndarray
+    rewards: np.ndarray
 
 
 def play(
@@ -55,11 +52,4 @@ def play(
         next_obs, rewards, done, _ = env.step(actions)
         steps.append((obs, actions, rewards))
         obs = next_obs
-    all_obs, all_actions, all_rewards = (
-        np.stack(x, axis=1) for x in zip(*steps, strict=True)
-    )
-    return Rollout(
-        obs=torch.from_numpy(all_obs),
-        actions=torch.from_numpy(all_actions),
-        rewards=torch.from_numpy(all_rewards).float(),
-    )
+    return Rollout(*(np.stack(x, axis=1) for x in zip(*steps, strict=True)))

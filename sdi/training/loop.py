@@ -7,19 +7,40 @@ advantages, then update both policies.
 """
 
 from collections.abc import Iterator, Sequence
+from typing import NamedTuple
 
 import numpy as np
+import torch
+from torch import Tensor
 
 from sdi.agents.actor_critic import ActorCritic, TrainConfig, WeightsFn, naive_weights
-from sdi.agents.networks import Env
 from sdi.agents.policy_agent import PolicyAgent
+from sdi.envs import Env
 from sdi.training.rollout import Rollout, play
 
 
-def update_critics(players: Sequence[ActorCritic], batch: Rollout) -> None:
-    """One critic update for each player."""
-    for i, player in enumerate(players):
-        player.update_critic(batch.obs[..., i], batch.rewards[..., i])
+class Side(NamedTuple):
+    """One player's side of a batch, as tensors on its device.
+
+    ``inputs`` has shape ``(B, T, ...)``; the others have shape ``(B, T)``.
+    """
+
+    inputs: Tensor
+    actions: Tensor
+    rewards: Tensor
+
+
+def one_side(batch: Rollout, seat: int, player: ActorCritic) -> Side:
+    """What ``player`` learns from when it played ``seat``."""
+    return Side(
+        inputs=torch.as_tensor(
+            player.encode(batch.obs[:, :, seat]), device=player.device
+        ),
+        actions=torch.as_tensor(batch.actions[:, :, seat], device=player.device),
+        rewards=torch.as_tensor(
+            batch.rewards[:, :, seat], dtype=torch.float32, device=player.device
+        ),
+    )
 
 
 def learning_step(
@@ -30,14 +51,16 @@ def learning_step(
     Each step finishes for both players before the next one starts, so neither
     player's update uses the other's new policy or an old critic.
     """
-    update_critics(players, batch)
+    sides = [one_side(batch, seat, player) for seat, player in enumerate(players)]
+    for player, side in zip(players, sides, strict=True):
+        player.update_critic(side.inputs, side.rewards)
     advantages = [
-        player.advantages(batch.obs[..., i], batch.rewards[..., i])
-        for i, player in enumerate(players)
+        player.advantages(side.inputs, side.rewards)
+        for player, side in zip(players, sides, strict=True)
     ]
-    for i, player in enumerate(players):
+    for i, (player, side) in enumerate(zip(players, sides, strict=True)):
         weights = weights_fn(advantages[i], advantages[1 - i], player.config.gamma)
-        player.update_actor(batch.obs[..., i], batch.actions[..., i], weights)
+        player.update_actor(side.inputs, side.actions, weights)
 
 
 def train(
@@ -58,25 +81,20 @@ def train(
         ``i``'s average payoff per round, undiscounted, in a batch played by the
         current policies.
     """
-    device = next(players[0].policy.parameters()).device
-    agents = [PolicyAgent(player.policy) for player in players]
-
-    def new_batch() -> Rollout:
-        batch = play(env, agents, config.batch_size, rng)
-        return Rollout(
-            batch.obs.to(device), batch.actions.to(device), batch.rewards.to(device)
-        )
-
+    agents = [PolicyAgent(player.policy, player.encode) for player in players]
     for _ in range(config.critic_warmup):
-        update_critics(players, new_batch())
+        batch = play(env, agents, config.batch_size, rng)
+        for seat, player in enumerate(players):
+            side = one_side(batch, seat, player)
+            player.update_critic(side.inputs, side.rewards)
     for iteration in range(config.iterations):
-        batch = new_batch()
+        batch = play(env, agents, config.batch_size, rng)
         if iteration % config.log_every == 0:
             yield iteration, average_payoffs(batch)
         learning_step(players, batch, weights_fn)
-    yield config.iterations, average_payoffs(new_batch())
+    yield config.iterations, average_payoffs(play(env, agents, config.batch_size, rng))
 
 
 def average_payoffs(batch: Rollout) -> np.ndarray:
     """Each player's average payoff per round, undiscounted, shape ``(2,)``."""
-    return batch.rewards.mean(dim=(0, 1)).cpu().numpy()
+    return batch.rewards.mean(axis=(0, 1))

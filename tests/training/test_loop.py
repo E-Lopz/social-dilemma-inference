@@ -13,7 +13,7 @@ from sdi.agents.networks import gru_networks, tabular_networks
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.envs import IteratedMatrixGame, prisoners_dilemma
 from sdi.training import experiment
-from sdi.training.loop import average_payoffs, learning_step, train
+from sdi.training.loop import average_payoffs, learning_step, one_side, train
 from sdi.training.rollout import Rollout, play
 
 # Arbitrary valid payoffs, not from any paper.
@@ -44,17 +44,18 @@ def make_players(env, build, config=SMALL, seed=0):
 def test_learning_step_updates_critics_then_uses_both_advantages(build):
     env = IteratedMatrixGame(PD, n_rounds=4)
     players = make_players(env, build)
-    agents = [PolicyAgent(player.policy) for player in players]
+    agents = [PolicyAgent(player.policy, player.encode) for player in players]
     batch = play(env, agents, 32, np.random.default_rng(0))
 
     # What the players should see: advantages from critics that are already updated,
     # each on its own seat's data.
     reference = copy.deepcopy(players)
-    for i, player in enumerate(reference):
-        player.update_critic(batch.obs[..., i], batch.rewards[..., i])
+    sides = [one_side(batch, seat, player) for seat, player in enumerate(reference)]
+    for player, side in zip(reference, sides, strict=True):
+        player.update_critic(side.inputs, side.rewards)
     expected = [
-        player.advantages(batch.obs[..., i], batch.rewards[..., i])
-        for i, player in enumerate(reference)
+        player.advantages(side.inputs, side.rewards)
+        for player, side in zip(reference, sides, strict=True)
     ]
 
     calls = []
@@ -73,27 +74,54 @@ def test_learning_step_updates_critics_then_uses_both_advantages(build):
     # Then each policy takes one step on its own loss.
     for i, player in enumerate(reference):
         weights = naive_weights(expected[i], expected[1 - i], SMALL.gamma)
-        player.update_actor(batch.obs[..., i], batch.actions[..., i], weights)
+        player.update_actor(sides[i].inputs, sides[i].actions, weights)
         for ours, true in zip(
             players[i].policy.parameters(), player.policy.parameters(), strict=True
         ):
             torch.testing.assert_close(ours, true)
 
 
-def test_critic_warmup_leaves_the_policies_alone():
+@pytest.mark.parametrize("seat", [0, 1])
+@pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
+def test_one_side_is_a_players_own_data_ready_for_its_networks(build, seat):
+    env = IteratedMatrixGame(PD, n_rounds=4)
+    player = make_players(env, build)[seat]
+    rng = np.random.default_rng(0)
+    batch = Rollout(
+        obs=rng.integers(5, size=(3, 4, 2)),
+        actions=rng.integers(2, size=(3, 4, 2)),
+        rewards=rng.normal(size=(3, 4, 2)),
+    )
+    side = one_side(batch, seat, player)
+    expected = player.encode(batch.obs[:, :, seat])
+    np.testing.assert_array_equal(side.inputs.numpy(), expected)
+    np.testing.assert_array_equal(side.actions.numpy(), batch.actions[:, :, seat])
+    np.testing.assert_allclose(side.rewards.numpy(), batch.rewards[:, :, seat])
+    assert side.rewards.dtype == torch.float32
+
+
+def test_critic_warmup_only_updates_each_critic_on_its_players_side():
     env = IteratedMatrixGame(PD, n_rounds=3)
     config = replace(SMALL, iterations=0, critic_warmup=3)
     players = make_players(env, BUILDERS["gru"], config)
-    policies = [copy.deepcopy(p.policy.state_dict()) for p in players]
-    critics = [copy.deepcopy(p.critic.state_dict()) for p in players]
+    reference = copy.deepcopy(players)
+
+    # The policies stay the same, so the same seed gives the same episodes.
+    rng = np.random.default_rng(0)
+    for _ in range(config.critic_warmup):
+        agents = [PolicyAgent(player.policy, player.encode) for player in reference]
+        batch = play(env, agents, config.batch_size, rng)
+        for seat, player in enumerate(reference):
+            side = one_side(batch, seat, player)
+            player.update_critic(side.inputs, side.rewards)
+
+    policies = [copy.deepcopy(player.policy.state_dict()) for player in players]
     list(train(env, players, config, np.random.default_rng(0)))
-    for player, policy, critic in zip(players, policies, critics, strict=True):
+    for player, policy, expected in zip(players, policies, reference, strict=True):
         for name, value in player.policy.state_dict().items():
             assert torch.equal(value, policy[name])
-        assert any(
-            not torch.equal(value, critic[name])
-            for name, value in player.critic.state_dict().items()
-        )
+        for name, value in player.critic.state_dict().items():
+            torch.testing.assert_close(value, expected.critic.state_dict()[name])
 
 
 @pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
@@ -113,8 +141,8 @@ def test_training_is_reproducible_and_logs_on_schedule(build):
 
 
 def test_average_payoffs_are_per_player_and_per_round():
-    empty = torch.zeros(2, 3, 2, dtype=torch.int64)
-    rewards = torch.zeros(2, 3, 2)
+    empty = np.zeros((2, 3, 2), dtype=int)
+    rewards = np.zeros((2, 3, 2))
     rewards[..., 0] = 1.0
     rewards[0, :, 1] = 4.0
     payoffs = average_payoffs(Rollout(empty, empty, rewards))
@@ -176,8 +204,8 @@ def test_entropy_bonus_gives_softmax_policies_in_every_round():
     players = make_players(env, partial(gru_networks, hidden_size=16), config)
     rng = np.random.default_rng(0)
     list(train(env, players, config, rng))
-    agents = [PolicyAgent(player.policy) for player in players]
+    agents = [PolicyAgent(player.policy, player.encode) for player in players]
     final = play(env, agents, 10_000, rng)
-    cooperation = (final.actions == 0).double().mean(dim=0)  # (T, 2)
-    expected = torch.full_like(cooperation, 1 / (1 + np.exp(1 / 0.5)))
-    torch.testing.assert_close(cooperation, expected, atol=0.05, rtol=0)
+    cooperation = (final.actions == 0).mean(axis=0)  # (T, 2)
+    expected = 1 / (1 + np.exp(1 / 0.5))
+    np.testing.assert_allclose(cooperation, expected, atol=0.05, rtol=0)

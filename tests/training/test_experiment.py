@@ -10,13 +10,25 @@ import yaml
 
 from sdi.agents.actor_critic import TrainConfig, naive_weights
 from sdi.agents.networks import gru_networks, tabular_networks
-from sdi.envs import CoinGame, IteratedMatrixGame
+from sdi.envs import START, CoinGame, IteratedMatrixGame
 from sdi.training import experiment
-from sdi.training.rollout import Rollout
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 NETWORKS = {"tabular": tabular_networks, "rnn": gru_networks}
 TINY = {"batch_size": 8, "iterations": 3, "critic_warmup": 1, "log_every": 2}
+
+
+@pytest.fixture(autouse=True)
+def deterministic_setting_off():
+    """Start each test with PyTorch's deterministic setting off, then restore it.
+
+    ``run`` turns it on for the whole process.
+    """
+    enabled = torch.are_deterministic_algorithms_enabled()
+    warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    torch.use_deterministic_algorithms(False)
+    yield
+    torch.use_deterministic_algorithms(enabled, warn_only=warn_only)
 
 
 def load(name):
@@ -47,13 +59,19 @@ def test_configs_run_and_save(path, tmp_path):
         assert {name: final[name].shape for name in final} == dict.fromkeys(
             ("obs", "actions", "rewards"), shape
         )
+        # Without noise, each observation after START is the previous joint action,
+        # from the player's own side.
+        obs, actions = final["obs"], final["actions"]
+        assert np.all(obs[:, 0] == START)
+        own, other = actions[:, :-1], actions[:, :-1, ::-1]
+        np.testing.assert_array_equal(obs[:, 1:], 1 + 2 * own + other)
     # The saved policies load into networks built from the same config, and each
     # player has its own.
     env = experiment.make_env(**config["env"])
     saved = [torch.load(tmp_path / f"policy{i}.pt") for i in range(2)]
     for weights in saved:
-        policy, _ = NETWORKS[network](env, **config["network"])
-        policy.load_state_dict(weights)
+        networks = NETWORKS[network](env, **config["network"])
+        networks.policy.load_state_dict(weights)
     assert any(not torch.equal(saved[0][name], saved[1][name]) for name in saved[0])
 
 
@@ -84,6 +102,27 @@ def test_runs_are_reproducible(network, tmp_path):
     np.random.seed(123)
     np.testing.assert_array_equal(first, payoffs(0, "again"))
     assert not np.array_equal(first, payoffs(1, "other"))
+
+
+def test_runs_use_deterministic_algorithms_and_warn_if_there_are_none(tmp_path):
+    config = tiny(load("naive_tabular_ipd"))
+    experiment.run(config, tabular_networks, naive_weights, seed=0, out=tmp_path)
+    assert torch.are_deterministic_algorithms_enabled()
+    assert torch.is_deterministic_algorithms_warn_only_enabled()
+
+
+def test_tabular_runs_repeat_exactly_at_the_real_batch_size(tmp_path):
+    """Batches this big are split between CPU threads, which can change the results."""
+    config = load("naive_tabular_ipd")
+    config["train"] |= {"iterations": 40, "critic_warmup": 20}
+
+    def final_weights(name):
+        out = tmp_path / name
+        experiment.run(config, tabular_networks, naive_weights, seed=0, out=out)
+        return [torch.load(out / f"policy{i}.pt")["table"] for i in range(2)]
+
+    first, second = final_weights("first"), final_weights("second")
+    assert all(torch.equal(a, b) for a, b in zip(first, second, strict=True))
 
 
 @pytest.mark.parametrize(
@@ -130,15 +169,6 @@ def test_players_have_their_own_weights_set_only_by_the_seed():
     assert not torch.equal(first, initial_weights(1)[0])
 
 
-def test_first_action_rates():
-    obs = torch.tensor([[[0, 0], [1, 2]], [[0, 0], [1, 2]]])
-    actions = torch.tensor([[[0, 1], [0, 1]], [[1, 1], [0, 0]]])
-    batch = Rollout(obs, actions, rewards=torch.zeros(2, 2, 2))
-    rates, counts = experiment.first_action_rates(batch, 3)
-    np.testing.assert_array_equal(rates, [[0.5, 1.0, np.nan], [0.0, np.nan, 0.5]])
-    np.testing.assert_array_equal(counts, [[2, 2, 0], [2, 0, 2]])
-
-
 def test_command_line(tmp_path, monkeypatch, capsys):
     config_path = tmp_path / "my_config.yaml"
     config_path.write_text(yaml.safe_dump(tiny(load("naive_tabular_ipd"))))
@@ -156,6 +186,10 @@ def test_command_line(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("network", NETWORKS)
 def test_runs_on_an_apple_gpu(network, tmp_path):
     config = tiny(load(f"naive_{network}_ipd"))
-    experiment.run(config, NETWORKS[network], naive_weights, 0, tmp_path, device="mps")
+    # PyTorch has no deterministic version of some of these operations on Apple GPUs.
+    with pytest.warns(UserWarning, match="does not have a deterministic"):
+        experiment.run(
+            config, NETWORKS[network], naive_weights, 0, tmp_path, device="mps"
+        )
     state = torch.load(tmp_path / "policy0.pt", map_location="cpu")
     assert all(torch.isfinite(value).all() for value in state.values())

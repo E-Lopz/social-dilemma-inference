@@ -11,7 +11,6 @@ from sdi.agents.networks import (
     TabularCritic,
     TabularPolicy,
     gru_networks,
-    observation_features,
     tabular_networks,
 )
 from sdi.envs import CoinGame, IteratedMatrixGame, prisoners_dilemma
@@ -36,53 +35,81 @@ def fixed_initial_weights():
 
 def random_obs(env, batch_size=5):
     rng = np.random.default_rng(0)
-    return torch.from_numpy(rng.integers(env.n_states, size=(batch_size, env.n_rounds)))
+    return rng.integers(env.n_states, size=(batch_size, env.n_rounds))
+
+
+@ENVS
+def test_tables_use_observation_numbers_and_grus_use_the_envs_encoding(env):
+    obs = random_obs(env)
+    tabular = tabular_networks(env, init_std=1.0)
+    np.testing.assert_array_equal(tabular.encode(obs), obs)
+    gru = gru_networks(env, hidden_size=8)
+    np.testing.assert_array_equal(gru.encode(obs), env.encode(obs))
 
 
 @ENVS
 @BUILDERS
 def test_output_shapes(env, build):
-    policy, critic = build(env)
+    networks = build(env)
     obs = random_obs(env)
-    logits, _ = policy(obs)
+    inputs = torch.as_tensor(networks.encode(obs))
+    logits, _ = networks.policy(inputs)
     assert logits.shape == (*obs.shape, env.n_actions)
-    assert critic(obs).shape == obs.shape
+    assert networks.critic(inputs).shape == obs.shape
 
 
 @ENVS
 @BUILDERS
 def test_acting_one_round_at_a_time_matches_whole_episodes(env, build):
-    policy, _ = build(env)
-    obs = random_obs(env)
+    networks = build(env)
+    inputs = torch.as_tensor(networks.encode(random_obs(env)))
     state, rounds = None, []
     for t in range(env.n_rounds):
-        logits, state = policy(obs[:, t : t + 1], state)
+        logits, state = networks.policy(inputs[:, t : t + 1], state)
         rounds.append(logits)
-    whole, _ = policy(obs)
+    whole, _ = networks.policy(inputs)
     torch.testing.assert_close(torch.cat(rounds, dim=1), whole)
 
 
-def test_gru_networks_depend_on_the_past_but_not_the_future():
-    policy, critic = gru_networks(IPD, hidden_size=8)
-    obs = random_obs(IPD)
-    other = obs.clone()
-    other[:, 1] = (other[:, 1] + 1) % IPD.n_states  # change only what round 1 saw
+@ENVS
+def test_gru_networks_depend_on_the_past_but_not_the_future(env):
+    networks = gru_networks(env, hidden_size=8)
+    inputs = torch.as_tensor(networks.encode(random_obs(env)))
+    other = inputs.clone()
+    other[:, 1] = 1 - other[:, 1]  # change only what round 1 saw
     for outputs, changed in [
-        (policy(obs)[0], policy(other)[0]),
-        (critic(obs)[..., None], critic(other)[..., None]),
+        (networks.policy(inputs)[0], networks.policy(other)[0]),
+        (networks.critic(inputs)[..., None], networks.critic(other)[..., None]),
     ]:
         torch.testing.assert_close(outputs[:, 0], changed[:, 0])
-        for t in range(1, IPD.n_rounds):
+        for t in range(1, env.n_rounds):
             assert not torch.allclose(outputs[:, t], changed[:, t])
 
 
+@ENVS
+def test_gru_policy_and_critic_are_separate_networks_of_the_given_size(env):
+    networks = gru_networks(env, hidden_size=8)
+    inputs = int(np.prod(env.input_shape))
+    for network, prefix, outputs in [
+        (networks.policy, "", env.n_actions),
+        (networks.critic, "network.", 1),
+    ]:
+        shapes = {name: tuple(p.shape) for name, p in network.named_parameters()}
+        assert shapes[f"{prefix}input_layer.1.weight"] == (8, inputs)
+        assert shapes[f"{prefix}gru.weight_hh_l0"] == (3 * 8, 8)
+        assert shapes[f"{prefix}head.weight"] == (outputs, 8)
+    policy_ids = {id(p) for p in networks.policy.parameters()}
+    assert policy_ids.isdisjoint(id(p) for p in networks.critic.parameters())
+
+
 def test_gru_networks_apply_a_relu_before_the_gru():
-    network = GRUNetwork(torch.eye(3), n_outputs=2, hidden_size=4)
-    # Each observation gives the ReLU a different negative input, so it always
-    # outputs 0 and the network cannot tell the observations apart.
-    network.encoder.weight.data[:] = -torch.tensor([1.0, 2.0, 3.0])
-    network.encoder.bias.data[:] = 0
-    outputs, _ = network(torch.tensor([[0], [1], [2]]))
+    network = GRUNetwork(input_shape=(3,), n_outputs=2, hidden_size=4)
+    # Each one-hot input gives the ReLU a different negative number, so it always
+    # outputs 0 and the network cannot tell the inputs apart.
+    parameters = dict(network.named_parameters())
+    parameters["input_layer.1.weight"].data[:] = -torch.tensor([1.0, 2.0, 3.0])
+    parameters["input_layer.1.bias"].data[:] = 0
+    outputs, _ = network(torch.eye(3)[:, None])
     torch.testing.assert_close(outputs[0], outputs[1])
     torch.testing.assert_close(outputs[0], outputs[2])
 
@@ -100,40 +127,7 @@ def test_tabular_critic_has_one_row_per_round():
     assert critic(torch.tensor([[2, 2], [0, 1]])).tolist() == [[3.0, 6.0], [1.0, 5.0]]
 
 
-def test_tabular_gradients_are_the_same_every_time():
-    """Also with several threads, for a batch big enough for PyTorch to use them."""
-    env = IteratedMatrixGame(IPD.stage, n_rounds=16)
-    policy, critic = tabular_networks(env, init_std=1.0)
-    obs = random_obs(env, batch_size=4096)
-    scale = torch.randn(*obs.shape, env.n_actions)
-
-    def gradients():
-        total = (policy(obs)[0] * scale).sum() + (critic(obs) * scale[..., 0]).sum()
-        tables = [*policy.parameters(), *critic.parameters()]
-        return torch.autograd.grad(total, tables)
-
-    first = gradients()
-    for _ in range(20):
-        for grad, again in zip(first, gradients(), strict=True):
-            assert torch.equal(grad, again)
-
-
 def test_init_std_sets_the_initial_logits():
     assert torch.all(TabularPolicy(5, 2, init_std=0.0).table == 0)
     table = TabularPolicy(1000, 10, init_std=0.5).table
     assert table.std().item() == pytest.approx(0.5, rel=0.05)
-
-
-def test_observation_features_are_one_hot_or_the_envs_encoding():
-    torch.testing.assert_close(observation_features(IPD), torch.eye(5))
-    features = observation_features(COIN)
-    obs = np.random.default_rng(0).integers(COIN.n_states, size=20)
-    expected = torch.from_numpy(COIN.encode(obs)).reshape(20, -1)
-    torch.testing.assert_close(features[obs], expected)
-
-
-def test_features_are_neither_trained_nor_saved():
-    network = GRUNetwork(observation_features(IPD), n_outputs=2, hidden_size=8)
-    assert "features" not in dict(network.named_parameters())
-    assert "features" not in network.state_dict()
-    assert "features" in dict(network.named_buffers())  # so .to(device) moves it

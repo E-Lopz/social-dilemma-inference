@@ -91,8 +91,8 @@ from this folder, but nothing here imports from it.
 
 | File | What it does |
 |---|---|
-| `networks.py` | Tabular and GRU policies and critics. Every policy has the same interface. |
-| `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat. |
+| `networks.py` | Tabular and GRU policies and critics. `Networks` holds one player's policy, critic and `encode`, which turns observations into its networks' inputs. |
+| `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations. |
 | `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
 
 Every algorithm updates its policy with the same `actor_loss` and changes only the weights, through
