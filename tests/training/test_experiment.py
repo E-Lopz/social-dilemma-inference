@@ -12,6 +12,7 @@ from sdi.agents.actor_critic import TrainConfig, naive_weights
 from sdi.agents.networks import gru_networks, tabular_networks
 from sdi.envs import START, CoinGame, IteratedMatrixGame
 from sdi.training import experiment
+from sdi.training.rollout import play
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 NETWORKS = {"tabular": tabular_networks, "rnn": gru_networks}
@@ -39,6 +40,8 @@ def tiny(config):
     """The same experiment, small enough for a test."""
     config = copy.deepcopy(config)
     config["train"].update(TINY)
+    if "self_play" in config:
+        config["self_play"]["n_opponents"] = 4
     return config
 
 
@@ -65,14 +68,17 @@ def test_configs_run_and_save(path, tmp_path):
         assert np.all(obs[:, 0] == START)
         own, other = actions[:, :-1], actions[:, :-1, ::-1]
         np.testing.assert_array_equal(obs[:, 1:], 1 + 2 * own + other)
-    # The saved policies load into networks built from the same config, and each
-    # player has its own.
+    # The saved policies load into networks built from the same config. Each player has
+    # its own, but in self-play there is only one.
     env = experiment.make_env(**config["env"])
-    saved = [torch.load(tmp_path / f"policy{i}.pt") for i in range(2)]
+    saved = [torch.load(path) for path in sorted(tmp_path.glob("policy*.pt"))]
+    assert len(saved) == (1 if "self_play" in config else 2)
     for weights in saved:
         networks = NETWORKS[network](env, **config["network"])
         networks.policy.load_state_dict(weights)
-    assert any(not torch.equal(saved[0][name], saved[1][name]) for name in saved[0])
+    if len(saved) == 2:
+        first, second = saved
+        assert any(not torch.equal(first[name], second[name]) for name in first)
 
 
 def test_runs_use_the_given_weights(tmp_path):
@@ -85,6 +91,49 @@ def test_runs_use_the_given_weights(tmp_path):
     config = tiny(load("naive_tabular_ipd"))
     experiment.run(config, tabular_networks, recorder, seed=0, out=tmp_path)
     assert calls == [config["train"]["gamma"]] * 2 * TINY["iterations"]
+
+
+@pytest.mark.parametrize("name", ["naive_rnn_ipd", "naive_rnn_ipd_self_play"])
+def test_final_play_has_one_agent_per_seat_with_its_final_policy(
+    name, tmp_path, monkeypatch
+):
+    matches = []
+
+    def spy(env, agents, batch_size, rng):
+        matches.append(agents)
+        return play(env, agents, batch_size, rng)
+
+    monkeypatch.setattr(experiment, "play", spy)
+    config = tiny(load(name))
+    experiment.run(config, gru_networks, naive_weights, seed=0, out=tmp_path)
+    (seats,) = matches
+    assert seats[0] is not seats[1]  # each agent remembers its own side
+    saved = [torch.load(path) for path in sorted(tmp_path.glob("policy*.pt"))]
+    if "self_play" in config:  # the one policy plays both seats
+        saved = saved * 2
+    for agent, weights in zip(seats, saved, strict=True):
+        for key, value in agent.policy.state_dict().items():
+            assert torch.equal(value, weights[key])
+
+
+@pytest.mark.parametrize("name", ["naive_tabular_ipd", "naive_rnn_ipd_self_play"])
+def test_weights_settings_come_from_the_config(name, tmp_path):
+    config = tiny(load(name))
+    make_networks = NETWORKS[name.split("_")[1]]
+    scales = []
+
+    def scaled(own, other, gamma, scale):
+        scales.append(scale)
+        return scale * naive_weights(own, other, gamma)
+
+    config["weights"] = {"scale": 0.5}
+    experiment.run(config, make_networks, scaled, seed=0, out=tmp_path)
+    n_players = 1 if "self_play" in config else 2
+    assert scales == [0.5] * n_players * TINY["iterations"]
+
+    config["weights"] = {"not_a_setting": 1}
+    with pytest.raises(TypeError, match="not_a_setting"):
+        experiment.run(config, make_networks, scaled, seed=0, out=tmp_path)
 
 
 @pytest.mark.parametrize("network", NETWORKS)
@@ -130,12 +179,21 @@ def test_tabular_runs_repeat_exactly_at_the_real_batch_size(tmp_path):
     [(tabular_networks, {"init_std": 0.0}), (gru_networks, {"hidden_size": 8})],
     ids=["tabular", "rnn"],
 )
-def test_coin_game_runs(make_networks, network, tmp_path):
-    env = {"game": "coin_game", "height": 2, "width": 2, "n_rounds": 4, "penalty": 2.0}
-    train = {**load("naive_rnn_ipd")["train"], **TINY}
-    config = {"env": env, "network": network, "train": train}
+@pytest.mark.parametrize("self_play", [False, True], ids=["two-players", "self-play"])
+def test_coin_game_runs(make_networks, network, self_play, tmp_path):
+    config = tiny(load("naive_rnn_ipd_self_play"))
+    config["env"] = {
+        "game": "coin_game",
+        "height": 2,
+        "width": 2,
+        "n_rounds": 4,
+        "penalty": 2.0,
+    }
+    config["network"] = network
+    if not self_play:
+        del config["self_play"]
     experiment.run(config, make_networks, naive_weights, seed=0, out=tmp_path)
-    assert (tmp_path / "policy1.pt").exists()
+    assert (tmp_path / "policy1.pt").exists() == (not self_play)
 
 
 def test_make_env_builds_every_game():
@@ -157,7 +215,7 @@ def test_players_have_their_own_weights_set_only_by_the_seed():
     def initial_weights(seed):
         before = torch.get_rng_state()
         players = experiment.make_players(
-            env, gru_networks, config["network"], train_config, seed, "cpu"
+            env, gru_networks, config["network"], train_config, seed, "cpu", 2
         )
         assert torch.equal(before, torch.get_rng_state())  # global state is untouched
         return [player.policy.state_dict()["head.weight"] for player in players]

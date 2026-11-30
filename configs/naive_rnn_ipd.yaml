@@ -1,8 +1,8 @@
 # Two naive learners with GRU policies on the Iterated Prisoner's Dilemma.
 #
 # "paper" values are from Duque et al. (2024), arXiv:2406.14662v3: Table 1, unless
-# another section is given. "ours" values are not in the paper. Two parts of the
-# paper's setup are not implemented: self-play and the replay buffer of past agents.
+# another section is given. "ours" values are not in the paper. The paper uses self-play
+# with a replay buffer of past agents instead: see naive_rnn_ipd_self_play.yaml.
 
 env:
   game: prisoners_dilemma
@@ -23,6 +23,8 @@ train:
   entropy_coef: 0.15  # paper, but not how it is averaged or discounted (see actor_loss)
   target_ema: 0.99  # paper
   batch_size: 2048  # paper
-  iterations: 1000  # ours; the paper does not say how long it trains
+  # Ours; the paper does not say how long it trains. The policy is still changing at
+  # the end, see "Good to know" in sdi/training/README.md.
+  iterations: 1000
   critic_warmup: 0  # ours
   log_every: 50

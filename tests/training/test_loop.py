@@ -37,7 +37,7 @@ SMALL = TrainConfig(
 
 
 def make_players(env, build, config=SMALL, seed=0):
-    return experiment.make_players(env, build, {}, config, seed, "cpu")
+    return experiment.make_players(env, build, {}, config, seed, "cpu", 2)
 
 
 @pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
