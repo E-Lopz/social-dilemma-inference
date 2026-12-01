@@ -1,0 +1,39 @@
+# Step 0 of the Bayesian ToM reproduction: run the reference code
+# (third_party/evolution, Kleiman-Weiner et al. 2025) on its own IPD.
+# Every value below is copied from third_party/evolution/paperplots.py at the pinned
+# commit (functions `ipd` and `agent`).
+
+game: direct        # simultaneous IPD; `direct_seq` is the alternating one
+benefit: 3
+cost: 1
+tremble: 0.025      # MIN_TREMBLE, probability that the executed action differs
+rounds: 49          # n_rounds
+prior: 0.5          # PRIOR, prior that the other player is a reciprocator
+beta: .inf          # WE_BETA, the reciprocator best-responds (no softmax)
+trials: 1000        # TRIALS; the seeds used are seed, seed + 1, ...
+
+# old_pop: the memory-1 strategies the reciprocator plays against and reasons about.
+# Extort2 is the zero-determinant strategy ZDAgent(B, C, chi=2).
+opponents: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+
+# Belief scenarios of `agent`: an observer watches A and B. Each entry lists who
+# decides (first letter) towards whom, and what they do (C = give, D = keep).
+scenarios:
+  - {players: [AB], actions: C}
+  - {players: [AB], actions: D}
+  - {players: [BA, AB], actions: DD}
+  - {players: [BA, AB], actions: DC}
+  - {players: [BA, AB], actions: CC}
+  - {players: [BA, AB], actions: CD}
+
+# Forgiveness scenarios of `forgive_plot`: per letter, one round where B gives to A and
+# A either gives back (C) or keeps (D).
+forgive: ["", D, CD, CCD, CCCD]
+
+# Belief traces for testing our port (ours, not in paperplots.py): a few short games per
+# opponent, with more action errors than the default so that the traces exercise them.
+# 0.1 is one of the error rates paperplots.py sweeps (TREMBLE_EXP).
+traces:
+  rounds: 20
+  trials: 2
+  tremble: 0.1
