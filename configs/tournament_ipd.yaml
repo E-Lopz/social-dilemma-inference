@@ -1,0 +1,38 @@
+# Round-robin tournament on the Iterated Prisoner's Dilemma: every player against every
+# other and against a copy of itself (sdi/evaluation/tournament.py).
+
+env:
+  game: prisoners_dilemma
+  # The donation game of Kleiman-Weiner et al. (2025) with benefit 3 and cost 1:
+  # R, S, T, P = b - c, -c, b, 0 (docs/decisions.md, 2026-11-28).
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49        # as in configs/tom_ipd.yaml
+
+# Action-error rates, one table each. 0 is the classic setting; 0.025 is the rate of
+# configs/tom_ipd.yaml; 0.1 is ours, to see what more errors do.
+noise: [0.0, 0.025, 0.1]
+
+n_games: 5000         # per sampled match; matches between two fixed strategies are exact
+
+# The field. The ranking depends on it, so say why each player is here.
+players:
+  # The memory-1 strategies of the ToM paper (configs/tom_ipd.yaml). p is the
+  # probability of cooperating: [first round, after CC, CD, DC, DD].
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  # Ours: two opponents the ToM agent is NOT told about, since its list of opponents
+  # is an advantage the other players do not have.
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM:
+    kind: bayesian_tom
+    prior: 0.5        # as in configs/tom_ipd.yaml
+    # It assumes the game's error rate, but at least this (ours): its model needs a
+    # positive rate, also in the table without errors.
+    min_noise: 0.025
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]

@@ -1,0 +1,33 @@
+# Round-robin tournament on the Iterated Stag Hunt: every player against every other and
+# against a copy of itself (sdi/evaluation/tournament.py). The ToM agent here is OUR
+# EXTENSION (SymmetricGameBeliefs), with no reference result to compare with.
+
+env:
+  game: stag_hunt
+  # Illustrative payoffs, not from any paper, as in configs/tom_stag_hunt.yaml: hare is
+  # the safer choice (T + P > R + S), the case where trust is hard.
+  payoffs: {R: 4, S: 0, T: 3, P: 2}
+  n_rounds: 49        # as in configs/tom_stag_hunt.yaml
+
+# Action-error rates, one table each, as in configs/tournament_ipd.yaml.
+noise: [0.0, 0.025, 0.1]
+
+n_games: 5000         # per sampled match; matches between two fixed strategies are exact
+
+# The field. The ranking depends on it, so say why each player is here.
+players:
+  # The memory-1 strategies of configs/tom_stag_hunt.yaml. p is the probability of
+  # hunting stag: [first round, after SS, SH, HS, HH].
+  AllStag: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllHare: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  # Ours: two opponents the ToM agent is NOT told about, as in configs/tournament_ipd.yaml.
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM:
+    kind: bayesian_tom
+    prior: 0.5        # as in configs/tom_stag_hunt.yaml
+    min_noise: 0.025  # as in configs/tournament_ipd.yaml
+    knows: [AllStag, AllHare, TFT, WSLS, Forgiver]

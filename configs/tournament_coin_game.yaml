@@ -1,0 +1,26 @@
+# Round-robin tournament on the Coin Game, as the leagues of LOQA and Advantage
+# Alignment: their hand-coded players, plus our agents (sdi/evaluation/tournament.py).
+
+env:
+  game: coin_game
+  height: 3           # LOQA's board (docs/decisions.md, 2026-11-25)
+  width: 3
+  n_rounds: 50        # LOQA's config, as in configs/tom_coin_game.yaml
+  penalty: 2          # LOQA's value (docs/decisions.md, 2026-11-25)
+
+# Action-error rates, one table each. 0.025 as in configs/tom_coin_game.yaml; 0 and 0.1
+# are ours.
+noise: [0.0, 0.025, 0.1]
+
+n_games: 2000         # per sampled match; matches between two fixed strategies are exact
+
+players:
+  # The hand-coded players of the LOQA league (sdi/agents/coin_baselines.py).
+  Always Cooperate: {kind: coin_baseline, strategy: always_cooperate}
+  Always Defect: {kind: coin_baseline, strategy: always_defect}
+  Random: {kind: coin_baseline, strategy: uniform_random}
+  # Our extension of the Bayesian Reciprocator (sdi/agents/bayesian_tom_coin.py).
+  # It assumes the game's error rate, but at least min_noise: its model needs a positive
+  # rate, so this is what it assumes in the game without errors. 0.025 as in
+  # configs/tournament_ipd.yaml.
+  ToM: {kind: bayesian_tom, prior: 0.5, min_noise: 0.025}
