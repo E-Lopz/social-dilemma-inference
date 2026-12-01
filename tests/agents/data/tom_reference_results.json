@@ -1,0 +1,187 @@
+{
+  "config": {
+    "game": "direct",
+    "benefit": 3,
+    "cost": 1,
+    "tremble": 0.025,
+    "rounds": 49,
+    "prior": 0.5,
+    "beta": Infinity,
+    "trials": 1000,
+    "opponents": [
+      "AllC",
+      "AllD",
+      "GTFT",
+      "WSLS",
+      "TFT",
+      "Forgiver",
+      "Extort2"
+    ],
+    "scenarios": [
+      {
+        "players": [
+          "AB"
+        ],
+        "actions": "C"
+      },
+      {
+        "players": [
+          "AB"
+        ],
+        "actions": "D"
+      },
+      {
+        "players": [
+          "BA",
+          "AB"
+        ],
+        "actions": "DD"
+      },
+      {
+        "players": [
+          "BA",
+          "AB"
+        ],
+        "actions": "DC"
+      },
+      {
+        "players": [
+          "BA",
+          "AB"
+        ],
+        "actions": "CC"
+      },
+      {
+        "players": [
+          "BA",
+          "AB"
+        ],
+        "actions": "CD"
+      }
+    ],
+    "forgive": [
+      "",
+      "D",
+      "CD",
+      "CCD",
+      "CCCD"
+    ],
+    "traces": {
+      "rounds": 20,
+      "trials": 2,
+      "tremble": 0.1
+    }
+  },
+  "seed": 0,
+  "beliefs": {
+    "scenarios": {
+      "prior": {
+        "Reciprocal": 0.5,
+        "Altruistic": 0.25,
+        "Selfish": 0.25
+      },
+      "AB:C": {
+        "Reciprocal": 0.6610169491525424,
+        "Altruistic": 0.33050847457627114,
+        "Selfish": 0.008474576271186442
+      },
+      "AB:D": {
+        "Reciprocal": 0.04761904761904764,
+        "Altruistic": 0.023809523809523815,
+        "Selfish": 0.9285714285714285
+      },
+      "BA+AB:DD": {
+        "Reciprocal": 0.6610169491525424,
+        "Altruistic": 0.008474576271186442,
+        "Selfish": 0.33050847457627114
+      },
+      "BA+AB:DC": {
+        "Reciprocal": 0.04761904761904765,
+        "Altruistic": 0.9285714285714287,
+        "Selfish": 0.023809523809523822
+      },
+      "BA+AB:CC": {
+        "Reciprocal": 0.6610169491525424,
+        "Altruistic": 0.33050847457627114,
+        "Selfish": 0.008474576271186442
+      },
+      "BA+AB:CD": {
+        "Reciprocal": 0.04761904761904764,
+        "Altruistic": 0.023809523809523815,
+        "Selfish": 0.9285714285714285
+      }
+    },
+    "forgive": {
+      "prior": {
+        "belief_A_reciprocal": 0.5,
+        "p_B_gives_to_A": 1.0
+      },
+      "D": {
+        "belief_A_reciprocal": 0.04761904761904764,
+        "p_B_gives_to_A": 0.0
+      },
+      "CD": {
+        "belief_A_reciprocal": 0.5,
+        "p_B_gives_to_A": 1.0
+      },
+      "CCD": {
+        "belief_A_reciprocal": 0.6610169491525425,
+        "p_B_gives_to_A": 1.0
+      },
+      "CCCD": {
+        "belief_A_reciprocal": 0.6665205959684487,
+        "p_B_gives_to_A": 1.0
+      }
+    }
+  },
+  "ipd_per_round_payoff": {
+    "self": {
+      "reciprocator_mean": 1.944673469387755,
+      "reciprocator_sem": 0.0029929102666497367,
+      "opponent_mean": 1.944265306122449,
+      "opponent_sem": 0.003334179907580611
+    },
+    "AllC": {
+      "reciprocator_mean": 1.9902448979591836,
+      "reciprocator_sem": 0.005554455404476035,
+      "opponent_mean": 1.8380816326530611,
+      "opponent_sem": 0.015794080214998577
+    },
+    "AllD": {
+      "reciprocator_mean": 0.03167346938775511,
+      "reciprocator_sem": 0.0022653628984995356,
+      "opponent_mean": 0.10955102040816325,
+      "opponent_sem": 0.0022603220444494757
+    },
+    "GTFT": {
+      "reciprocator_mean": 1.935265306122449,
+      "reciprocator_sem": 0.0030036821827150277,
+      "opponent_mean": 1.629142857142857,
+      "opponent_sem": 0.022574343539566895
+    },
+    "WSLS": {
+      "reciprocator_mean": 1.6028571428571428,
+      "reciprocator_sem": 0.005883199649049859,
+      "opponent_mean": 0.5726530612244899,
+      "opponent_sem": 0.02329467608479625
+    },
+    "TFT": {
+      "reciprocator_mean": 1.189918367346939,
+      "reciprocator_sem": 0.020280703112741234,
+      "opponent_mean": 1.151061224489796,
+      "opponent_sem": 0.022940845283918623
+    },
+    "Forgiver": {
+      "reciprocator_mean": 1.7339795918367347,
+      "reciprocator_sem": 0.0054327373780098664,
+      "opponent_mean": 0.9859795918367346,
+      "opponent_sem": 0.027884257454334822
+    },
+    "Extort2": {
+      "reciprocator_mean": 0.20883673469387753,
+      "reciprocator_sem": 0.007381707428275653,
+      "opponent_mean": 0.11781632653061223,
+      "opponent_sem": 0.006188804782555482
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# The Bayesian Reciprocator on the Iterated Stag Hunt. This is OUR EXTENSION of the agent
+# (SymmetricGameBeliefs): the paper (Kleiman-Weiner et al. 2025) does not define it for
+# this game and there is no reference result to compare with. Assumptions in
+# docs/decisions.md (2026-11-28) and in the class docstring.
+
+# Illustrative payoffs, not from any paper: no Stag Hunt payoffs are sourced yet
+# (docs/decisions.md, 2026-11-23). Chosen so that hare is the safer choice
+# (T + P > R + S), the case where trust is hard.
+payoffs: {R: 4, S: 0, T: 3, P: 2}
+
+noise: 0.025        # as in configs/tom_ipd.yaml
+rounds: 49          # as in configs/tom_ipd.yaml
+prior: 0.5          # as in configs/tom_ipd.yaml
+n_games: 20000
+
+# Probability of hunting stag: [first round, after SS, SH, HS, HH], with the last round
+# as (own action, other's action). The memory-1 strategies of configs/tom_ipd.yaml that
+# do not depend on the Prisoner's Dilemma payoffs (GTFT and Extort2 do, so they are out).
+strategies:
+  AllStag: [1, 1, 1, 1, 1]
+  AllHare: [0, 0, 0, 0, 0]
+  TFT: [1, 1, 0, 1, 0]
+  WSLS: [1, 1, 0, 0, 1]
+  Forgiver: [1, 1, 0, 1, 1]

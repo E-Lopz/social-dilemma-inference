@@ -1,0 +1,30 @@
+# Our port of the Bayesian Reciprocator (Kleiman-Weiner et al. 2025) on our IPD, against
+# the paper's memory-1 strategies. Same setting as configs/tom_reference.yaml, which runs
+# the reference code, so the two outputs can be compared.
+#
+# Game values are those of third_party/evolution/paperplots.py (function `ipd`) at the
+# pinned commit. The paper's simultaneous IPD is the donation game: giving costs `cost`
+# and pays the other `benefit`, i.e. R, S, T, P = benefit - cost, -cost, benefit, 0.
+
+benefit: 3
+cost: 1
+noise: 0.025        # probability of an action error, in the game and assumed by the agent
+rounds: 49
+prior: 0.5          # prior that the other player is a reciprocator
+n_games: 20000      # ours; the reference run uses 1000
+
+# Probability of cooperating: [first round, after CC, CD, DC, DD], with the last round
+# as (own action, other's action). From third_party/evolution/agents.py; the paper's
+# Methods list the same vectors, with Extort2 rounded to (0.85, 0.5, 0.35, 0).
+strategies:
+  AllC: [1, 1, 1, 1, 1]
+  AllD: [0, 0, 0, 0, 0]
+  GTFT: [1, 1, 0.66, 1, 0.66]
+  WSLS: [1, 1, 0, 0, 1]
+  TFT: [1, 1, 0, 1, 0]
+  Forgiver: [1, 1, 0, 1, 1]
+  # ZDAgent(B=3, C=1, chi=2): (6/7, 1/2, 5/14, 0), Press and Dyson (2012) Eq. 12.
+  Extort2: [0, 0.8571428571428572, 0.5, 0.3571428571428571, 0]
+
+# Output of scripts/tom_reference.py to compare with, if it exists.
+reference: outputs/tom_reference/seed0/results.json
