@@ -19,8 +19,9 @@ Assumptions (ours, see ``docs/decisions.md``):
    Cooperate and Always Defect. They stand for the paper's reciprocator, altruistic and
    selfish types (its Fig. 1).
 3. Beliefs are common knowledge and updated as in the paper (``ReciprocatorBeliefs``):
-   one belief per player, from the moves both players saw, with the game's action
-   error. Moves are read from how the positions changed.
+   one belief per player, from the moves both players saw, with the action error the
+   agent assumes (the game's unless told otherwise). Moves are read from how the
+   positions changed.
 
 The agent does not plan: it only ever does one of two things, so it cannot, say, hurry
 to protect a coin. A version that planned its moves was tried and dropped;
@@ -51,9 +52,14 @@ class CoinGameReciprocator:
     Args:
         game: the game it plays. Its board must be at least 3 x 3, so that the four
             moves lead to four different cells and a move can be read from the
-            positions. The agent uses the game's rules, ``penalty`` and ``noise``.
+            positions. The agent uses the game's rules and ``penalty``.
         prior: prior probability that a player is a reciprocator, in (0, 1); the rest
             is split evenly between the two fixed types, as in the paper.
+        noise: the action-error rate the agent assumes, in (0, 1). Defaults to the
+            game's. It must be positive even when the game has no errors: with a rate
+            of zero, one move a type would not make gives that type probability zero
+            for good, and a move no type would make leaves no belief at all. Pass it
+            to play a game without errors, or to assume a rate other than the true one.
 
     Attributes:
         type_names: ``("reciprocator", "always_cooperate", "always_defect")``, the
@@ -62,18 +68,23 @@ class CoinGameReciprocator:
 
     type_names = TYPE_NAMES
 
-    def __init__(self, game: CoinGame, *, prior: float) -> None:
+    def __init__(
+        self, game: CoinGame, *, prior: float, noise: float | None = None
+    ) -> None:
         if game.height < 3 or game.width < 3:
             raise ValueError("the board must be at least 3 x 3 to read moves from it")
-        if not 0.0 < game.noise < 1.0:
+        if noise is None:
+            noise = game.noise
+        if not 0.0 < noise < 1.0:
             raise ValueError(
-                f"the game's noise must be in (0, 1), got {game.noise}: with no "
-                "errors an unexpected move would have probability zero"
+                f"the noise the agent assumes must be in (0, 1), got {noise}: with "
+                "no errors an unexpected move would have probability zero. In a game "
+                "without errors, pass a positive noise"
             )
         if not 0.0 < prior < 1.0:
             raise ValueError(f"prior must be in (0, 1), got {prior}")
         self.game = game
-        self.noise = game.noise
+        self.noise = noise
         self._cooperate = always_cooperate(game)
         self._defect = always_defect(game)
         self._log_prior = np.log(np.array([prior, (1 - prior) / 2, (1 - prior) / 2]))

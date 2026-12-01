@@ -123,6 +123,34 @@ def test_one_step_by_hand():
     np.testing.assert_allclose(a.policy()[0], defect[a._last_obs[0]])
 
 
+def test_it_updates_with_the_noise_it_assumes():
+    """The assumed error rate defaults to the game's; given its own, the update uses
+    that one, so the agent can play a game without errors."""
+    assert agent().noise == NOISE
+    assumed = 0.2
+    game = board(noise=0.0)
+    a = CoinGameReciprocator(game, prior=PRIOR, noise=assumed)
+    assert a.noise == assumed
+    a.reset(1)
+    # As in the test above: the other steps onto my coin.
+    before = game.pack(0, 8, 7, ME, 0, 0)
+    a.observe(np.array([before]))
+    a.observe(step_from(before, [DOWN, LEFT]))
+
+    their_view = game.observe(before, 1)
+    cooperate, defect = always_cooperate(game), always_defect(game)
+    likelihood = np.array(
+        [
+            execution_likelihood(table[their_view], assumed)[LEFT]
+            for table in (cooperate, cooperate, defect)
+        ]
+    )
+    posterior = np.array([0.5, 0.25, 0.25]) * likelihood
+    np.testing.assert_allclose(a.beliefs[0, OTHER], posterior / posterior.sum())
+    # A larger assumed rate excuses the move more: the belief moves less.
+    assert a.beliefs[0, OTHER, DEFECTOR] < 0.9
+
+
 def test_two_agents_share_one_belief_state():
     """Each agent sees the game from its own side; they still agree on who is what."""
     game = board(n_rounds=40)
@@ -196,6 +224,9 @@ def test_rejects_what_it_does_not_cover():
         )
     with pytest.raises(ValueError):  # no errors: unexpected moves are impossible
         CoinGameReciprocator(board(noise=0.0), prior=PRIOR)
+    for noise in (0.0, -0.1, 1.0):  # its own noise must be positive too
+        with pytest.raises(ValueError, match="noise"):
+            CoinGameReciprocator(board(), prior=PRIOR, noise=noise)
     with pytest.raises(ValueError):
         CoinGameReciprocator(board(), prior=1.0)
 

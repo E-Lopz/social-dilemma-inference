@@ -146,7 +146,8 @@ What is and is not reproduced: last section of `docs/bayesian_tom.md`.
 
 `bayesian_tom_coin.py` has `CoinGameReciprocator(game, prior=...)`, our extension to the Coin
 Game. It needs no beliefs object: it plays the standard Always Cooperate when it believes
-enough that its partner is a reciprocator, and Always Defect otherwise. Run
+enough that its partner is a reciprocator, and Always Defect otherwise. It assumes the game's
+error rate unless given its own `noise=...`, which a game without errors needs. Run
 `uv run python scripts/tom_coin_game.py --config configs/tom_coin_game.yaml --seed 0`.
 
 - The donation game: giving costs `cost` and pays the other `benefit`, which as a Prisoner's
