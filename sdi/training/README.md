@@ -8,6 +8,7 @@ Playing episodes, the training loop, and running experiments from configs. It us
 | `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. |
 | `loop.py` | `one_side` turns one player's side of a batch into encoded PyTorch tensors. `learning_step` updates both players in the order of AdAlign's Algorithm 1, and `train` repeats it. |
 | `self_play.py` | `PastAgents`, a replay buffer of past agents, and `train_self_play`, which trains one player against it. |
+| `loqa.py` | LOQA's loop (`loqa_step`, `train_loqa`) and `run_loqa`, which runs a config and saves it. It has its own `main`, with a required `--iterations`. |
 | `experiment.py` | Runs a config from start to finish and saves the results. The scripts call its `main`. |
 
 ## Configs
@@ -29,6 +30,7 @@ versions apart:
 |---|---|---|
 | Naive learners | `naive_tabular` | `naive_rnn` |
 | AdAlign (not written yet) | `adalign_tabular` | `adalign_rnn` |
+| LOQA | `loqa_tabular` | `loqa_rnn` (not written yet) |
 
 For example, `naive_rnn` means `scripts/train_naive_rnn.py`, `configs/naive_rnn_<game>.yaml` and
 `outputs/naive_rnn/`:
@@ -42,6 +44,18 @@ For the matrix games, see how often each player cooperated after each observatio
 ```bash
 uv run python scripts/show_cooperation.py outputs/naive_rnn/naive_rnn_ipd/seed0
 ```
+
+The paper trains LOQA for 4,500 iterations (Section 6.1), but its Figure 1 caption says 7,000; the config uses 7,000 (`train.iterations`) and `--iterations` overrides it. Their loop itself runs up to 500,000 (`ipd.py` line 1019).
+
+```bash
+uv run python scripts/train_loqa_tabular.py --config configs/loqa_tabular_ipd.yaml --seed 42
+```
+
+Add `--iterations 100` for a quick try.
+
+It saves `policy.pt` and `critic.pt` instead of `policy0.pt`, and `show_cooperation.py` works on its runs too. `config.yaml` gets an extra `run: {seed, iterations}` section, so a run folder says how to reproduce it. The config's `loop.same_noise_every_iteration` copies their loop, which reuses one random key every iteration (`docs/decisions.md`).
+
+LOQA's logged payoffs come from training batches played with epsilon (0.2), unlike the naive and AdAlign runs, which have none. So its curves are not comparable with theirs and can never reach -1 in the IPD. `metrics.npz` also has `final_payoffs`, the epsilon-free payoffs of the final policy.
 
 Both the tabular and GRU networks also work on the Coin Game, given a config for it.
 
