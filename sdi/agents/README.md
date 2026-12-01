@@ -81,7 +81,15 @@ code.
 
 Scope: `memory_one` and the named strategies are (5, 2) tables, so they fit two-action iterated
 matrix games only (the IPD and the Stag Hunt, with C = Stag, D = Hare). `FixedAgent` accepts any
-`pi[obs, action]` table. The Coin Game needs its own baselines.
+`pi[obs, action]` table. The Coin Game has its own baselines:
+
+## Coin Game baselines (`coin_baselines.py`)
+
+`always_cooperate(game)`, `always_defect(game)` and `uniform_random(game)` build the policy
+tables of the LOQA league's hand-coded players, the opponents LOQA and Advantage Alignment
+are evaluated against. Always Defect walks to every coin; Always Cooperate walks to its own
+coins and away from the other's. `FixedAgent` plays them and `CoinGame.expected_returns`
+scores them exactly.
 
 ## Learning agents
 
