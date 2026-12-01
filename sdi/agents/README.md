@@ -103,6 +103,7 @@ from this folder, but nothing here imports from it.
 | `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations. |
 | `population.py` | `PopulationAgent`, which lets several agents share one seat, each in its own block of episodes. |
 | `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
+| `loqa.py` | LOQA's losses, `QCritic`, `EpsilonGreedy` and `LOQALearner`. |
 
 Every algorithm updates its policy with the same `actor_loss` and changes only the weights, through
 a `WeightsFn`. The naive baseline uses `naive_weights`. AdAlign will add its own weights function,
@@ -163,3 +164,14 @@ error rate unless given its own `noise=...`, which a game without errors needs. 
 
 All of them follow the agent interface above, so they can play the fixed and the learned agents;
 `sdi.training.rollout.play` plays any two and gives their rewards.
+
+## LOQA
+
+LOQA (Aghajohari et al., ICLR 2024) models the opponent as a softmax over its Q-values. It shapes the
+opponent by making those Q-values depend on our later actions, with DiCE (a differentiable
+estimate of how our actions change the opponent's return).
+
+It lives in `loqa.py`, with its own learner instead of a weights function for `ActorCritic`: it needs
+a Q-critic, the opponent's Q-values for every action, the opponent's rewards and actions, and its
+own update order. The training loop is in `sdi/training/loqa.py`. `docs/decisions.md` lists what we
+copy from their code, including a bug that `copy_their_bug` reproduces.
