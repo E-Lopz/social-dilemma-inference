@@ -6,3 +6,14 @@ backup (backward messages), then variational methods.
 - Exact methods are checked against brute force on small games before anything relies on them.
 - Variational results are compared against exact wherever both run.
 - Write the equation each function implements in its docstring, with the reference.
+
+## Soft Bellman backup
+
+`soft_bellman.py` computes, for a fixed opponent, our policy by a backward pass over the
+rounds (Levine 2018, Sec. 2.3 and 3): `soft_backup` returns the policy, Q and V,
+`state_distribution` the states the policy visits, and `soft_return` its soft return.
+Exact and variational share the same recursion and differ in one line: exact takes the
+log-sum-exp over the opponent's moves and the noise (so it is optimistic about them),
+variational takes their plain expectation.
+
+    uv run python scripts/soft_bellman_ipd.py --config configs/soft_bellman_ipd.yaml
