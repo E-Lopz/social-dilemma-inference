@@ -3,6 +3,10 @@
 #
 #   bash scripts/run_loqa_jax_ipd.sh 42          # seed 42, 7,000 iterations
 #   bash scripts/run_loqa_jax_ipd.sh 42 500      # seed 42, 500 iterations
+#   LOQA_TAG=nstep bash scripts/run_loqa_jax_ipd.sh 42 7000 hp.differentiable_opponent.method=n_step
+#
+# Arguments after ITERATIONS are extra Hydra overrides, added after the README's. Set
+# LOQA_TAG to keep such runs apart: their logs go to outputs/loqa_jax/<LOQA_TAG>/.
 #
 # The training command is their README.md line 28, with wandb off. The paper trains for
 # 4,500 iterations (Section 6.1) but its Figure 1 caption says 7,000, so 7,000 is the
@@ -21,10 +25,11 @@
 #   LOQA_JAX_PYTHON=~/venv-loqa-jax/bin/python bash scripts/run_loqa_jax_ipd.sh 42
 set -euo pipefail
 
-seed=${1:?usage: run_loqa_jax_ipd.sh SEED [ITERATIONS]}
+seed=${1:?usage: run_loqa_jax_ipd.sh SEED [ITERATIONS] [HYDRA OVERRIDES...]}
 iterations=${2:-7000}
+shift $(($# < 2 ? $# : 2))
 root=$(cd "$(dirname "$0")/.." && pwd)
-out="$root/outputs/loqa_jax"
+out="$root/outputs/loqa_jax${LOQA_TAG:+/$LOQA_TAG}"
 mkdir -p "$out"
 
 if [[ -n "${LOQA_JAX_PYTHON:-}" ]]; then
@@ -42,7 +47,7 @@ export PYTHONDONTWRITEBYTECODE=1  # keep the submodule clean
     hp.qvalue.mode=mean hp.qvalue.train.lr_loss_qvalue=1e-2 \
     hp.actor.train.lr_loss_actor=1e-3 hp.actor.train.entropy_beta=0.0 \
     hp.seed="$seed" hp.agent_replay_buffer.mode=disabled hp.epsilon_greedy=0.2 \
-    hp.qvalue.replay_buffer.mode=disabled \
+    hp.qvalue.replay_buffer.mode=disabled "$@" \
     hydra.run.dir="$out/seed$seed" 2>&1 |
     tee "$out/seed$seed.log" |
     # Stop after the full log of iteration N; python then dies on its next print.
