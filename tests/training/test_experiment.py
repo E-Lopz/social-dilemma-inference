@@ -63,9 +63,10 @@ def test_configs_run_and_save(path, tmp_path):
         assert {name: final[name].shape for name in final} == dict.fromkeys(
             ("obs", "actions", "rewards"), shape
         )
+        obs, actions = final["obs"], final["actions"]
+    if config["env"]["game"] != "coin_game":
         # Without noise, each observation after START is the previous joint action,
         # from the player's own side.
-        obs, actions = final["obs"], final["actions"]
         assert np.all(obs[:, 0] == START)
         own, other = actions[:, :-1], actions[:, :-1, ::-1]
         np.testing.assert_array_equal(obs[:, 1:], 1 + 2 * own + other)
