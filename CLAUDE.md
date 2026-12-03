@@ -21,6 +21,7 @@ workstream's code.
 | `sdi/envs/` | games: matrix games and their iterated versions, Coin Game, Melting Pot adapter | shared, TBD |
 | `sdi/inference/` | forward filtering, soft Bellman backup, variational inference | CaI method, TBD |
 | `sdi/agents/` | agents built on the above, plus AdAlign and Bayesian ToM reproductions, RL baselines | per agent, TBD |
+| `sdi/training/` | playing episodes, the training loop, experiments from configs | shared, TBD |
 | `sdi/evaluation/` | tournaments, metrics, figures | shared, TBD |
 
 ## Repo conventions
@@ -46,7 +47,7 @@ workstream's code.
   to make, e.g. another workstream's code), and do not make the code worse to silence it.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
   `type(scope): subject`, with type `feat`, `fix`, `refactor`, `test`, `docs`, `style`, `build`,
-  `ci` or `chore` and scope the package (`envs`, `inference`, `agents`, `eval`), omitted for
+  `ci` or `chore` and scope the package (`envs`, `inference`, `agents`, `training`, `eval`), omitted for
   repo-wide changes. Subject in the imperative, lowercase, no period, as short as stays
   descriptive (`feat(inference): add soft bellman backup`). A body only when the why is not
   obvious. Small, one topic each.

@@ -1,0 +1,104 @@
+# sdi/training
+
+Playing episodes, the training loop, and running experiments from configs. It uses the games in
+`sdi/envs/` and the agents in `sdi/agents/`, and neither of them imports from here.
+
+| File | What it does |
+|---|---|
+| `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. |
+| `loop.py` | `one_side` turns one player's side of a batch into encoded PyTorch tensors. `learning_step` updates both players in the order of AdAlign's Algorithm 1, and `train` repeats it. |
+| `self_play.py` | `PastAgents`, a replay buffer of past agents, and `train_self_play`, which trains one player against it. |
+| `experiment.py` | Runs a config from start to finish and saves the results. The scripts call its `main`. |
+
+## Configs
+
+Every config has three sections: `env` for the game, `network` for the networks and `train` for
+training. There are two optional ones:
+
+- `weights`: the algorithm's own options, such as AdAlign's `beta`. They are passed to its weights
+  function, and an unknown option raises an error. The naive baseline has none.
+- `self_play`: trains one player against its own past agents. Without this section, two separate
+  players train against each other.
+
+## Names
+
+Every script, config and saved run is named `<algorithm>_<network>`, to keep the tabular and RNN
+versions apart:
+
+| | Tabular policies | RNN (GRU) policies |
+|---|---|---|
+| Naive learners | `naive_tabular` | `naive_rnn` |
+| AdAlign (not written yet) | `adalign_tabular` | `adalign_rnn` |
+
+For example, `naive_rnn` means `scripts/train_naive_rnn.py`, `configs/naive_rnn_<game>.yaml` and
+`outputs/naive_rnn/`:
+
+```bash
+uv run python scripts/train_naive_rnn.py --config configs/naive_rnn_ipd.yaml --seed 0
+```
+
+For the matrix games, see how often each player cooperated after each observation:
+
+```bash
+uv run python scripts/show_cooperation.py outputs/naive_rnn/naive_rnn_ipd/seed0
+```
+
+Both the tabular and GRU networks also work on the Coin Game, given a config for it.
+
+## Self-play
+
+With a `self_play` section, one learner plays its own past agents, which are saved in a buffer. It
+plays seat 0 and only learns from its own side. `docs/decisions.md` says where this design comes
+from. It has two main trade-offs:
+
+- **Whose critic estimates the past agents' side?** We use the critic that each agent was saved with.
+  It was trained for that agent's policy, but in games against older opponents, so its values can be
+  out of date for games against the current learner. The learner's own critic is up to date, but it
+  values a different policy.
+- **How many opponents?** Each iteration draws `n_opponents` past agents at random, and they play
+  equal shares of the episodes. With fewer, more episodes share an opponent, so each batch is a
+  less even sample of the buffer. With more, there are more networks to load and run:
+
+| `n_opponents` | 1 | 8 | 32 | 128 | 512 | 2048 (as in LOQA) |
+|---|---|---|---|---|---|---|
+| Seconds per iteration | 0.16 | 0.19 | 0.28 | 0.59 | 1.68 | 4.42 |
+
+These are medians of 5, with `configs/naive_rnn_ipd_self_play.yaml` and a full buffer of 10,000, on
+an M1 Mac with 8 GB of memory and 4 CPU threads. An agent that is drawn several times is only
+loaded once, so iterations are faster while the buffer is small. With 2048 opponents, one takes
+0.18 s with 1 agent in the buffer, 0.50 s with 100 and 2.46 s with 1000, so that config's 1000
+iterations took 23 minutes. They used up to 0.9 GB of memory. Each saved GRU agent takes 204 kB, so
+a full buffer takes about 2 GB.
+
+With 32 opponents instead of 2048, the naive baseline learned almost the same policy in 1000
+iterations (one seed). That says little about AdAlign: naive past agents hardly react to the
+learner, so defecting pays against all of them.
+
+## Good to know
+
+- **Randomness.** One numpy `Generator` drives both the env and the players' actions. The seed also
+  sets the initial weights, without changing PyTorch's global random state.
+- **Repeatable runs.** `run` turns on PyTorch's deterministic algorithms for the whole process. On
+  the same computer, CPU runs with the same seed and number of threads are then identical. Some
+  operations have no deterministic version, for example on Apple GPUs. There, PyTorch warns and the
+  results can vary. GRUs on NVIDIA GPUs may also need an extra CUDA setting (`CUBLAS_WORKSPACE_CONFIG`),
+  which we haven't tested.
+- **Critic errors can look like cooperation.** With learning rates of 0.1 for both the policy and the
+  critic, naive tabular learners cooperated in the IPD on all 5 seeds. With exact values instead of
+  the learned critic, they defected on all 5. Where exact values are available, compare with them
+  before you report cooperation. The details are in `docs/decisions.md`.
+- **The paper's critic settings learn slowly.** With one pair of fixed policies in the IPD, and the
+  paper's critic learning rate, the GRU critic's error (RMSE against exact values) after 1000 updates
+  was 1.13 with the paper's target EMA of 0.99, and 0.07 without a separate target (one seed, batch
+  2048). In self-play, its values for round 0 were 3.8 too high after 1000 iterations and 0.2 too
+  high after 2000, where returns are around -16 (32 opponents, one seed). So check the critic's
+  error before trusting AdAlign results with GRUs.
+- **GRU policies learn slowly too.** In this IPD, defecting always pays 1 more than cooperating, as
+  long as the opponent doesn't react. With the paper's entropy weight of 0.15, a naive learner
+  should then cooperate 1 / (1 + exp(1 / 0.15)) = 0.13% of the time in every round. With the paper's
+  settings, 1000 iterations of self-play got to 3.3% in round 0 and 0.07% in rounds 5 to 15. Even
+  4000 iterations, with 32 opponents, only got to 0.31% and 0.05%. Two separate players show the
+  same pattern, and so does self-play with exact values instead of the learned critic, so neither
+  self-play nor the critic is the main cause. A small difference in cooperation may only mean that
+  training hasn't finished, so train for longer before you explain it. The details are in
+  `docs/decisions.md`.

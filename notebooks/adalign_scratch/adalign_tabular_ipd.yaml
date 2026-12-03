@@ -1,0 +1,26 @@
+# Tabular AdAlign on the Iterated Prisoner's Dilemma (README.md, Part 6).
+#
+# "paper" values are from Duque et al. (2024), arXiv:2406.14662v3. "ours" values were
+# picked for these tabular policies, so they are not the paper's: it trains GRU policies
+# with Adam, an entropy bonus and a replay buffer of past agents (App. B.1).
+
+env:
+  game: prisoners_dilemma
+  # LOLA's payoffs (Foerster et al., 2018, arXiv:1709.04326, Table 1). The AdAlign
+  # paper does not give its IPD payoffs.
+  payoffs: {R: -1.0, S: -3.0, T: 0.0, P: -2.0}
+  n_rounds: 16  # paper, Sec. 5.1
+  noise: 0.0  # ours
+
+train:
+  gamma: 0.9  # paper, Sec. 5.1
+  gae_lambda: 0.0  # ours; the paper uses GAE but does not give its lambda
+  beta: 1.0  # ours; the paper uses 0.3 (Table 1)
+  weighting: eq59  # paper, App. A.6: the version its implementation uses
+  actor_lr: 1.0  # ours
+  critic_lr: 0.5  # ours
+  batch_size: 2048  # paper, Table 1
+  iterations: 400  # ours
+  critic_warmup: 50  # ours
+  init_std: 0.0  # ours: both players start from uniform policies
+  log_every: 10  # ours

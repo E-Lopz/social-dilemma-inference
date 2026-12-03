@@ -28,6 +28,7 @@ from functools import cached_property
 
 import numpy as np
 
+from sdi.envs.base import FiniteEnv
 from sdi.envs.tables import SparseTables, expected_returns, noise_kernel
 
 ACTION_NAMES = ("left", "right", "up", "down")
@@ -41,7 +42,7 @@ NOBODY = 0
 N_TAKERS = 3
 
 
-class CoinGame:
+class CoinGame(FiniteEnv):
     """The Coin Game on a ``height`` x ``width`` torus, for a fixed number of steps.
 
     State: positions of player 0 and player 1, the coin's cell and owner, and the last
@@ -140,6 +141,10 @@ class CoinGame:
             raise ValueError(f"player must be 0 or 1, got {player}")
         state = np.asarray(state)
         return state if player == 0 else self._swap[state]
+
+    @property
+    def input_shape(self) -> tuple[int, ...]:
+        return (4, self.height, self.width)
 
     def encode(self, obs: np.ndarray) -> np.ndarray:
         """One-hot grid of observations, for neural network policies.

@@ -5,14 +5,21 @@ Hunt, and a Melting Pot adapter.
 
 ## Interface
 
-Every env is a batched simulator. This part is required, and it is all that sampling methods
-(policy gradient, RL baselines) use:
+Every game is a subclass of `Env` (`base.py`), a batched simulator. This part is required, and it
+is all that sampling methods (policy gradient, RL baselines) use:
 
 - `obs = env.reset(seed=..., batch_size=B)` starts `B` episodes. `obs[b, i]` is what player `i`
   observes in episode `b`. The seed is required: it drives all of the env's randomness.
 - `obs, rewards, done, info = env.step(actions)` plays one step. `actions[b, i]` is player `i`'s
   action and `rewards[b, i]` its payoff.
 - `env.n_actions`: actions per player.
+- `env.encode(obs)`: the same observations as float32 input for neural networks, each of shape
+  `env.input_shape`. Every agent gets the plain observations and encodes them itself if it needs to,
+  so agents that need different forms can play each other.
+
+Games with numbered states and a fixed number of rounds are subclasses of `FiniteEnv`, so their
+policies and values can be tables. They add `n_states`, `n_rounds`, `observe(state, player)` and
+`expected_returns(pi0, pi1, gamma)`.
 
 Games small enough to enumerate also expose exact tables, for exact inference and as ground truth
 for the sampled methods:
@@ -59,6 +66,7 @@ Conventions:
   move.
 - Noise: with probability `noise`, each player's executed action is a random other action
   (Kleiman-Weiner et al. 2025). Both players see, and are paid for, the executed actions.
+- `encode(obs)`: one-hot, so `input_shape` is `(n_states,)`.
 - `expected_returns(pi0, pi1, gamma)`: exact expected returns of two memory-1 policies.
 
 ## Coin Game

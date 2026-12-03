@@ -13,12 +13,13 @@ The game has two views:
 
 import numpy as np
 
+from sdi.envs.base import FiniteEnv
 from sdi.envs.matrix_game import MatrixGame
 
 START = 0
 
 
-class IteratedMatrixGame:
+class IteratedMatrixGame(FiniteEnv):
     """A two-player matrix game repeated for a fixed number of rounds.
 
     Execution noise: with probability ``noise``, each player's executed action is a
@@ -173,6 +174,14 @@ class IteratedMatrixGame:
         if np.any(pi < 0) or not np.allclose(pi.sum(axis=-1), 1.0):
             raise ValueError("each row of a policy must be a probability distribution")
         return pi
+
+    @property
+    def input_shape(self) -> tuple[int, ...]:
+        return (self.n_states,)
+
+    def encode(self, obs: np.ndarray) -> np.ndarray:
+        """One-hot observations, shape ``(*obs.shape, n_states)``."""
+        return np.eye(self.n_states, dtype=np.float32)[obs]
 
     # --- batched simulator ----------------------------------------------------------
 
