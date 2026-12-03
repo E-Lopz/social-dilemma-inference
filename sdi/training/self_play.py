@@ -37,7 +37,7 @@ from sdi.agents.actor_critic import (
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.agents.population import PopulationAgent
 from sdi.envs import Env
-from sdi.training.loop import Side, average_payoffs, one_side
+from sdi.training.loop import LogEntry, Side, average_payoffs, critic_bias, one_side
 from sdi.training.rollout import Rollout, play
 
 
@@ -132,6 +132,12 @@ class Opponents:
             ]
         )
 
+    @torch.no_grad()
+    def values(self, side: Side) -> Tensor:
+        """Values on the opponents' side, each block from its agent's own critic."""
+        blocks = zip(self.critics, side.inputs.split(self.sizes), strict=True)
+        return torch.cat([critic(inputs) for critic, inputs in blocks])
+
 
 class PastAgents:
     """A replay buffer of one player's past agents.
@@ -196,33 +202,51 @@ def train_self_play(
     config: TrainConfig,
     rng: np.random.Generator,
     weights_fn: WeightsFn = naive_weights,
-) -> Iterator[tuple[int, np.ndarray]]:
+) -> Iterator[LogEntry]:
     """Train one player against its past agents, in place.
 
     Every update uses a new batch of episodes. During the critic warm-up, the player
     plays itself. This is a generator: it only trains while you loop over it.
 
     Yields:
-        ``(iteration, payoffs)`` every ``log_every`` iterations and after the last one,
-        as in ``loop.train``. Here, the current policy plays itself in a separate batch
-        with its own random numbers, so logging doesn't change the training.
+        A ``LogEntry`` every ``log_every`` iterations and after the last one, as in
+        ``loop.train``. Here, the payoffs come from a separate batch in which the
+        current policy plays itself. ``critic_bias`` comes from another, against
+        opponents drawn from the buffer as in training: side 0 is the learner's critic,
+        and side 1 the past agents' own critics. Without any iterations, the buffer is
+        empty, so this batch is against the player itself, as in the critic warm-up.
+        Both batches have random numbers of their own, so logging doesn't change the
+        training.
     """
-    evaluation_rng = rng.spawn(1)[0]
+    evaluation_rng, bias_rng = rng.spawn(2)
     # Two agents with the same policy, because each remembers its own side.
     both = [PolicyAgent(player.policy, player.encode) for _ in range(2)]
 
-    def evaluate() -> np.ndarray:
-        return average_payoffs(play(env, both, config.batch_size, evaluation_rng))
+    def log(iteration: int) -> LogEntry:
+        payoffs = average_payoffs(play(env, both, config.batch_size, evaluation_rng))
+        if past_agents.agents:
+            opponents = past_agents.draw_opponents(player, config.batch_size, bias_rng)
+        else:
+            opponents = Opponents(player, [save_agent(player)], [config.batch_size])
+        batch = play(env, [both[0], opponents.agent], config.batch_size, bias_rng)
+        own, other = one_side(batch, 0, player), one_side(batch, 1, player)
+        with torch.no_grad():
+            own_values = player.critic(own.inputs)
+        bias = [
+            critic_bias(own_values, own.rewards, config.gamma),
+            critic_bias(opponents.values(other), other.rewards, config.gamma),
+        ]
+        return LogEntry(iteration, payoffs, np.stack(bias))
 
     for _ in range(config.critic_warmup):
         side = one_side(play(env, both, config.batch_size, rng), 0, player)
         player.update_critic(side.inputs, side.rewards)
     for iteration in range(config.iterations):
-        if iteration % config.log_every == 0:
-            yield iteration, evaluate()
         if iteration % past_agents.config.update_every == 0:
             past_agents.add(player)
+        if iteration % config.log_every == 0:
+            yield log(iteration)
         opponents = past_agents.draw_opponents(player, config.batch_size, rng)
         batch = play(env, [both[0], opponents.agent], config.batch_size, rng)
         self_play_step(player, opponents, batch, weights_fn)
-    yield config.iterations, evaluate()
+    yield log(config.iterations)

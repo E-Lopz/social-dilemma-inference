@@ -481,7 +481,7 @@ def train_tabular(config, weights_fn):
         env, tabular_networks, config["network"], settings, 0, "cpu", 2
     )
     logs = train(env, players, settings, np.random.default_rng(0), weights_fn)
-    return players, list(logs)[-1][1]
+    return players, list(logs)[-1].payoffs
 
 
 def test_adalign_without_beta_is_the_naive_baseline():

@@ -108,8 +108,10 @@ def run(
         - ``config.yaml``: the config.
         - ``run.yaml``: ``networks`` and ``seed``. With the config, they are what
           ``load_run`` needs to build the policies again.
-        - ``metrics.npz``: ``iteration``, shape ``(L,)``, and ``payoffs``, shape
-          ``(L, 2)``, the average payoff per round. See ``train``.
+        - ``metrics.npz``: ``iteration``, shape ``(L,)``; ``payoffs``, shape
+          ``(L, 2)``, the average payoff per round; and ``critic_bias``, shape
+          ``(L, 2, T)``, how far each side's critic is from the returns in each round.
+          See ``sdi.training.loop.LogEntry``.
         - ``final_play.npz``: ``obs``, ``actions`` and ``rewards`` of one more batch,
           played by the final policies. See ``Rollout``.
         - ``policy0.pt`` and ``policy1.pt``: the final policies' ``state_dict``s. In
@@ -141,16 +143,23 @@ def run(
     (out / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
     record = {"networks": networks, "seed": seed}
     (out / "run.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
-    iterations, payoffs = [], []
-    for iteration, payoff in log:
+    entries = []
+    for entry in log:
+        # For a quick look: the average size of each critic's bias over the rounds.
+        error = np.abs(entry.critic_bias).mean(axis=1)
         # Flushed, so that progress also shows up straight away in a log file.
         print(
-            f"iteration {iteration:5d}: payoff per round {np.round(payoff, 2)}",
+            f"iteration {entry.iteration:5d}: payoff per round "
+            f"{np.round(entry.payoffs, 2)}, critic bias {np.round(error, 2)}",
             flush=True,
         )
-        iterations.append(iteration)
-        payoffs.append(payoff)
-    np.savez(out / "metrics.npz", iteration=iterations, payoffs=payoffs)
+        entries.append(entry)
+    np.savez(
+        out / "metrics.npz",
+        iteration=[entry.iteration for entry in entries],
+        payoffs=[entry.payoffs for entry in entries],
+        critic_bias=[entry.critic_bias for entry in entries],
+    )
 
     agents = [PolicyAgent(player.policy, player.encode) for player in seats]
     final = play(env, agents, train_config.batch_size, rng)

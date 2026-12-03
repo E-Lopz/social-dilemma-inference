@@ -16,7 +16,7 @@ from sdi.envs import COOPERATE as C
 from sdi.envs import DEFECT as D
 from sdi.envs import IteratedMatrixGame, prisoners_dilemma
 from sdi.training import experiment, self_play
-from sdi.training.loop import one_side
+from sdi.training.loop import average_payoffs, critic_bias, one_side
 from sdi.training.rollout import play
 from sdi.training.self_play import (
     PastAgents,
@@ -209,6 +209,22 @@ def test_each_opponents_own_critic_estimates_its_side(build):
 
 
 @BOTH
+def test_each_opponents_own_critic_gives_the_values_of_its_side(build):
+    env = IteratedMatrixGame(PD, n_rounds=4)
+    player, opponents, batch = play_against_past_agents(env, build)
+    side = one_side(batch, 1, player)
+    expected, start = [], 0
+    with torch.no_grad():
+        for critic, size in zip(opponents.critics, opponents.sizes, strict=True):
+            expected.append(critic(side.inputs[start : start + size]))
+            start += size
+        current = player.critic(side.inputs)
+    values = opponents.values(side)
+    torch.testing.assert_close(values, torch.cat(expected))
+    assert not torch.allclose(values, current)  # not the learner's critic
+
+
+@BOTH
 def test_the_learner_only_learns_from_its_own_side(build):
     env = IteratedMatrixGame(PD, n_rounds=4)
     player, opponents, batch = play_against_past_agents(env, build)
@@ -279,8 +295,8 @@ def test_buffer_saves_the_agents_from_the_right_iterations():
     past_agents = PastAgents(settings(update_every=2))
     rng = np.random.default_rng(0)
     iterations, versions = [], []
-    for iteration, _ in train_self_play(env, player, past_agents, config, rng):
-        iterations.append(iteration)
+    for entry in train_self_play(env, player, past_agents, config, rng):
+        iterations.append(entry.iteration)
         versions.append(copy.deepcopy(player.policy.state_dict()))
     assert iterations == [0, 1, 2, 3, 4, 5]
     for t in range(config.iterations):  # every iteration changes the policy
@@ -296,7 +312,7 @@ def test_logs_on_schedule():
     player = make_player(env, BUILDERS["gru"])
     past_agents = PastAgents(settings())
     logs = train_self_play(env, player, past_agents, SMALL, np.random.default_rng(0))
-    assert [iteration for iteration, _ in logs] == [0, 2, 4, 5]
+    assert [entry.iteration for entry in logs] == [0, 2, 4, 5]
 
 
 def test_training_plays_past_agents_and_evaluation_plays_itself(monkeypatch):
@@ -314,9 +330,9 @@ def test_training_plays_past_agents_and_evaluation_plays_itself(monkeypatch):
     list(train_self_play(env, player, past_agents, config, np.random.default_rng(0)))
 
     against_itself = [isinstance(seat1, PolicyAgent) for _, seat1 in matches]
-    # Two warm-up batches and one evaluation, then three training batches, and a final
-    # evaluation.
-    assert against_itself == [True] * 3 + [False] * 3 + [True]
+    # Two warm-up batches, then a log entry (an evaluation, and a batch for the critics'
+    # bias), three training batches, and a final log entry.
+    assert against_itself == [True] * 3 + [False] * 4 + [True, False]
     for seat0, seat1 in matches:
         assert seat0 is not seat1
         assert isinstance(seat0, PolicyAgent) and seat0.policy is player.policy
@@ -326,6 +342,74 @@ def test_training_plays_past_agents_and_evaluation_plays_itself(monkeypatch):
             assert isinstance(seat1, PopulationAgent)
             policies = [agent.policy for agent in seat1.agents]
             assert all(policy is not player.policy for policy in policies)
+
+
+def spy_on_play(monkeypatch):
+    """Record the agents and the batch of every episode that self-play plays."""
+    matches = []
+
+    def spy(env, agents, batch_size, rng):
+        matches.append((agents, play(env, agents, batch_size, rng)))
+        return matches[-1][1]
+
+    monkeypatch.setattr(self_play, "play", spy)
+    return matches
+
+
+def bias_of(critics, batch, player, gamma):
+    """``critic_bias`` of each seat's critic on its side of the batch."""
+    bias = []
+    for seat, critic in enumerate(critics):
+        side = one_side(batch, seat, player)
+        with torch.no_grad():
+            bias.append(critic_bias(critic(side.inputs), side.rewards, gamma))
+    return np.stack(bias)
+
+
+def test_log_entries_measure_both_critics_against_past_agents(monkeypatch):
+    env = IteratedMatrixGame(PD, n_rounds=3)
+    config = replace(SMALL, iterations=3, log_every=1)
+    player = make_player(env, BUILDERS["gru"], config)
+    # The buffer holds one agent, which is replaced every other iteration. So at odd
+    # iterations it is an older agent, with an older critic.
+    past_agents = PastAgents(settings(capacity=1, update_every=2))
+    matches = spy_on_play(monkeypatch)
+    older = []
+    # The loop pauses at each entry, right after it played the entry's batches.
+    for entry in train_self_play(
+        env, player, past_agents, config, np.random.default_rng(0)
+    ):
+        (evaluators, evaluation), (agents, batch) = matches[-2:]
+        assert isinstance(evaluators[1], PolicyAgent)  # the player plays itself
+        np.testing.assert_array_equal(entry.payoffs, average_payoffs(evaluation))
+
+        assert isinstance(agents[1], PopulationAgent)  # the player plays a past agent
+        (past,) = past_agents.agents
+        past_critic = copy.deepcopy(player.critic)
+        past_critic.load_state_dict(past.critic)
+        expected = bias_of([player.critic, past_critic], batch, player, config.gamma)
+        # Close, not equal: the buffer's critics are frozen, and a frozen GRU takes
+        # another code path in PyTorch, which can round the last bit differently.
+        np.testing.assert_allclose(entry.critic_bias, expected, rtol=1e-5, atol=1e-6)
+        older.append(not same(past_critic.parameters(), player.critic.parameters()))
+    assert older == [False, True, False, True]
+
+
+def test_without_iterations_the_bias_is_measured_against_the_player_itself(
+    monkeypatch,
+):
+    env = IteratedMatrixGame(PD, n_rounds=3)
+    config = replace(SMALL, iterations=0)
+    player = make_player(env, BUILDERS["gru"], config)
+    matches = spy_on_play(monkeypatch)
+    (entry,) = train_self_play(
+        env, player, PastAgents(settings()), config, np.random.default_rng(0)
+    )
+    agents, batch = matches[-1]
+    (opponent,) = agents[1].agents
+    assert same(opponent.policy.parameters(), player.policy.parameters())
+    expected = bias_of([player.critic, player.critic], batch, player, config.gamma)
+    np.testing.assert_allclose(entry.critic_bias, expected, rtol=1e-5, atol=1e-6)
 
 
 def test_warmup_only_updates_the_critic():
@@ -360,7 +444,7 @@ def run(build, seed=0, **changes):
     rng = np.random.default_rng(seed)
     logs = list(train_self_play(env, player, past_agents, config, rng))
     parameters = [*player.policy.parameters(), *player.critic.parameters()]
-    return parameters, np.array([payoffs for _, payoffs in logs])
+    return parameters, np.array([entry.payoffs for entry in logs])
 
 
 @BOTH
@@ -410,4 +494,4 @@ def test_the_weights_decide_what_the_player_learns(weights_fn, expected):
     past_agents = PastAgents(settings(capacity=1000, n_opponents=16))
     rng = np.random.default_rng(0)
     logs = list(train_self_play(env, player, past_agents, config, rng, weights_fn))
-    assert logs[-1][1] == pytest.approx([expected, expected], abs=0.1)
+    assert logs[-1].payoffs == pytest.approx([expected, expected], abs=0.1)

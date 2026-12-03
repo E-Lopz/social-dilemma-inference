@@ -58,6 +58,7 @@ def test_configs_run_and_save(path, tmp_path):
     with np.load(tmp_path / "metrics.npz") as metrics:
         assert metrics["iteration"].tolist() == [0, 2, 3]
         assert metrics["payoffs"].shape == (3, 2)
+        assert metrics["critic_bias"].shape == (3, 2, config["env"]["n_rounds"])
     with np.load(tmp_path / "final_play.npz") as final:
         shape = (TINY["batch_size"], config["env"]["n_rounds"], 2)
         assert {name: final[name].shape for name in final} == dict.fromkeys(
