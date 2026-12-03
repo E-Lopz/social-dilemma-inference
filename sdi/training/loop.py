@@ -49,11 +49,13 @@ def learning_step(
     """One iteration of Algorithm 1 for both players, in place.
 
     Each step finishes for both players before the next one starts, so neither
-    player's update uses the other's new policy or an old critic.
+    player's update uses the other's new policy or an old critic. Each critic takes
+    ``critic_updates`` steps on the batch.
     """
     sides = [one_side(batch, seat, player) for seat, player in enumerate(players)]
     for player, side in zip(players, sides, strict=True):
-        player.update_critic(side.inputs, side.rewards)
+        for _ in range(player.config.critic_updates):
+            player.update_critic(side.inputs, side.rewards)
     advantages = [
         player.advantages(side.inputs, side.rewards)
         for player, side in zip(players, sides, strict=True)

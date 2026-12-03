@@ -22,6 +22,8 @@ train:
   critic_lr: 0.001  # paper
   entropy_coef: 0.15  # paper, but not how it is averaged or discounted (see actor_loss)
   target_ema: 0.99  # paper
+  critic_loss: huber  # LOQA and the authors' code; the paper doesn't say
+  critic_updates: 1  # paper, Algorithm 1, as in LOQA and the authors' code
   batch_size: 2048  # paper
   # Ours; the paper does not say how long it trains. The policy is still changing at
   # the end, see "Good to know" in sdi/training/README.md.

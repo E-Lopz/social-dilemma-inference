@@ -29,6 +29,8 @@ SMALL = TrainConfig(
     critic_lr=0.02,
     entropy_coef=0.1,
     target_ema=0.9,
+    critic_loss="mse",
+    critic_updates=1,
     batch_size=32,
     iterations=5,
     critic_warmup=2,
@@ -79,6 +81,39 @@ def test_learning_step_updates_critics_then_uses_both_advantages(build):
             players[i].policy.parameters(), player.policy.parameters(), strict=True
         ):
             torch.testing.assert_close(ours, true)
+
+
+@pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
+def test_critics_take_all_their_updates_before_the_advantages(build):
+    env = IteratedMatrixGame(PD, n_rounds=4)
+    players = make_players(env, build, replace(SMALL, critic_updates=3))
+    agents = [PolicyAgent(player.policy, player.encode) for player in players]
+    batch = play(env, agents, 32, np.random.default_rng(0))
+
+    reference = copy.deepcopy(players)
+    sides = [one_side(batch, seat, player) for seat, player in enumerate(reference)]
+    for player, side in zip(reference, sides, strict=True):
+        for _ in range(3):
+            player.update_critic(side.inputs, side.rewards)
+    expected = [
+        player.advantages(side.inputs, side.rewards)
+        for player, side in zip(reference, sides, strict=True)
+    ]
+
+    seen = []
+
+    def recorder(own, other, gamma):
+        seen.append(own)
+        return naive_weights(own, other, gamma)
+
+    learning_step(players, batch, recorder)
+    for own, true in zip(seen, expected, strict=True):
+        torch.testing.assert_close(own, true)
+    for player, true in zip(players, reference, strict=True):
+        for ours, theirs in zip(
+            player.critic.parameters(), true.critic.parameters(), strict=True
+        ):
+            torch.testing.assert_close(ours, theirs)
 
 
 @pytest.mark.parametrize("seat", [0, 1])
@@ -169,6 +204,8 @@ def test_the_weights_decide_what_players_learn(weights_fn, expected):
         critic_lr=0.2,
         entropy_coef=0.0,
         target_ema=0.0,
+        critic_loss="mse",
+        critic_updates=1,
         batch_size=512,
         iterations=150,
         critic_warmup=50,
@@ -196,6 +233,8 @@ def test_entropy_bonus_gives_softmax_policies_in_every_round():
         critic_lr=0.01,
         entropy_coef=0.5,
         target_ema=0.0,
+        critic_loss="mse",
+        critic_updates=1,
         batch_size=1024,
         iterations=250,
         critic_warmup=50,

@@ -92,7 +92,8 @@ learner, so defecting pays against all of them.
   was 1.13 with the paper's target EMA of 0.99, and 0.07 without a separate target (one seed, batch
   2048). In self-play, its values for round 0 were 3.8 too high after 1000 iterations and 0.2 too
   high after 2000, where returns are around -16 (32 opponents, one seed). So check the critic's
-  error before trusting AdAlign results with GRUs.
+  error before trusting AdAlign results with GRUs. These numbers are for the critic before
+  2026-12-02, which didn't see the round number and used the squared error.
 - **GRU policies learn slowly too.** In this IPD, defecting always pays 1 more than cooperating, as
   long as the opponent doesn't react. With the paper's entropy weight of 0.15, a naive learner
   should then cooperate 1 / (1 + exp(1 / 0.15)) = 0.13% of the time in every round. With the paper's
@@ -100,5 +101,5 @@ learner, so defecting pays against all of them.
   4000 iterations, with 32 opponents, only got to 0.31% and 0.05%. Two separate players show the
   same pattern, and so does self-play with exact values instead of the learned critic, so neither
   self-play nor the critic is the main cause. A small difference in cooperation may only mean that
-  training hasn't finished, so train for longer before you explain it. The details are in
-  `docs/decisions.md`.
+  training hasn't finished, so train for longer before you explain it. These runs also used the
+  critic before 2026-12-02. The details are in `docs/decisions.md`.

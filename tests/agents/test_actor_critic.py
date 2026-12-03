@@ -13,12 +13,14 @@ import pytest
 import torch
 from torch.distributions import Categorical
 
+from sdi.agents import actor_critic
 from sdi.agents.actor_critic import (
     ActorCritic,
     TrainConfig,
     actor_loss,
     gae,
     naive_weights,
+    td_loss,
 )
 from sdi.agents.networks import TabularCritic, gru_networks, tabular_networks
 from sdi.envs import START, IteratedMatrixGame, prisoners_dilemma
@@ -39,6 +41,8 @@ SMALL = TrainConfig(
     critic_lr=0.02,
     entropy_coef=0.1,
     target_ema=0.9,
+    critic_loss="mse",
+    critic_updates=1,
     batch_size=32,
     iterations=5,
     critic_warmup=2,
@@ -233,6 +237,33 @@ def test_no_value_is_expected_after_the_last_round():
     advantages = learner.advantages(torch.zeros(1, 3, dtype=torch.int64), rewards)
     expected = torch.tensor([[1 + 9 - 10.0, 2 + 9 - 10.0, 3 - 10.0]])
     torch.testing.assert_close(advantages, expected)
+
+
+def test_td_loss_is_squared_error_or_huber():
+    values = torch.zeros(1, 3)
+    targets = torch.tensor([[0.5, -2.0, 3.0]])
+    mse = (0.5**2 + 2.0**2 + 3.0**2) / 3
+    huber = (0.5**2 / 2 + (2.0 - 0.5) + (3.0 - 0.5)) / 3  # quadratic up to 1
+    assert td_loss(values, targets, "mse").item() == pytest.approx(mse)
+    assert td_loss(values, targets, "huber").item() == pytest.approx(huber)
+    with pytest.raises(ValueError, match="l1"):
+        td_loss(values, targets, "l1")  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize("kind", ["mse", "huber"])
+def test_critic_updates_use_the_configured_loss(kind, monkeypatch):
+    env = IteratedMatrixGame(PD, n_rounds=3)
+    player = make_players(env, BUILDERS["gru"], replace(SMALL, critic_loss=kind))[0]
+    seen = []
+
+    def spy(values, targets, loss):
+        seen.append(loss)
+        return td_loss(values, targets, loss)
+
+    monkeypatch.setattr(actor_critic, "td_loss", spy)
+    side = one_side(every_episode(env), 0, player)
+    player.update_critic(side.inputs, side.rewards)
+    assert seen == [kind]
 
 
 def test_each_network_has_its_own_optimiser_and_learning_rate():

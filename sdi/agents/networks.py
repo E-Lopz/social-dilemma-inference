@@ -140,14 +140,28 @@ class GRUNetwork(nn.Module):
 
 
 class GRUCritic(nn.Module):
-    """A ``GRUNetwork`` with one output, the value."""
+    """A ``GRUNetwork`` with one output, the value, which also sees the round number.
+
+    In round t, its input is the flattened observation with t appended, as in LOQA's
+    critic (``qvalue_step`` in ``ipd.py`` of github.com/MiladInk/loqa @ ``32f50c9``).
+    Duque et al. (2024, arXiv:2406.14662v3) use LOQA's settings for the IPD and the Coin
+    Game (Tables 1 and 2), but don't describe their critic's inputs. The values of a
+    game with a fixed number of rounds depend on how many are left, so the round number
+    makes them easier to learn. The policy doesn't see it.
+    """
 
     def __init__(self, input_shape: tuple[int, ...], hidden_size: int) -> None:
         super().__init__()
-        self.network = GRUNetwork(input_shape, 1, hidden_size)
+        self.network = GRUNetwork((math.prod(input_shape) + 1,), 1, hidden_size)
 
     def forward(self, inputs: Tensor) -> Tensor:
-        values, _ = self.network(inputs)
+        observations = inputs.flatten(start_dim=2)
+        batch_size, n_rounds, _ = observations.shape
+        rounds = torch.arange(
+            n_rounds, dtype=observations.dtype, device=observations.device
+        )
+        rounds = rounds.expand(batch_size, n_rounds)[..., None]
+        values, _ = self.network(torch.cat([observations, rounds], dim=-1))
         return values.squeeze(-1)
 
 

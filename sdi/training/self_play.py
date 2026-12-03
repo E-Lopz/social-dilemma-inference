@@ -176,9 +176,13 @@ class PastAgents:
 def self_play_step(
     player: ActorCritic, opponents: Opponents, batch: Rollout, weights_fn: WeightsFn
 ) -> None:
-    """One iteration of Algorithm 1 for the learner, which played seat 0, in place."""
+    """One iteration of Algorithm 1 for the learner, which played seat 0, in place.
+
+    Its critic takes ``critic_updates`` steps on the batch.
+    """
     side = one_side(batch, 0, player)
-    player.update_critic(side.inputs, side.rewards)
+    for _ in range(player.config.critic_updates):
+        player.update_critic(side.inputs, side.rewards)
     own = player.advantages(side.inputs, side.rewards)
     other = opponents.advantages(one_side(batch, 1, player))
     weights = weights_fn(own, other, player.config.gamma)

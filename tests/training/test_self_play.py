@@ -39,6 +39,8 @@ SMALL = TrainConfig(
     critic_lr=0.02,
     entropy_coef=0.1,
     target_ema=0.9,
+    critic_loss="mse",
+    critic_updates=1,
     batch_size=32,
     iterations=5,
     critic_warmup=2,
@@ -243,6 +245,33 @@ def test_the_learner_only_learns_from_its_own_side(build):
         assert not any(parameter.requires_grad for parameter in parameters)
 
 
+@BOTH
+def test_the_critic_takes_all_its_updates_before_the_advantages(build):
+    env = IteratedMatrixGame(PD, n_rounds=4)
+    player, opponents, batch = play_against_past_agents(env, build)
+    player.config = replace(player.config, critic_updates=3)
+
+    reference = copy.deepcopy(player)
+    side = one_side(batch, 0, reference)
+    for _ in range(3):
+        reference.update_critic(side.inputs, side.rewards)
+    own = reference.advantages(side.inputs, side.rewards)
+
+    seen = []
+
+    def recorder(own, other, gamma):
+        seen.append(own)
+        return naive_weights(own, other, gamma)
+
+    self_play_step(player, opponents, batch, recorder)
+    (seen_own,) = seen
+    torch.testing.assert_close(seen_own, own)
+    for a, b in zip(
+        player.critic.parameters(), reference.critic.parameters(), strict=True
+    ):
+        torch.testing.assert_close(a, b)
+
+
 def test_buffer_saves_the_agents_from_the_right_iterations():
     env = IteratedMatrixGame(PD, n_rounds=3)
     config = replace(SMALL, critic_warmup=0, log_every=1)
@@ -370,6 +399,8 @@ def test_the_weights_decide_what_the_player_learns(weights_fn, expected):
         critic_lr=0.2,
         entropy_coef=0.0,
         target_ema=0.0,
+        critic_loss="mse",
+        critic_updates=1,
         batch_size=512,
         iterations=150,
         critic_warmup=50,

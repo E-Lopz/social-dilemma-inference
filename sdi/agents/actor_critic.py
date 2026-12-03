@@ -12,6 +12,7 @@ of the environment. ``sdi/training/loop.py`` trains two learners together.
 import copy
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 import torch
 import torch.nn.functional as F
@@ -23,6 +24,8 @@ from sdi.agents.networks import Networks
 # weights_fn(own, other, gamma): the weights w[b, t] for one player's policy gradient,
 # from its own and the other player's advantages. All have shape (B, T).
 WeightsFn = Callable[[Tensor, Tensor, float], Tensor]
+
+CriticLoss = Literal["mse", "huber"]
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,10 @@ class TrainConfig:
         entropy_coef: weight of the entropy bonus in ``actor_loss``.
         target_ema: how much of the target critic is kept at each critic update. 0
             means that the target is always the current critic.
+        critic_loss: the loss on the critic's TD errors, ``"mse"`` or ``"huber"``.
+            See ``td_loss``.
+        critic_updates: critic updates per iteration, all on the same batch.
+            Algorithm 1 has one.
         batch_size: episodes per iteration.
         iterations: number of learning steps.
         critic_warmup: critic-only updates before the first learning step.
@@ -48,6 +55,8 @@ class TrainConfig:
     critic_lr: float
     entropy_coef: float
     target_ema: float
+    critic_loss: CriticLoss
+    critic_updates: int
     batch_size: int
     iterations: int
     critic_warmup: int
@@ -89,6 +98,26 @@ def gae(rewards: Tensor, values: Tensor, gamma: float, lam: float) -> Tensor:
 def discounts(like: Tensor, gamma: float) -> Tensor:
     """gamma^t for every round t of ``like``, which has shape ``(B, T)``."""
     return gamma ** torch.arange(like.shape[1], device=like.device)
+
+
+def td_loss(values: Tensor, targets: Tensor, kind: CriticLoss) -> Tensor:
+    """The critic's loss on its TD errors x = values - targets, averaged over all of them:
+
+        "mse":    x^2,
+        "huber":  x^2 / 2 if |x| <= 1, and |x| - 1/2 otherwise.
+
+    Squared error is smallest at the mean target, which is what V is. Huber's minimum
+    can be off the mean when the targets spread by more than 1, but large errors move
+    the critic less. LOQA (``huber_loss`` in ``ipd.py`` of github.com/MiladInk/loqa @
+    ``32f50c9``) and the authors' own code (``train.py`` of
+    github.com/jduquevan/advantage-alignment @ ``2065e43``) use Huber with a threshold
+    of 1. The paper doesn't say.
+    """
+    if kind == "mse":
+        return F.mse_loss(values, targets)
+    if kind == "huber":
+        return F.huber_loss(values, targets, delta=1.0)
+    raise ValueError(f"unknown critic loss: {kind!r}")
 
 
 def naive_weights(own: Tensor, other: Tensor, gamma: float) -> Tensor:
@@ -165,20 +194,19 @@ class ActorCritic:
         self.device = device
 
     def update_critic(self, inputs: Tensor, rewards: Tensor) -> None:
-        """One Adam step on the mean squared TD(0) error, then one target update:
+        """One Adam step on the TD(0) errors' ``td_loss``, then one target update:
 
             y_t = r_t + gamma V_target(h_{t+1}),    y_{T-1} = r_{T-1},
             target <- target_ema target + (1 - target_ema) critic.
 
         The last target has no next value because the game is over. Algorithm 1 only
         says "TD error", and Table 1 gives the target's EMA rate. Updating the target
-        once per critic step follows LOQA, which uses a Huber loss; squared error is
-        used here because it is minimised by the mean, which is what V is.
+        once per critic step follows LOQA.
         """
         with torch.no_grad():
             next_values = _with_final_zero(self.target_critic(inputs))[:, 1:]
             targets = rewards + self.config.gamma * next_values
-        loss = F.mse_loss(self.critic(inputs), targets)
+        loss = td_loss(self.critic(inputs), targets, self.config.critic_loss)
         _adam_step(self.critic_optimizer, loss)
         with torch.no_grad():
             pairs = zip(
