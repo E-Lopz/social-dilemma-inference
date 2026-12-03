@@ -16,7 +16,8 @@ Players act one observation at a time (``L = 1``), and training passes whole epi
 
 A critic maps whole episodes to values: ``critic(inputs)`` has shape ``(B, T)``.
 
-``tabular_networks`` and ``gru_networks`` build everything that one player needs.
+``tabular_networks`` and ``gru_networks`` build everything that one player needs, and
+``NETWORKS`` gives them by name.
 """
 
 import math
@@ -172,3 +173,11 @@ def gru_networks(env: Env, hidden_size: int) -> Networks:
         critic=GRUCritic(env.input_shape, hidden_size),
         encode=env.encode,
     )
+
+
+# Every kind of networks, by the name that scripts and saved runs use for it: the
+# <network> of <algorithm>_<network> (see sdi/training/README.md).
+NETWORKS: dict[str, Callable[..., Networks]] = {
+    "tabular": tabular_networks,
+    "rnn": gru_networks,
+}

@@ -1,7 +1,7 @@
 """Run one training experiment from a config, and save it.
 
-The scripts in ``scripts/`` call ``main`` with the networks and weights that they are
-named after. A config has these sections:
+The scripts in ``scripts/`` call ``main`` with the algorithm and the networks that they
+are named after. A config has these sections:
 
 - ``env``: the game and its settings, for ``make_env``.
 - ``network``: settings for the function that builds the networks.
@@ -11,17 +11,20 @@ named after. A config has these sections:
 - ``self_play`` (optional): every field of ``SelfPlayConfig``. With this section, one
   player trains against its past agents. Without it, two separate players train against
   each other.
+
+``load_run`` loads a saved run again, to play its final policies.
 """
 
 import argparse
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import torch
 import yaml
-from torch import Tensor
+from torch import Tensor, nn
 
 from sdi.agents.actor_critic import (
     ActorCritic,
@@ -29,7 +32,7 @@ from sdi.agents.actor_critic import (
     WeightsFn,
     naive_weights,
 )
-from sdi.agents.networks import Networks
+from sdi.agents.networks import NETWORKS, Networks
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.envs import (
     CoinGame,
@@ -87,7 +90,7 @@ def make_players(
 
 def run(
     config: dict,
-    make_networks: MakeNetworks,
+    networks: str,
     weights_fn: AlgorithmWeights,
     seed: int,
     out: Path,
@@ -95,12 +98,16 @@ def run(
 ) -> None:
     """Train one or two players, print their progress and save the run in ``out``.
 
+    ``networks`` is the name of the players' networks in ``NETWORKS``.
+
     To make runs repeatable, this turns on PyTorch's deterministic algorithms for the
     whole process. Where PyTorch has no deterministic version, as for some operations
     on Apple GPUs, it warns and the results can vary between runs.
 
     Saves:
         - ``config.yaml``: the config.
+        - ``run.yaml``: ``networks`` and ``seed``. With the config, they are what
+          ``load_run`` needs to build the policies again.
         - ``metrics.npz``: ``iteration``, shape ``(L,)``, and ``payoffs``, shape
           ``(L, 2)``, the average payoff per round. See ``train``.
         - ``final_play.npz``: ``obs``, ``actions`` and ``rewards`` of one more batch,
@@ -108,6 +115,9 @@ def run(
         - ``policy0.pt`` and ``policy1.pt``: the final policies' ``state_dict``s. In
           self-play there is only ``policy0.pt``, which plays both seats.
     """
+    if networks not in NETWORKS:
+        raise ValueError(f"unknown networks {networks!r}; have {list(NETWORKS)}")
+    make_networks = NETWORKS[networks]
     torch.use_deterministic_algorithms(True, warn_only=True)
     env = make_env(**config["env"])
     train_config = TrainConfig(**config["train"])
@@ -129,6 +139,8 @@ def run(
 
     out.mkdir(parents=True, exist_ok=True)
     (out / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    record = {"networks": networks, "seed": seed}
+    (out / "run.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
     iterations, payoffs = [], []
     for iteration, payoff in log:
         # Flushed, so that progress also shows up straight away in a log file.
@@ -152,18 +164,63 @@ def run(
         torch.save(player.policy.state_dict(), out / f"policy{i}.pt")
 
 
+class SavedRun(NamedTuple):
+    """A run that ``run`` saved, loaded again by ``load_run``.
+
+    Attributes:
+        config: its config.
+        networks: the name of its networks in ``NETWORKS``.
+        seed: its seed.
+        env: the game it trained on.
+        policies: its final policies, one per player. Self-play has one, which played
+            both seats.
+        encode: turns the game's observations into the policies' inputs.
+    """
+
+    config: dict
+    networks: str
+    seed: int
+    env: FiniteEnv
+    policies: list[nn.Module]
+    encode: Callable[[np.ndarray], np.ndarray]
+
+
+def load_run(out: Path) -> SavedRun:
+    """Load the run that ``run`` saved in ``out``, to play its final policies again.
+
+    The policies are built for the game the run trained on, on the CPU. A run doesn't
+    save its critics, so only the policies are loaded.
+    """
+    config = yaml.safe_load((out / "config.yaml").read_text())
+    record = yaml.safe_load((out / "run.yaml").read_text())
+    env = make_env(**config["env"])
+    make_networks = NETWORKS[record["networks"]]
+    n_policies = 1 if "self_play" in config else 2
+    # Building networks draws initial weights, which the saved ones then replace. The
+    # fork leaves PyTorch's global random numbers as they were.
+    with torch.random.fork_rng(devices=[]):
+        built = [make_networks(env, **config["network"]) for _ in range(n_policies)]
+    for i, networks in enumerate(built):
+        state = torch.load(out / f"policy{i}.pt", map_location="cpu", weights_only=True)
+        networks.policy.load_state_dict(state)
+    policies = [networks.policy for networks in built]
+    return SavedRun(
+        config, record["networks"], record["seed"], env, policies, built[0].encode
+    )
+
+
 def main(
-    name: str,
-    make_networks: MakeNetworks,
+    algorithm: str,
+    networks: str,
     weights_fn: AlgorithmWeights = naive_weights,
 ) -> None:
     """Command-line entry point for the scripts.
 
     Args:
-        name: ``<algorithm>_<network>``, such as ``naive_rnn``. Runs are saved in
-            ``outputs/<name>/<config name>/seed<seed>/``. Running the same config and
-            seed again overwrites that run.
-        make_networks: builds one player's networks.
+        algorithm: the algorithm's name, such as ``naive``.
+        networks: the name of the networks in ``NETWORKS``, such as ``rnn``. Runs are
+            saved in ``outputs/<algorithm>_<networks>/<config name>/seed<seed>/``.
+            Running the same config and seed again overwrites that run.
         weights_fn: the algorithm's weights function. Its other settings, if it has
             any, come from the config's ``weights`` section.
     """
@@ -174,6 +231,6 @@ def main(
     args = parser.parse_args()
 
     config = yaml.safe_load(args.config.read_text())
-    out = OUTPUTS / name / args.config.stem / f"seed{args.seed}"
-    run(config, make_networks, weights_fn, args.seed, out, args.device)
+    out = OUTPUTS / f"{algorithm}_{networks}" / args.config.stem / f"seed{args.seed}"
+    run(config, networks, weights_fn, args.seed, out, args.device)
     print("saved to", out)

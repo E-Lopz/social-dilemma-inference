@@ -8,7 +8,7 @@ Playing episodes, the training loop, and running experiments from configs. It us
 | `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. |
 | `loop.py` | `one_side` turns one player's side of a batch into encoded PyTorch tensors. `learning_step` updates both players in the order of AdAlign's Algorithm 1, and `train` repeats it. |
 | `self_play.py` | `PastAgents`, a replay buffer of past agents, and `train_self_play`, which trains one player against it. |
-| `experiment.py` | Runs a config from start to finish and saves the results. The scripts call its `main`. |
+| `experiment.py` | Runs a config from start to finish and saves the run, and `load_run` loads a saved run again. The scripts call its `main`. |
 
 ## Configs
 
@@ -44,6 +44,23 @@ uv run python scripts/show_cooperation.py outputs/naive_rnn/naive_rnn_ipd/seed0
 ```
 
 Both the tabular and GRU networks also work on the Coin Game, given a config for it.
+
+## Saved runs
+
+Each run is saved in its own folder, `outputs/<algorithm>_<network>/<config name>/seed<seed>/`.
+Running the same config and seed again overwrites it.
+
+| File | What it holds |
+|---|---|
+| `config.yaml` | The config. |
+| `run.yaml` | The name of the networks in `NETWORKS` (`tabular` or `rnn`), and the seed. |
+| `metrics.npz` | Every `log_every` iterations and after the last one: `iteration` and `payoffs` (each player's average payoff per round, shape (L, 2)). |
+| `final_play.npz` | One more batch of episodes, played by the final policies. |
+| `policy0.pt`, `policy1.pt` | The final policies. In self-play there is only `policy0.pt`, which plays both seats. |
+
+`load_run` builds the final policies again from these files, for example to enter them in a
+tournament. Runs only save the policies, not the critics, and only at the end, so a run can't be
+continued.
 
 ## Self-play
 

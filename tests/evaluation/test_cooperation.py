@@ -8,7 +8,6 @@ import torch
 import yaml
 
 from sdi.agents.actor_critic import naive_weights
-from sdi.agents.networks import tabular_networks
 from sdi.evaluation.cooperation import cooperation_rates, cooperation_table
 from sdi.training.experiment import run
 
@@ -36,7 +35,7 @@ def save_tiny_run(out, env=None):
     config = yaml.safe_load((CONFIGS / "naive_tabular_ipd.yaml").read_text())
     config["env"] = env or config["env"]
     config["train"] |= {"batch_size": 8, "iterations": 1, "critic_warmup": 0}
-    run(config, tabular_networks, naive_weights, seed=0, out=out)
+    run(config, "tabular", naive_weights, seed=0, out=out)
 
 
 def test_table_describes_the_saved_final_play(tmp_path):

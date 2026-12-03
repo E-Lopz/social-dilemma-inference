@@ -99,7 +99,7 @@ from this folder, but nothing here imports from it.
 
 | File | What it does |
 |---|---|
-| `networks.py` | Tabular and GRU policies and critics. `Networks` holds one player's policy, critic and `encode`, which turns observations into its networks' inputs. |
+| `networks.py` | Tabular and GRU policies and critics. `Networks` holds one player's policy, critic and `encode`, which turns observations into its networks' inputs. `NETWORKS` gives them by the names that scripts and saved runs use: `tabular` and `rnn`. |
 | `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations. |
 | `population.py` | `PopulationAgent`, which lets several agents share one seat, each in its own block of episodes. |
 | `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
