@@ -103,17 +103,28 @@ from this folder, but nothing here imports from it.
 | `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations. |
 | `population.py` | `PopulationAgent`, which lets several agents share one seat, each in its own block of episodes. |
 | `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
+| `adalign.py` | AdAlign (Duque et al., 2024). `exact_values` and `shaping_objective` are exact on short games, where every episode can be listed. `adalign_weights` are its weights for sampled episodes. |
 
 Every algorithm updates its policy with the same `actor_loss` and changes only the weights, through
-a `WeightsFn`. The naive baseline uses `naive_weights`. AdAlign will add its own weights function,
-which can use both players' advantages. The tabular and GRU versions of an algorithm therefore share
-all of their code except their networks.
+a `WeightsFn`. The naive baseline uses `naive_weights`. AdAlign uses `adalign_weights`, which also
+use the other player's advantages. The tabular and GRU versions of an algorithm therefore share all
+of their code except their networks.
 
 `PolicyAgent` follows the agent interface proposed on `feat/fixed-strategies`, so learned and fixed
 agents can play each other.
 
-AdAlign's weights aren't written yet. `docs/decisions.md` lists the network details that its paper
-leaves out, and what we use instead.
+AdAlign follows the paper's Algorithm 1: the critic, then the advantages, then the policy, whose
+loss adds the policy gradient (Eq. 3) and the alignment term. `adalign_weights` has three versions
+of that term:
+
+- `eq8`: the paper's Eq. 8.
+- `eq59`: App. A.6 of the paper says its implementation uses this one, so our configs do too.
+- `derived`: ours, derived from Eq. 3 for the other player's value. With the true advantages, its
+  average over episodes is the exact term.
+
+On short games, `shaping_objective` gives the exact alignment term, and the tests compare the
+sampled weights with it. `sdi/training/exact.py` trains on these exact gradients.
+`docs/decisions.md` lists what the paper leaves out, and what we use instead.
 
 ## Bayesian ToM (`bayesian_tom.py`)
 

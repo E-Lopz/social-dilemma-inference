@@ -1,0 +1,36 @@
+# Two AdAlign learners with tabular policies on the Iterated Prisoner's Dilemma.
+# Except for the weights, every setting is the same as in naive_tabular_ipd.yaml.
+#
+# "paper" values are from Duque et al. (2024), arXiv:2406.14662v3. "ours" values were
+# picked for these tabular learners; the paper uses GRUs in self-play (see
+# adalign_rnn_ipd_self_play.yaml).
+
+env:
+  game: prisoners_dilemma
+  # LOLA's payoffs (Foerster et al., 2018, arXiv:1709.04326, Table 1). The AdAlign
+  # paper does not give its IPD payoffs.
+  payoffs: {R: -1.0, S: -3.0, T: 0.0, P: -2.0}
+  n_rounds: 16  # paper, Sec. 5.1
+  noise: 0.0  # ours
+
+network:
+  init_std: 0.0  # ours: both players start from uniform policies
+
+train:
+  gamma: 0.9  # paper, Sec. 5.1
+  gae_lambda: 0.0  # ours; the paper uses GAE but does not give its lambda
+  # ours. The critic has to keep up with the policies (see naive_tabular_ipd.yaml).
+  actor_lr: 0.02
+  critic_lr: 0.2
+  entropy_coef: 0.0  # ours
+  target_ema: 0.0  # ours: no separate target critic
+  critic_loss: mse  # ours: smallest at the mean target, which is what V is
+  critic_updates: 1  # paper, Algorithm 1
+  batch_size: 2048  # paper, Table 1
+  iterations: 400  # ours
+  critic_warmup: 100  # ours
+  log_every: 20
+
+weights:
+  beta: 1.0  # ours; the paper uses 0.3 (Table 1)
+  weighting: eq59  # paper, App. A.6: the version its implementation uses
