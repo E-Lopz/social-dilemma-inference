@@ -11,17 +11,21 @@ A config (see ``configs/tournament_ipd.yaml``) has:
   other settings are that builder's.
 
 To enter a new agent (AdAlign, LOQA, our own), write a builder that returns a
-``Player`` and add it to ``PLAYER_KINDS``. Nothing else changes.
+``Player`` and add it to ``PLAYER_KINDS``. Nothing else changes. Agents that
+``sdi.training`` trained enter with ``kind: trained`` and their saved run.
 """
 
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 import numpy as np
+import torch
 
 from sdi.agents import extortion, memory_one
 from sdi.agents.bayesian_tom import BayesianReciprocator, SymmetricGameBeliefs
 from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
 from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
+from sdi.agents.policy_agent import PolicyAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame
 from sdi.evaluation.tournament import (
     Player,
@@ -30,7 +34,10 @@ from sdi.evaluation.tournament import (
     format_table,
     tournament,
 )
-from sdi.training.experiment import make_env
+from sdi.training.experiment import load_run, make_env
+
+# Saved runs are named relative to the repository, as in sdi/training/README.md.
+REPO = Path(__file__).resolve().parents[2]
 
 # Builds one player: (its name, the game, the players built before it, its settings).
 PlayerBuilder = Callable[..., Player]
@@ -138,11 +145,65 @@ def bayesian_tom_player(
     return Player(name, make, note=f"told its opponent may be {', '.join(knows)}")
 
 
+def _rules(env: Env) -> tuple:
+    """What makes two games the same, apart from their action errors."""
+    if isinstance(env, IteratedMatrixGame):
+        return ("matrix game", env.stage.payoffs.tolist(), env.n_rounds)
+    if isinstance(env, CoinGame):
+        return ("coin game", env.height, env.width, env.n_rounds, env.penalty)
+    raise ValueError(f"trained players can't enter a {type(env).__name__} yet")
+
+
+def trained_player(
+    name: str, env: Env, others: Mapping[str, Player], *, run: str, policy: int = 0
+) -> Player:
+    """A policy that ``sdi.training`` trained, from the folder of its saved run.
+
+    The run must have trained on this game. Only its action errors may differ, so the
+    same agent can enter every table, and its note says which errors it trained with.
+    A tabular policy is a fixed table, so its matches against other fixed players are
+    exact. A GRU policy is sampled.
+
+    Args:
+        run: the run's folder, relative to the repository, such as
+            ``outputs/adalign_tabular/adalign_tabular_donation_game/seed0``.
+        policy: which of the run's policies plays: 0 or 1 after two learners, and 0
+            after self-play.
+    """
+    folder = REPO / run
+    # A run saves its final policies at the end, so a run still training has none.
+    if not (folder / "policy0.pt").exists():
+        raise ValueError(
+            f"{name}: {run} has no final policy. Train it first, with the script and "
+            "config that its folder names (see sdi/training/README.md)."
+        )
+    saved = load_run(folder)
+    if _rules(saved.env) != _rules(env):
+        raise ValueError(f"{name}: {run} trained on another game")
+    if not 0 <= policy < len(saved.policies):
+        raise ValueError(
+            f"{name}: {run} has policies 0 to {len(saved.policies) - 1}, not {policy}"
+        )
+    network = saved.policies[policy]
+    errors = saved.env.noise
+    trained = f"with action-error rate {errors}" if errors else "without action errors"
+    note = f"trained {trained}, in {run}"
+    if saved.networks == "tabular":
+        # A tabular policy only sees the current observation: its table is pi[obs, a].
+        obs = torch.as_tensor(saved.encode(np.arange(saved.env.n_states)))
+        with torch.no_grad():
+            logits, _ = network(obs[:, None])
+        table = logits[:, 0].double().softmax(dim=-1).numpy()
+        return fixed_player(name, table, note)
+    return Player(name, lambda: PolicyAgent(network, saved.encode), note=note)
+
+
 PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "memory_one": memory_one_player,
     "extortion": extortion_player,
     "coin_baseline": coin_baseline_player,
     "bayesian_tom": bayesian_tom_player,
+    "trained": trained_player,
 }
 
 
