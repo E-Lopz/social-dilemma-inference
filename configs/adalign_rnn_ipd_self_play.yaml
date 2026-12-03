@@ -27,9 +27,10 @@ train:
   critic_loss: huber  # LOQA and the authors' code; the paper doesn't say
   critic_updates: 1  # paper, Algorithm 1, as in LOQA and the authors' code
   batch_size: 2048  # paper
-  # Ours; the paper does not say how long it trains. The policy is still changing at
-  # the end, see "Good to know" in sdi/training/README.md.
-  iterations: 1000
+  # Ours: the paper doesn't say how long it trains, and LOQA trains until it is
+  # stopped. After 1000 iterations, both the policy and the critic were still
+  # changing (see "Good to know" in sdi/training/README.md).
+  iterations: 2000
   critic_warmup: 0  # ours
   log_every: 50
 
