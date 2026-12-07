@@ -114,3 +114,52 @@ agents can play each other.
 
 AdAlign's weights aren't written yet. `docs/decisions.md` lists the network details that its paper
 leaves out, and what we use instead.
+
+## Bayesian ToM (`bayesian_tom.py`)
+
+The model is written out in `docs/bayesian_tom.md`. The module has the belief update,
+`ReciprocatorBeliefs`, and the agent that acts on it, `BayesianReciprocator`.
+
+```python
+strategies = {"tft": memory_one(1, 1, 0, 1, 0), ...}  # what it reasons about
+agent = BayesianReciprocator(
+    ReciprocatorBeliefs(strategies, benefit=..., cost=..., noise=..., prior=...)
+)
+agent.reset(B)
+obs = game.reset(seed=..., batch_size=B)
+actions_k = agent.act(obs[:, k], rng)  # every round, with its own column of the observations
+agent.beliefs.beliefs[b, player, type]  # player 0 is the agent, type 0 "a reciprocator"
+```
+
+Two belief classes, on different ground:
+
+- `ReciprocatorBeliefs`: the paper's model, for the donation game. Beliefs and intended
+  actions match the reference code in the simultaneous IPD (`update`) and the sequential
+  one (`update_one`), and payoffs in the simultaneous one: run
+  `uv run python scripts/tom_ipd.py --config configs/tom_ipd.yaml --seed 0`.
+- `SymmetricGameBeliefs(strategies, game=..., noise=..., prior=...)`: our extension to any
+  symmetric two-action game, such as the Stag Hunt. Not in the paper, no reference; its
+  assumptions are in its docstring. Run
+  `uv run python scripts/tom_stag_hunt.py --config configs/tom_stag_hunt.yaml --seed 0`.
+
+What is and is not reproduced: last section of `docs/bayesian_tom.md`.
+
+`bayesian_tom_coin.py` has `CoinGameReciprocator(game, prior=...)`, our extension to the Coin
+Game. It needs no beliefs object: it plays the standard Always Cooperate when it believes
+enough that its partner is a reciprocator, and Always Defect otherwise. It decides on the exact
+payoffs of those two players against each other (`behaviour_payoffs(game)`, a few seconds on a
+3 x 3 board, computed once per game setting), with the same rule as `SymmetricGameBeliefs`;
+pass `payoffs=...` to give it another table. It assumes the game's
+error rate unless given its own `noise=...`, which a game without errors needs. Run
+`uv run python scripts/tom_coin_game.py --config configs/tom_coin_game.yaml --seed 0`.
+
+- The donation game: giving costs `cost` and pays the other `benefit`, which as a Prisoner's
+  Dilemma is R, S, T, P = b - c, -c, b, 0. The paper's rule is only defined there.
+- Beliefs are shared between the two players, so one object serves either seat.
+- `noise` is the error rate the model assumes and must be positive; it does not have to equal
+  the env's.
+- Tests compare it with beliefs exported from the reference code (`tests/agents/data`, written
+  by `scripts/tom_reference.py`).
+
+All of them follow the agent interface above, so they can play the fixed and the learned agents;
+`sdi.training.rollout.play` plays any two and gives their rewards.

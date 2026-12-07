@@ -1,0 +1,23 @@
+# The Bayesian Reciprocator on the Coin Game. This is OUR EXTENSION of the agent
+# (sdi/agents/bayesian_tom_coin.py): the paper (Kleiman-Weiner et al. 2025) does not
+# define it for this game and there is no reference result to compare with. Assumptions
+# in docs/decisions.md (2026-11-29) and in the module docstring.
+
+height: 3           # LOQA's board (docs/decisions.md, 2026-11-25)
+width: 3
+rounds: 50          # steps per episode, LOQA's config
+
+# What a coin's owner loses when the other player takes it. The agent decides on the
+# exact payoffs of Always Cooperate against Always Defect, which come out close to a
+# donation game with cost 1 and benefit `penalty`: it leaves the other's coins when its
+# belief that the other is a reciprocator is above about 1 / penalty. The script prints
+# the table and the thresholds.
+#   3: Advantage Alignment's paper value (arXiv 2406.14662v3, Sec. 5.2), and the
+#      benefit / cost ratio of the IPD runs (configs/tom_ipd.yaml): threshold 0.33.
+#   2: LOQA's value, our default for the env: threshold 0.48, just under the prior, so
+#      the agent opens by cooperating, with little room to spare.
+penalties: [3, 2]
+
+noise: 0.025        # as in configs/tom_ipd.yaml
+prior: 0.5          # as in configs/tom_ipd.yaml
+n_games: 5000
