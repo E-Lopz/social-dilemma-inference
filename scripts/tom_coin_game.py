@@ -57,7 +57,8 @@ def run(cfg: dict, penalty: float, seed: int) -> dict:
     opponents = {"self": reciprocator} | {
         name: (lambda pi=pi: FixedAgent(pi)) for name, pi in fixed.items()
     }
-    # One child seed per matchup, so adding or reordering opponents changes no result.
+    # One child seed per matchup, by its place in the list: adding an opponent at the
+    # end changes no other result; reordering them does.
     seeds = np.random.SeedSequence(seed).generate_state(len(opponents))
     # What the agent decides on: Always Cooperate (0) against Always Defect (1).
     (r, s), (t, p) = table = behaviour_payoffs(game)

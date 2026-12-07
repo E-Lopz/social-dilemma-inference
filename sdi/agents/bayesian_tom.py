@@ -509,7 +509,8 @@ class BayesianReciprocator:
     def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """Observe last round and choose this round's actions, shape ``(batch,)``.
 
-        ``rng`` is only used when the agent is indifferent between its actions.
+        ``rng`` only decides when the agent mixes its actions (it is indifferent, or
+        in a mixed equilibrium), but one number per game is drawn from it every call.
         """
         self.observe(obs)
         p_cooperate = self.policy()[:, 0]

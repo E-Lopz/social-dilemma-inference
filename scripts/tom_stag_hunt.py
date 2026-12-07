@@ -37,7 +37,8 @@ def run(cfg: dict, seed: int) -> dict:
     opponents = {"self": reciprocator} | {
         name: (lambda pi=pi: FixedAgent(pi)) for name, pi in strategies.items()
     }
-    # One child seed per matchup, so adding or reordering opponents changes no result.
+    # One child seed per matchup, by its place in the list: adding an opponent at the
+    # end changes no other result; reordering them does.
     seeds = np.random.SeedSequence(seed).generate_state(len(opponents))
     results = {}
     for (name, make_opponent), match_seed in zip(opponents.items(), seeds, strict=True):
