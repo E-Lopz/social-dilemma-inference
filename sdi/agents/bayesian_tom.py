@@ -30,6 +30,7 @@ from sdi.envs import START, MatrixGame
 RECIPROCATOR = 0
 """Index of the reciprocator type in every belief vector."""
 
+
 # Own view of each state (START, CC, CD, DC, DD) for the player in seat 1, who sees
 # CD and DC swapped. Same convention as ``IteratedMatrixGame.observe``.
 _SWAP = np.array([START, 1, 3, 2, 4])
@@ -47,6 +48,98 @@ def execution_likelihood(intended: np.ndarray, noise: float) -> np.ndarray:
     """
     n = intended.shape[-1]
     return (1.0 - noise) * intended + noise / (n - 1) * (1.0 - intended)
+
+
+def reciprocator_expected_utilities(
+    own: np.ndarray, weight: np.ndarray, fixed: np.ndarray, noise: float
+) -> np.ndarray:
+    """``EU[player, a, q_o, game]``: the expected utility of a reciprocator in seat
+    ``player`` that intends action ``a`` (0 is cooperate), when a reciprocator partner
+    intends to cooperate (``q_o = 1``) or to defect (``q_o = 0``).
+
+    With ``A = own`` the payoffs ``A[own action, other's action]``, ``w_k`` the belief
+    of player k that its partner o is a reciprocator, and K the action error
+    (``execution_likelihood``):
+
+        u_k(e_k, e_o)    = A[e_k, e_o] + w_k A[e_o, e_k]
+        P(o intends C)   = w_k q_o + Σ_m B^o(m) π_m(C)
+        EU_k(a | q_o)    = Σ_{e_k, e_o} K(e_k | a) P(e_o) u_k(e_k, e_o)
+
+    EU is linear in q_o, so its values at 0 and 1 give it for any q_o. These are
+    assumptions 1 to 3 of ``SymmetricGameBeliefs``.
+
+    Args:
+        own: ``A[own action, other's action]``, shape ``(2, 2)``.
+        weight: ``w[game, player]``.
+        fixed: ``fixed[game, player, a]``, the second term above: what the partner of
+            ``player`` intends if it is one of the fixed types, weighted by the
+            beliefs in those types.
+        noise: the action error of both players; 0 for none.
+    """
+    kernel = execution_likelihood(np.eye(2), noise)  # K[intended, executed]
+    eu = np.empty((2, 2, 2, len(weight)))
+    for k in (0, 1):
+        w = weight[:, k]
+        # u[game, e_k, e_o] = A[e_k, e_o] + w A[e_o, e_k]
+        u = own[None] + w[:, None, None] * own.T[None]
+        for q_o in (0, 1):
+            intends = fixed[:, k] + w[:, None] * np.eye(2)[1 - q_o]  # action 0 is C
+            p_other = execution_likelihood(intends, noise)
+            eu[k, :, q_o] = np.einsum("ae,geo,go->ag", kernel, u, p_other)
+    return eu
+
+
+def reciprocator_equilibrium(eu: np.ndarray) -> np.ndarray:
+    """``q[game, player]``: the probability that a reciprocator in each seat intends
+    to cooperate, from ``eu = reciprocator_expected_utilities(...)``.
+
+    The two strategies (q_0, q_1) are an equilibrium: each maximises its EU given the
+    other's. Among the pure equilibria, the one with the largest EU_0 + EU_1; if there
+    is none, or the best is not unique, the mixed one, where each player makes the
+    other indifferent. A player whose choice makes no difference to itself whatever
+    the other does randomises evenly, as in the paper. These are assumptions 4 and 5
+    of ``SymmetricGameBeliefs``.
+    """
+    # gain[k, q_o] = EU_k(C) - EU_k(D): how much player k prefers to cooperate.
+    gain = eu[:, 0] - eu[:, 1]
+    n = gain.shape[-1]
+
+    # Pure equilibria, keeping the one with the largest joint utility.
+    best = np.full(n, -np.inf)
+    ties = np.zeros(n, dtype=int)  # pure equilibria sharing the best joint utility
+    q = np.zeros((n, 2))
+    for q0 in (1, 0):
+        for q1 in (1, 0):
+            g0, g1 = gain[0, q1], gain[1, q0]
+            stable = (g0 >= 0 if q0 else g0 <= 0) & (g1 >= 0 if q1 else g1 <= 0)
+            joint = eu[0, 1 - q0, q1] + eu[1, 1 - q1, q0]
+            better = stable & (joint > best)
+            ties = np.where(better, 1, ties + (stable & (joint == best)))
+            best = np.where(better, joint, best)
+            q[better] = (q0, q1)
+
+    # No pure equilibrium, or no single best one: the mixed equilibrium, where
+    # each player cooperates just often enough to make the other indifferent.
+    # gain_k is linear in q_o, so the q_o that makes it zero is direct.
+    slope = gain[:, 1] - gain[:, 0]
+    mixed = (ties != 1) & (slope != 0).all(axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        root = np.clip(-gain[:, 0] / slope, 0.0, 1.0)  # root[k] is q_o for k
+    q = np.where(mixed[:, None], root[::-1].T, q)
+
+    # A player for whom cooperating and defecting are worth the same whatever the
+    # other does randomises evenly (the paper's tie rule), and the other then best
+    # responds to that.
+    flat = (gain == 0).all(axis=1)  # [player, game]
+    for k in (0, 1):
+        o = 1 - k
+        response = (gain[o, 0] + gain[o, 1]) / 2  # gain_o at q_k = 0.5
+        q[:, o] = np.where(
+            flat[k] & ~flat[o], np.where(response > 0, 1.0, 0.0), q[:, o]
+        )
+        q[:, o] = np.where(flat[k] & ~flat[o] & (response == 0), 0.5, q[:, o])
+    q = np.where(flat.T, 0.5, q)
+    return q
 
 
 class ReciprocatorBeliefs:
@@ -335,70 +428,25 @@ class SymmetricGameBeliefs(ReciprocatorBeliefs):
 
         EU is linear in q_o, so these two values give it for any q_o.
         """
-        beliefs, state = self.beliefs, self.state
-        if state is None:
+        beliefs = self.beliefs
+        if self.state is None:
             raise RuntimeError("call reset first")
-        kernel = execution_likelihood(np.eye(2), self.noise)  # K[intended, executed]
-        eu = np.empty((2, 2, 2, len(state)))
-        for k in (0, 1):
-            o = 1 - k
-            w = beliefs[:, o, RECIPROCATOR]
-            # u[game, e_k, e_o] = A[e_k, e_o] + w A[e_o, e_k]
-            u = self._own[None] + w[:, None, None] * self._own.T[None]
-            # What the partner intends if it is one of the memory-1 strategies.
-            fixed = np.einsum(
-                "gm,gma->ga", beliefs[:, o, 1:], self._strategy_intentions(o)
-            )
-            for q_o in (0, 1):
-                intends = fixed + w[:, None] * np.eye(2)[1 - q_o]  # action 0 is C
-                p_other = execution_likelihood(intends, self.noise)
-                eu[k, :, q_o] = np.einsum("ae,geo,go->ag", kernel, u, p_other)
-        return eu
+        # For player k, about its partner o = 1 - k: the belief that o is a
+        # reciprocator, and what o intends if it is one of the memory-1 strategies.
+        weight = beliefs[:, ::-1, RECIPROCATOR]
+        fixed = np.stack(
+            [
+                np.einsum("gm,gma->ga", beliefs[:, o, 1:], self._strategy_intentions(o))
+                for o in (1, 0)
+            ],
+            axis=1,
+        )
+        return reciprocator_expected_utilities(self._own, weight, fixed, self.noise)
 
     def reciprocator_equilibrium(self) -> np.ndarray:
         """``q[game, player]``: probability that a reciprocator in each seat intends
         to cooperate, by assumptions 4 and 5 of the class docstring."""
-        eu = self.expected_utilities()
-        # gain[k, q_o] = EU_k(C) - EU_k(D): how much player k prefers to cooperate.
-        gain = eu[:, 0] - eu[:, 1]
-        n = gain.shape[-1]
-
-        # Pure equilibria, keeping the one with the largest joint utility.
-        best = np.full(n, -np.inf)
-        ties = np.zeros(n, dtype=int)  # pure equilibria sharing the best joint utility
-        q = np.zeros((n, 2))
-        for q0 in (1, 0):
-            for q1 in (1, 0):
-                g0, g1 = gain[0, q1], gain[1, q0]
-                stable = (g0 >= 0 if q0 else g0 <= 0) & (g1 >= 0 if q1 else g1 <= 0)
-                joint = eu[0, 1 - q0, q1] + eu[1, 1 - q1, q0]
-                better = stable & (joint > best)
-                ties = np.where(better, 1, ties + (stable & (joint == best)))
-                best = np.where(better, joint, best)
-                q[better] = (q0, q1)
-
-        # No pure equilibrium, or no single best one: the mixed equilibrium, where
-        # each player cooperates just often enough to make the other indifferent.
-        # gain_k is linear in q_o, so the q_o that makes it zero is direct.
-        slope = gain[:, 1] - gain[:, 0]
-        mixed = (ties != 1) & (slope != 0).all(axis=0)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            root = np.clip(-gain[:, 0] / slope, 0.0, 1.0)  # root[k] is q_o for k
-        q = np.where(mixed[:, None], root[::-1].T, q)
-
-        # A player for whom cooperating and defecting are worth the same whatever the
-        # other does randomises evenly (the paper's tie rule), and the other then best
-        # responds to that.
-        flat = (gain == 0).all(axis=1)  # [player, game]
-        for k in (0, 1):
-            o = 1 - k
-            response = (gain[o, 0] + gain[o, 1]) / 2  # gain_o at q_k = 0.5
-            q[:, o] = np.where(
-                flat[k] & ~flat[o], np.where(response > 0, 1.0, 0.0), q[:, o]
-            )
-            q[:, o] = np.where(flat[k] & ~flat[o] & (response == 0), 0.5, q[:, o])
-        q = np.where(flat.T, 0.5, q)
-        return q
+        return reciprocator_equilibrium(self.expected_utilities())
 
     def reciprocator_policy(self, player: int) -> np.ndarray:
         """What a reciprocator in seat ``player`` intends, as ``pi[game, action]``:
