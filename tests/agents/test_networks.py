@@ -7,6 +7,7 @@ import pytest
 import torch
 
 from sdi.agents.networks import (
+    GRUCritic,
     GRUNetwork,
     TabularCritic,
     TabularPolicy,
@@ -90,16 +91,24 @@ def test_gru_networks_depend_on_the_past_but_not_the_future(env):
 def test_gru_policy_and_critic_are_separate_networks_of_the_given_size(env):
     networks = gru_networks(env, hidden_size=8)
     inputs = int(np.prod(env.input_shape))
-    for network, prefix, outputs in [
-        (networks.policy, "", env.n_actions),
-        (networks.critic, "network.", 1),
+    for network, prefix, n_inputs, outputs in [
+        (networks.policy, "", inputs, env.n_actions),
+        (networks.critic, "network.", inputs + 1, 1),  # and the round number
     ]:
         shapes = {name: tuple(p.shape) for name, p in network.named_parameters()}
-        assert shapes[f"{prefix}input_layer.1.weight"] == (8, inputs)
+        assert shapes[f"{prefix}input_layer.1.weight"] == (8, n_inputs)
         assert shapes[f"{prefix}gru.weight_hh_l0"] == (3 * 8, 8)
         assert shapes[f"{prefix}head.weight"] == (outputs, 8)
     policy_ids = {id(p) for p in networks.policy.parameters()}
     assert policy_ids.isdisjoint(id(p) for p in networks.critic.parameters())
+
+
+def test_gru_critic_also_sees_the_round_number():
+    critic = GRUCritic(input_shape=(2, 3), hidden_size=4)
+    inputs = torch.rand(5, 4, 2, 3)
+    rounds = torch.arange(4.0).expand(5, 4)[..., None]
+    expected, _ = critic.network(torch.cat([inputs.flatten(start_dim=2), rounds], -1))
+    torch.testing.assert_close(critic(inputs), expected.squeeze(-1))
 
 
 def test_gru_networks_apply_a_relu_before_the_gru():
