@@ -20,10 +20,10 @@ from pathlib import Path
 
 import numpy as np
 import yaml
-from sdi.inference.soft_bellman import soft_backup, soft_return, state_distribution
 
 from sdi.agents import fixed
 from sdi.envs.iterated import START
+from sdi.inference.soft_bellman import soft_backup, soft_return, state_distribution
 from sdi.training.experiment import OUTPUTS, make_env
 
 COOPERATE = 0
