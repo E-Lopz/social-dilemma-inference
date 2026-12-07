@@ -31,11 +31,6 @@ RECIPROCATOR = 0
 """Index of the reciprocator type in every belief vector."""
 
 
-# Own view of each state (START, CC, CD, DC, DD) for the player in seat 1, who sees
-# CD and DC swapped. Same convention as ``IteratedMatrixGame.observe``.
-_SWAP = np.array([START, 1, 3, 2, 4])
-
-
 def execution_likelihood(intended: np.ndarray, noise: float) -> np.ndarray:
     """Distribution of the executed action, given the distribution of the intended one.
 
