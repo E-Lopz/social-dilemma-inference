@@ -45,7 +45,8 @@ def run(cfg: dict, seed: int) -> dict:
     opponents = {"self": reciprocator} | {
         name: (lambda pi=pi: FixedAgent(pi)) for name, pi in strategies.items()
     }
-    # One child seed per matchup, so adding or reordering opponents changes no result.
+    # One child seed per matchup, by its place in the list: adding an opponent at the
+    # end changes no other result; reordering them does.
     seeds = np.random.SeedSequence(seed).generate_state(len(opponents))
     results = {}
     for (name, make_opponent), match_seed in zip(opponents.items(), seeds, strict=True):
@@ -110,6 +111,23 @@ def main():
         for ours, theirs in same_game.items():
             if cfg[ours] != reference["config"][theirs]:
                 raise ValueError(f"{ours} differs from the reference run's {theirs}")
+        # The strategies too: their names against the reference run's opponents, and
+        # their vectors against the ones it exported with its traces, if they are there.
+        if set(cfg["strategies"]) != set(reference["config"]["opponents"]):
+            raise ValueError("strategies differ from the reference run's opponents")
+        traces_path = reference_path.with_name("traces.json")
+        if traces_path.exists():
+            exported = json.loads(traces_path.read_text(encoding="utf-8"))["strategies"]
+            for name, ours in cfg["strategies"].items():
+                theirs = [exported[name]["first"], *exported[name]["p"]]
+                if not np.allclose(ours, theirs, rtol=1e-12, atol=0.0):
+                    raise ValueError(
+                        f"strategy {name} differs from the reference run's"
+                    )
+        else:
+            print(
+                f"no {traces_path.name} next to the reference run; names checked only"
+            )
         results["vs_reference"] = compare(
             results["ipd_per_round_payoff"], reference["ipd_per_round_payoff"]
         )
