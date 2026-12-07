@@ -7,13 +7,15 @@ height: 3           # LOQA's board (docs/decisions.md, 2026-11-25)
 width: 3
 rounds: 50          # steps per episode, LOQA's config
 
-# What a coin's owner loses when the other player takes it. Leaving the other's coin is
-# a donation game with cost 1 and benefit `penalty`, so the agent leaves it when its
-# belief that the other is a reciprocator is above 1 / penalty.
+# What a coin's owner loses when the other player takes it. The agent decides on the
+# exact payoffs of Always Cooperate against Always Defect, which come out close to a
+# donation game with cost 1 and benefit `penalty`: it leaves the other's coins when its
+# belief that the other is a reciprocator is above about 1 / penalty. The script prints
+# the table and the thresholds.
 #   3: Advantage Alignment's paper value (arXiv 2406.14662v3, Sec. 5.2), and the
-#      benefit / cost ratio of the IPD runs (configs/tom_ipd.yaml): threshold 1/3.
-#   2: LOQA's value, our default for the env: threshold 1/2, exactly the prior, so the
-#      agent starts undecided.
+#      benefit / cost ratio of the IPD runs (configs/tom_ipd.yaml): threshold 0.33.
+#   2: LOQA's value, our default for the env: threshold 0.48, just under the prior, so
+#      the agent opens by cooperating, with little room to spare.
 penalties: [3, 2]
 
 noise: 0.025        # as in configs/tom_ipd.yaml

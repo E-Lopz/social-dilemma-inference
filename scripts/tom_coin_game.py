@@ -23,8 +23,7 @@ import numpy as np
 import yaml
 
 from sdi.agents import FixedAgent
-from sdi.agents.bayesian_tom import RECIPROCATOR
-from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
+from sdi.agents.bayesian_tom_coin import CoinGameReciprocator, behaviour_payoffs
 from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
 from sdi.envs import CoinGame
 from sdi.training.rollout import play
@@ -60,7 +59,16 @@ def run(cfg: dict, penalty: float, seed: int) -> dict:
     }
     # One child seed per matchup, so adding or reordering opponents changes no result.
     seeds = np.random.SeedSequence(seed).generate_state(len(opponents))
-    results = {"reciprocator": {}, "fixed_exact": {}}
+    # What the agent decides on: Always Cooperate (0) against Always Defect (1).
+    (r, s), (t, p) = table = behaviour_payoffs(game)
+    results = {
+        "behaviour_payoffs": table.tolist(),
+        # The belief above which cooperating is worth it, by what the partner plays.
+        "threshold_if_partner_cooperates": (t - r) / (r - s),
+        "threshold_if_partner_defects": (p - s) / (t - p),
+        "reciprocator": {},
+        "fixed_exact": {},
+    }
     for (name, make_opponent), match_seed in zip(opponents.items(), seeds, strict=True):
         me = reciprocator()
         returns = play(
@@ -76,9 +84,9 @@ def run(cfg: dict, penalty: float, seed: int) -> dict:
             "reciprocator_sem": sem[0],
             "opponent_mean": per_step[:, 1].mean(),
             "opponent_sem": sem[1],
-            # Share of games it ends believing the opponent is not a reciprocator
-            # (belief below 1 / penalty), so that it takes the opponent's coins.
-            "distrusts": (me.beliefs[:, 1, RECIPROCATOR] < 1 / penalty).mean(),
+            # Share of games it ends playing Always Defect, taking the opponent's
+            # coins.
+            "distrusts": (me.equilibrium()[:, 0] < 0.5).mean(),
         }
     for first, second in [
         ("always cooperate", "always cooperate"),
@@ -105,6 +113,12 @@ def main():
     for penalty in cfg["penalties"]:
         result = results["per_step_payoff"][str(penalty)] = run(cfg, penalty, args.seed)
         print(f"penalty {penalty}")
+        (r, s), (t, p) = result["behaviour_payoffs"]
+        print(
+            f"  cooperate / defect table: R {r:.3f}, S {s:.3f}, T {t:.3f}, P {p:.3f}; "
+            f"threshold {result['threshold_if_partner_cooperates']:.3f} if the partner "
+            f"cooperates, {result['threshold_if_partner_defects']:.3f} if it defects"
+        )
         print(
             f"  {'reciprocator against':<38}{'agent':>8}{'opponent':>10}{'distrusts':>11}"
         )
