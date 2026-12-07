@@ -18,7 +18,7 @@ Working with an AI coding assistant: [`CLAUDE.md`](CLAUDE.md).
 | 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | not started |
 | 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | in progress: PyTorch learners and self-play for AdAlign, with a naive baseline; the ToM agent matches the reference code on the IPD (scope in `docs/bayesian_tom.md`) and is extended by us to the Stag Hunt and the Coin Game |
 | 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | not started |
-| 5 | Tournaments, metrics, figures | `sdi/evaluation/` | not started |
+| 5 | Tournaments, metrics, figures | `sdi/evaluation/` | in progress: cooperation rates and round-robin tournaments on the IPD, Stag Hunt and Coin Game; no figures yet |
 
 ## Setup
 
