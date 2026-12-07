@@ -189,46 +189,97 @@ nothing more.
 
 Also ours, not the paper's (`sdi/agents/bayesian_tom_coin.py`).
 
-The paper's agent decides whether to give or to keep. The Coin Game has that decision
-in disguise: leaving the partner's coin costs me the coin's 1 and saves the partner
-`penalty`. That is a donation game with cost 1 and benefit `penalty`, and the paper's
-rule for it (Eq. 2) is to give when $-1 + \text{penalty}\cdot B^{o}(W) > 0$, that is
-when the belief is above $1/\text{penalty}$.
+The paper's agent decides whether to give or to keep. What "give" and "keep" mean on
+the board comes from the two standard fixed players of this game, the LOQA league's
+hand-coded ones, which Advantage Alignment is also evaluated against: Always Cooperate
+walks to its own coins and away from the partner's, Always Defect walks to every coin.
 
-What "give" and "keep" mean on the board comes from the two standard fixed players of
-this game, the LOQA league's hand-coded ones, which Advantage Alignment is also
-evaluated against: Always Cooperate walks to its own coins and away from the partner's,
-Always Defect walks to every coin.
+That makes the Coin Game a game with two choices. Its payoff table is what the two
+behaviours earn per step against each other, computed exactly (`behaviour_payoffs`).
+On the 3 x 3 board, 50 steps, error 0.025:
+
+| My payoff | Partner cooperates | Partner defects |
+|---|---|---|
+| Penalty 2: I cooperate | $R = 0.334$ | $S = -0.255$ |
+| Penalty 2: I defect | $T = 0.614$ | $P = 0.000$ |
+| Penalty 3: I cooperate | $R = 0.333$ | $S = -0.511$ |
+| Penalty 3: I defect | $T = 0.613$ | $P = -0.314$ |
+
+A Prisoner's Dilemma. Describing a grid game by the payoffs of a cooperative and a
+defecting policy played against each other is how Leibo et al. (2017,
+arXiv 1702.03037) define sequential social dilemmas; here the table also drives the
+agent.
 
 So the agent is three lines:
 
-1. It plays Always Cooperate when the rule says give and Always Defect when it says
-   keep.
+1. It decides on that table exactly as the Stag Hunt agent above decides on its
+   matrix: utility $A[e_k, e_o] + B^{o}(W)\,A[e_o, e_k]$, a prediction of the partner
+   from the beliefs, and an equilibrium between two reciprocators. The code is shared.
+   It plays Always Cooperate or Always Defect accordingly.
 2. The types it reasons about are a reciprocator, which follows that same rule, Always
    Cooperate and Always Defect, standing for the paper's reciprocator, altruistic and
    selfish.
 3. Beliefs are updated as in the paper, with both players' moves read from how the
    positions changed.
 
+**In practice the rule is a threshold on the belief, close to $1/\text{penalty}$.**
+Cooperating is worth it above $(T - R)/(R - S)$ if the partner cooperates and above
+$(P - S)/(T - P)$ if it defects. The two are close, so unlike in the Stag Hunt the
+prediction of the partner hardly matters:
+
+| Board | Penalty 2: if partner cooperates / defects | Penalty 3: if partner cooperates / defects |
+|---|---|---|
+| 3 x 3 | 0.476 / 0.414 | 0.332 / 0.212 |
+| 4 x 4 | 0.487 | 0.346 |
+| 5 x 5 | 0.491 | 0.348 |
+
+(50 steps, error 0.025; the larger boards are `behaviour_payoffs` of the same game on
+that board, and only the first threshold was computed for them.)
+
+**Why a table, and not a count per coin.** The first version of this agent reasoned
+per coin: leaving the partner's coin costs me 1 and saves the partner `penalty`, a
+donation game, so give above $1/\text{penalty}$. That count is wrong on both sides:
+the partner also collects the coin later, which makes its gain $1 + \text{penalty}$
+when I would have got there first, and the board stays blocked for me until it does,
+which makes my cost more than 1. The table has both effects in it, and they nearly
+cancel: the partner gains 2.10 times what I lose at penalty 2 and 3.01 times at
+penalty 3. So $1/\text{penalty}$ was nearly the right number for the wrong reason.
+(Raised in the review of PR 9.)
+
 What it does (3 x 3 board, 50 steps, error 0.025, `scripts/tom_coin_game.py`), per-step
 payoff of the agent / its opponent; two cooperators get 0.33 each:
 
 | Against | Penalty 3 | Penalty 2 |
 |---|---|---|
-| itself | 0.33 / 0.33 | 0.32 / 0.32 |
-| Always Cooperate | 0.34 / 0.32 | 0.45 / 0.10 |
-| Always Defect | -0.32 / -0.29 | -0.02 / 0.05 |
-| a retaliator | 0.32 / 0.33 | 0.22 / 0.18 |
-| Random | 0.12 / -0.06 | 0.23 / -0.12 |
+| itself | 0.33 / 0.33 | 0.33 / 0.33 |
+| Always Cooperate | 0.34 / 0.32 | 0.34 / 0.33 |
+| Always Defect | -0.32 / -0.29 | -0.01 / 0.02 |
+| a retaliator | 0.32 / 0.33 | 0.33 / 0.33 |
+| Random | 0.11 / -0.05 | 0.16 / -0.03 |
 
-With penalty 3 it cooperates with every cooperative player without taking advantage of
-them, including the retaliator (Always Cooperate until robbed), which is not one of its
-types, and a defector gains nothing from it. With penalty 2 it is weaker: the threshold
-is then 1/2, the belief in a cooperative partner can only reach about 2/3, and a few
-action errors push it under.
+At both penalties it cooperates with every cooperative player without taking advantage
+of them, including the retaliator (Always Cooperate until robbed), which is not one of
+its types, and a defector gains nothing from it.
+
+**The first move decides, and at penalty 2 the margin is thin.** With the threshold
+$1/\text{penalty}$ the agent was much weaker at penalty 2 (0.45 / 0.10 against Always
+Cooperate, 0.22 / 0.18 against the retaliator). The cause was the opening: the
+threshold $1/2$ is exactly the prior, so the agent opened with an even mix of the two
+behaviours, and after such a start trust often never builds.
+With the table the threshold is 0.476, the prior is above it, and the agent opens by
+cooperating. But only just: with a prior of 0.45 it is back to 0.44 / 0.12 against
+Always Cooperate. What matters is whether the prior is above the threshold, more than
+the threshold's exact value, and the prior of 0.5 is the reference code's, chosen for a
+game where the threshold is $1/3$.
 
 What the agent cannot do: anything but those two behaviours. It will not, for example,
-hurry to protect a coin.
+hurry to protect a coin. And the table treats a behaviour as chosen once for an
+episode, while the agent may switch at any step.
+
+**Larger games.** The agent takes the table as an argument (`payoffs=`), so on a game
+too large for exact payoffs it can be estimated by playing the two behaviours against
+each other. We have not done that; it also needs a cooperative and a defecting policy
+for the game, which here were hand-coded.
 
 ### What we tried first: an agent that plans
 
@@ -260,7 +311,7 @@ The agent above gets the same or better results with none of those.
 | The paper's IPD figures (which strategy evolution selects) | not done: needs the Moran-process analysis on top of the payoffs |
 | Game Generator (N players, random games, observers) | not done: needs the N-player belief lattice |
 | Stag Hunt and other symmetric 2x2 games | our extension, no reference |
-| Coin Game | our extension, no reference; it cooperates with itself, Always Cooperate and a retaliator, and resists Always Defect (penalty 3) |
+| Coin Game | our extension, no reference; it cooperates with itself, Always Cooperate and a retaliator, and resists Always Defect (penalty 2 and 3) |
 | Melting Pot | not attempted: no exact tables to plan on |
 
 "Matches the reference code" is the strongest claim available: the paper's main text
