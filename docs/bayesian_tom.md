@@ -205,10 +205,11 @@ On the 3 x 3 board, 50 steps, error 0.025:
 | Penalty 3: I cooperate | $R = 0.333$ | $S = -0.511$ |
 | Penalty 3: I defect | $T = 0.613$ | $P = -0.314$ |
 
-A Prisoner's Dilemma. Describing a grid game by the payoffs of a cooperative and a
-defecting policy played against each other is how Leibo et al. (2017,
-arXiv 1702.03037) define sequential social dilemmas; here the table also drives the
-agent.
+A Prisoner's Dilemma. Describing a grid game by the payoffs of cooperative and
+defecting policies played against each other is how Leibo et al. (2017,
+arXiv 1702.03037, Sec. 2.2) define sequential social dilemmas; they call it an
+"empirical payoff matrix" and fill it with learned policies. Ours uses the two
+hand-coded players, and the table also drives the agent.
 
 So the agent is three lines:
 
