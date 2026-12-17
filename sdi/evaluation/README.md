@@ -8,6 +8,7 @@ a best response), and figures. Figures and run outputs go under `outputs/`.
 | `cooperation.py` | How often each player cooperates after each observation, in two-action matrix games. `scripts/show_cooperation.py` prints it for a saved run. |
 | `tournament.py` | `tournament(env, players, seed=..., n_games=...)` plays every pair of players, and each against a copy of itself, and gives the table of average payoffs per round. Two fixed strategies are scored exactly, the rest are sampled. |
 | `players.py` | Builds the players and one tournament per action-error rate from a config. `scripts/tournament.py` runs it. |
+| `histories.py` | Exact payoffs of two players that react to the whole history, by adding up all histories. Short games only. `scripts/compare_goals.py` uses it. |
 
 ## Tournaments
 
