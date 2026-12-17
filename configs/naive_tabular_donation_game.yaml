@@ -1,0 +1,37 @@
+# Two naive learners with tabular policies, trained on the game of the IPD tournament
+# (configs/tournament_ipd.yaml) to enter it. Except for the game and the number of
+# critic updates, every setting is the same as in naive_tabular_ipd.yaml.
+#
+# "paper" values are from Duque et al. (2024), arXiv:2406.14662v3. "ours" values were
+# picked for these tabular learners; the paper uses GRUs (see naive_rnn_ipd.yaml).
+
+env:
+  game: prisoners_dilemma
+  # The game of configs/tournament_ipd.yaml: the donation game of Kleiman-Weiner et al.
+  # (2025) with benefit 3 and cost 1, so R, S, T, P = b - c, -c, b, 0.
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49  # as in configs/tournament_ipd.yaml
+  # The tournament's table without errors. Its other tables have errors that these
+  # learners never saw.
+  noise: 0.0
+
+network:
+  init_std: 0.0  # ours: both players start from uniform policies
+
+train:
+  gamma: 0.9  # paper, Sec. 5.1
+  gae_lambda: 0.0  # ours; the paper uses GAE but does not give its lambda
+  # ours. The critic has to keep up with the policies: with 0.1 for both rates, its
+  # errors make naive learners cooperate. With exact values instead, they defect.
+  actor_lr: 0.02
+  critic_lr: 0.2
+  entropy_coef: 0.0  # ours
+  target_ema: 0.0  # ours: no separate target critic
+  critic_loss: mse  # ours: smallest at the mean target, which is what V is
+  # ours; the paper uses 1 (Algorithm 1), as naive_tabular_ipd.yaml does, but then the
+  # critic doesn't settle in 400 iterations of these 49 rounds (docs/decisions.md).
+  critic_updates: 10
+  batch_size: 2048  # paper, Table 1
+  iterations: 400  # ours
+  critic_warmup: 100  # ours
+  log_every: 20
