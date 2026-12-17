@@ -1,0 +1,40 @@
+# configs/compare_priors_ipd.yaml for planners that have a copy of themselves on their
+# list, one level down: does a gift then count as a sign of friendship?
+
+env:
+  game: prisoners_dilemma
+  # The donation game with benefit 3 and cost 1, as in configs/tournament_ipd.yaml.
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 8         # ours: the tree has 4^7 histories before the last round
+
+noise: [0.0, 0.025, 0.1]  # as in configs/tournament_ipd.yaml
+min_noise: 0.025          # least error rate every agent assumes, as there
+
+alpha: 0.1            # ours, as the other filter agents; not tuned here
+
+# The ToM agent, as in configs/tournament_ipd.yaml. Our agents get the same prior and list.
+# priors: starting belief that the partner is a reciprocator, shared by everyone.
+tom: {priors: [0.02, 0.05, 0.1, 0.2, 0.3, 0.35, 0.5, 0.7, 0.9], knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]}
+
+# care: weight on the partner's payoff if it is a reciprocator. depth: rounds planned
+# ahead; null is the whole game, 1 is no planning. Caring at depth 1 is ToM itself, up to
+# the temperature.
+# lists: another agent above, added to this agent's list of types. It shares the prior of
+# the reciprocator half and half (ours), so a friend is as likely as before.
+agents:
+  Caring-planner: {care: 1, depth: null}
+  Level2: {care: 1, depth: null, lists: Caring-planner}
+  Level3: {care: 1, depth: null, lists: Level2}
+  Level4: {care: 1, depth: null, lists: Level3}
+
+opponents:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  # Not on anyone's list.
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
