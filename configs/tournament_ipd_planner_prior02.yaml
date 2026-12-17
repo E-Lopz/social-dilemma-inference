@@ -1,0 +1,35 @@
+# configs/tournament_ipd_planner.yaml when everyone starts with little trust.
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}  # as in configs/tournament_ipd.yaml
+  n_rounds: 49        # as there
+
+noise: [0.0, 0.025, 0.1]
+
+n_games: 1000         # ours: per sampled match; planning every round is slow
+
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  # Not on anyone's list.
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM: &tom
+    kind: bayesian_tom
+    prior: 0.2
+    min_noise: 0.025
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  # Ours: ToM's prior and list, planning 4 rounds ahead. 4 is enough to match the whole
+  # plan on 8 rounds at priors of 0.2 and above (configs/compare_depth_ipd.yaml).
+  Caring: &planner
+    <<: *tom
+    kind: history_planner
+    alpha: 0.1        # as configs/compare_goals_ipd.yaml
+    care: 1
+    depth: 4

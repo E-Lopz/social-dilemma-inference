@@ -22,6 +22,11 @@ from sdi.agents import extortion, memory_one
 from sdi.agents.bayesian_tom import BayesianReciprocator, SymmetricGameBeliefs
 from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
 from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
+from sdi.agents.mixture_filter import MixtureFilterAgent
+from sdi.agents.planner_agent import PlannerAgent
+from sdi.agents.table_filter import TableFilterAgent, pseudo_count_prior
+from sdi.agents.tom_type import ReciprocatorType
+from sdi.agents.type_filter import TypeFilterAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame
 from sdi.evaluation.tournament import (
     Player,
@@ -30,6 +35,8 @@ from sdi.evaluation.tournament import (
     format_table,
     tournament,
 )
+from sdi.inference.history_planner import Planner, PlannerType
+from sdi.inference.opponent_types import OpponentType, StrangerType, TableType
 from sdi.training.experiment import make_env
 
 # Builds one player: (its name, the game, the players built before it, its settings).
@@ -118,14 +125,7 @@ def bayesian_tom_player(
     game = _two_action_matrix_game(env, "bayesian_tom")
     if not knows or min_noise is None:
         raise ValueError("in a matrix game, bayesian_tom needs knows and min_noise")
-    strategies: dict[str, np.ndarray] = {}
-    for other in knows:
-        table = others[other].table if other in others else None
-        if table is None or table.shape != (5, 2):
-            raise ValueError(
-                f"{name} knows {other}, which is not a memory-1 player listed before it"
-            )
-        strategies[other] = table
+    strategies = _known_tables(name, others, knows)
     noise = max(game.noise, min_noise)
 
     def make() -> BayesianReciprocator:
@@ -138,11 +138,258 @@ def bayesian_tom_player(
     return Player(name, make, note=f"told its opponent may be {', '.join(knows)}")
 
 
+def _known_tables(
+    name: str, others: Mapping[str, Player], knows: list[str]
+) -> dict[str, np.ndarray]:
+    """The tables of the memory-1 players ``name`` is told about."""
+    tables: dict[str, np.ndarray] = {}
+    for other in knows:
+        table = others[other].table if other in others else None
+        if table is None or table.shape != (5, 2):
+            raise ValueError(
+                f"{name} knows {other}, which is not a memory-1 player listed before it"
+            )
+        tables[other] = table
+    return tables
+
+
+def type_filter_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    knows: list[str],
+    alpha: float,
+    rule: str,
+    min_noise: float,
+) -> Player:
+    """Our agent that filters the opponent's type and plans on its belief
+    (``sdi.agents.type_filter.TypeFilterAgent``), with a uniform prior.
+
+    Like the ToM agent it is told a list of strategies its opponent might be, so the
+    field should also have opponents that are not on it.
+
+    Args:
+        knows: names of the memory-1 players it reasons about. They must come before
+            it in the config.
+        alpha: temperature of its backups.
+        rule: how it acts on its belief: ``exact``, ``sample`` or ``average``.
+        min_noise: the error rate it assumes is the game's, but at least this. With a
+            positive rate no opponent can contradict every type on its list.
+    """
+    game = _two_action_matrix_game(env, "type_filter")
+    types = _known_tables(name, others, knows)
+    assumed = IteratedMatrixGame(
+        game.stage, game.n_rounds, noise=max(game.noise, min_noise)
+    )
+    return Player(
+        name,
+        lambda: TypeFilterAgent(assumed, types, alpha=alpha, rule=rule),
+        note=f"told its opponent may be {', '.join(knows)}",
+    )
+
+
+def table_filter_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    alpha: float,
+    rule: str,
+    n_grid: int,
+    min_noise: float,
+    expects: list[float] | None = None,
+    strength: float = 0.0,
+) -> Player:
+    """Our agent that learns the opponent's memory-1 table as it plays
+    (``sdi.agents.table_filter.TableFilterAgent``). Unlike the ToM and type-filter
+    agents it is not told who is in the field.
+
+    Args:
+        alpha: temperature of its backup.
+        rule: the table it plans against: ``mean`` or ``sample``.
+        n_grid: values each probability of the opponent's table can take.
+        min_noise: the error rate it assumes is the game's, but at least this.
+        expects: the strategy its prior leans towards, as ``memory_one``'s ``p``:
+            the probability of cooperating ``[first round, after CC, CD, DC, DD]``.
+            Left out, the prior is uniform.
+        strength: how many imagined observations per situation ``expects`` is worth
+            (``pseudo_count_prior``).
+    """
+    game = _two_action_matrix_game(env, "table_filter")
+    if (expects is None) != (strength == 0):
+        raise ValueError(f"{name}: give both expects and a positive strength, or none")
+    assumed = IteratedMatrixGame(
+        game.stage, game.n_rounds, noise=max(game.noise, min_noise)
+    )
+    prior = None
+    note = "told nothing about its opponents"
+    if expects is not None:
+        grid = np.linspace(0.0, 1.0, n_grid)
+        prior = pseudo_count_prior(grid, np.array(expects, dtype=float), strength)
+        note = (
+            f"starts out expecting p = {expects}, worth {strength:g} observations each"
+        )
+    return Player(
+        name,
+        lambda: TableFilterAgent(
+            assumed, alpha=alpha, rule=rule, n_grid=n_grid, prior=prior
+        ),
+        note=note,
+    )
+
+
+def mixture_filter_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    alpha: float,
+    min_noise: float,
+    knows: list[str] | None = None,
+    learners: list[str] | None = None,
+    learner_prior: float | None = None,
+    depth: int = 0,
+) -> Player:
+    """Our agent with one belief over fixed strategies and learners
+    (``sdi.agents.mixture_filter.MixtureFilterAgent``). It covers both agents
+    above: with ``knows`` only it is the type filter, with ``learners`` only it is
+    told nothing about the field.
+
+    Args:
+        alpha: temperature of its backups.
+        min_noise: the error rate it assumes is the game's, but at least this.
+        knows: names of the memory-1 players on its list. They must come before it
+            in the config.
+        learners: the learners on its list, each ``none``, ``reactive`` or ``one``:
+            how much of the last round the opponent is assumed to react to.
+        learner_prior: prior probability that the opponent is none of ``knows``,
+            shared equally by the learners; the rest is shared equally by ``knows``.
+            Left out, every entry of the list starts equal. A learner that has seen
+            nothing predicts a coin flip, so a large share makes the agent open as
+            against a random opponent.
+        depth: rounds it looks ahead on its belief; 0 is the ``average`` rule.
+    """
+    game = _two_action_matrix_game(env, "mixture_filter")
+    types = _known_tables(name, others, knows or [])
+    learners = list(learners or [])
+    assumed = IteratedMatrixGame(
+        game.stage, game.n_rounds, noise=max(game.noise, min_noise)
+    )
+    prior = None
+    if learner_prior is not None:
+        if not (types and learners and 0 < learner_prior < 1):
+            raise ValueError(
+                f"{name}: learner_prior needs knows, learners and a value in (0, 1)"
+            )
+        prior = np.concatenate(
+            [
+                np.full(len(types), (1 - learner_prior) / len(types)),
+                np.full(len(learners), learner_prior / len(learners)),
+            ]
+        )
+    told = f"told its opponent may be {', '.join(knows)}" if knows else "told nothing"
+    if learners:
+        told += f"; learners: {', '.join(learners)}"
+    if learner_prior is not None:
+        told += f" (prior {learner_prior:g})"
+    return Player(
+        name,
+        lambda: MixtureFilterAgent(
+            assumed, types, learners=learners, alpha=alpha, depth=depth, prior=prior
+        ),
+        note=f"{told}; looks {depth} ahead",
+    )
+
+
+def history_planner_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    prior: float,
+    knows: list[str],
+    min_noise: float,
+    alpha: float,
+    care: float,
+    depth: int,
+    level: int = 1,
+    partner_priors: list[float] | None = None,
+    stranger: float = 0.0,
+    if_returned: bool = False,
+) -> Player:
+    """Our planner that knows its opponent may be modelling it back
+    (``sdi.inference.history_planner.Planner``).
+
+    Args:
+        prior, knows, min_noise: as ``bayesian_tom_player``; with the same values it has
+            the ToM agent's own model of who it may face.
+        alpha: temperature.
+        care: weight on the partner's payoff if it is a reciprocator (or a copy of us):
+            0 is selfish, 1 the ToM agent's goal.
+        depth: rounds planned ahead.
+        level: 1 lists ToM and the strategies. Level n also lists the planner of level
+            n - 1. Everyone it cares about has an equal share of ``prior``.
+        partner_priors: how much a ToM partner may trust others at the start, one ToM
+            type per value. Left out, it is assumed to start from our own ``prior``.
+        stranger: prior of ``StrangerType``, taken evenly from all the others; 0 leaves
+            it out.
+        if_returned: count the partner's payoff only when it cooperates.
+    """
+    game = _two_action_matrix_game(env, "history_planner")
+    if level < 1:
+        raise ValueError(f"{name}: level must be at least 1, got {level}")
+    strategies = _known_tables(name, others, knows)
+    noise = max(game.noise, min_noise)
+    assumed = IteratedMatrixGame(game.stage, game.n_rounds, noise)
+
+    if not 0.0 <= stranger < 1.0:
+        raise ValueError(f"{name}: stranger must be in [0, 1), got {stranger}")
+
+    def make_planner(level: int) -> Planner:
+        friends: list[OpponentType] = [
+            ReciprocatorType(
+                assumed,
+                SymmetricGameBeliefs(
+                    strategies, game=game.stage, noise=noise, prior=trust
+                ),
+            )
+            for trust in partner_priors or [prior]
+        ]
+        if level > 1:
+            friends.append(PlannerType(assumed, make_planner(level - 1)))
+        n, k = len(friends), len(strategies)
+        types = [*friends, *(TableType(assumed, t) for t in strategies.values())]
+        weights = [prior / n] * n + [(1 - prior) / k] * k
+        if stranger > 0:
+            types.append(StrangerType(assumed))
+            weights = [(1 - stranger) * w for w in weights] + [stranger]
+        return Planner(
+            assumed,
+            types,
+            prior=np.array(weights),
+            care=np.array([care] * n + [0.0] * (len(types) - n)),
+            alpha=alpha,
+            depth=depth,
+            if_returned=if_returned,
+        )
+
+    return Player(
+        name,
+        lambda: PlannerAgent(make_planner(level)),
+        note=f"told its opponent may be a reciprocator or {', '.join(knows)}",
+    )
+
+
 PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "memory_one": memory_one_player,
     "extortion": extortion_player,
     "coin_baseline": coin_baseline_player,
     "bayesian_tom": bayesian_tom_player,
+    "type_filter": type_filter_player,
+    "table_filter": table_filter_player,
+    "history_planner": history_planner_player,
+    "mixture_filter": mixture_filter_player,
 }
 
 

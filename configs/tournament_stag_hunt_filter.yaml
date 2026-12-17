@@ -1,0 +1,79 @@
+# The Stag Hunt tournament of configs/tournament_stag_hunt.yaml (same game, same field,
+# same ToM agent), plus our agent that filters the opponent's type
+# (sdi/agents/type_filter.py), once per rule for acting on its belief.
+
+env:
+  game: stag_hunt
+  # Illustrative payoffs, not from any paper, as in configs/tom_stag_hunt.yaml.
+  payoffs: {R: 4, S: 0, T: 3, P: 2}
+  n_rounds: 49        # as in configs/tom_stag_hunt.yaml
+
+# Action-error rates, one table each, as in configs/tournament_ipd.yaml.
+noise: [0.0, 0.025, 0.1]
+
+n_games: 5000         # per sampled match; matches between two fixed strategies are exact
+
+players:
+  # p is the probability of hunting stag: [first round, after SS, SH, HS, HH].
+  AllStag: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllHare: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  # Two opponents that no agent below is told about.
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM:
+    kind: bayesian_tom
+    prior: 0.5        # as in configs/tom_stag_hunt.yaml
+    min_noise: 0.025
+    knows: [AllStag, AllHare, TFT, WSLS, Forgiver]
+  # Ours, with the settings of configs/tournament_ipd_filter.yaml and the list the ToM
+  # agent is told here. The temperature was chosen on the IPD, not on this game.
+  FilterExact: &filter
+    kind: type_filter
+    rule: exact
+    alpha: 0.1
+    min_noise: 0.025
+    knows: [AllStag, AllHare, TFT, WSLS, Forgiver]
+  FilterSample: {<<: *filter, rule: sample}
+  FilterAverage: {<<: *filter, rule: average}
+  # Ours too: it learns the opponent's table as it plays (sdi/agents/table_filter.py) and
+  # is not told who is in the field. Same temperature and least error rate as above.
+  TableMeanTFT: &table
+    kind: table_filter
+    rule: mean
+    alpha: 0.1
+    min_noise: 0.025
+    n_grid: 11        # ours: each probability of the table is one of 0, 0.1, ..., 1
+    # It starts out as if it had already seen tit for tat twice in every situation
+    # (ours, not tuned). Without these two lines, and named TableMean and TableSample,
+    # it starts uniform: the weaker result in docs/decisions.md, 2026-12-09.
+    expects: [1, 1, 0, 1, 0]
+    strength: 2
+  TableSampleTFT: {<<: *table, rule: sample}
+  # Ours: one belief over the fixed strategies and over learners that count what the
+  # opponent does (sdi/agents/mixture_filter.py). It is meant to replace both agents
+  # above. Same list, temperature and least error rate as the type filter.
+  # MixtureList: the list only, looking 2 rounds ahead on its belief; at depth 0 it
+  # is FilterAverage exactly (tested), so the two differ only by the lookahead.
+  MixtureList: &mixture
+    kind: mixture_filter
+    alpha: 0.1
+    min_noise: 0.025
+    knows: [AllStag, AllHare, TFT, WSLS, Forgiver]
+    depth: 2          # ours, not tuned
+  # Mixture: the list plus three learners (no memory, answers our last move, full
+  # memory-1) that together start with 10% of the belief (ours, set once, not tuned).
+  Mixture: &learning
+    <<: *mixture
+    learners: [none, reactive, one]
+    learner_prior: 0.1
+    depth: 0
+  MixtureDeep: {<<: *learning, depth: 2}
+  # MixtureLearners: told nothing, as the table filter with a uniform start.
+  MixtureLearners:
+    kind: mixture_filter
+    alpha: 0.1
+    min_noise: 0.025
+    learners: [none, reactive, one]
