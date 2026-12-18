@@ -1,0 +1,44 @@
+# LOQA with a tabular policy, in self-play on the Iterated Prisoner's Dilemma.
+#
+# Values from LOQA's code (github.com/MiladInk/loqa @ 32f50c9, in third_party/loqa): their
+# README's IPD command (README.md line 28), and for anything it doesn't set,
+# conf/ipd_conf/ipd_config.yaml and conf/ipd_conf/hp/logits.yaml. The command wins over
+# the files. This command does not reproduce the paper's IPD result: the paper's Table 3
+# uses the n-step opponent (N = 2), which our port doesn't have yet (docs/decisions.md,
+# 2026-12-02). Their seeds are 42 to 51 (README.md line 30), passed with
+# --seed. "ours" values are not in their code.
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: -1.0, S: -3.0, T: 0.0, P: -2.0}  # ipd.py lines 39-40
+  n_rounds: 50  # command: game_length
+  noise: 0.0  # ours: their IPD has no execution noise
+
+network:
+  init_std: 0.0  # logits start at 0, a uniform policy (ipd.py lines 76-80)
+  critic_hidden_sizes: [16, 16]  # MLP([16, 16, 2]), ipd.py line 238
+
+train:
+  gamma: 0.96  # ipd_config.yaml: reward_discount
+  dice_discount: 0.9  # ipd_config.yaml: differentiable_opponent.discount
+  softmax_temp: 1.0  # ipd_config.yaml: op_softmax_temp
+  opponent_weight: 1.0  # logits.yaml: opponent_differentiation_weight
+  epsilon: 0.2  # command: epsilon_greedy
+  actor_lr: 0.001  # command: lr_loss_actor (logits.yaml says 1e-4)
+  critic_lr: 0.01  # command: lr_loss_qvalue
+  target_ema: 0.99  # logits.yaml: target_ema_gamma
+  entropy_coef: 0.0  # command: entropy_beta
+  max_grad_norm: null  # logits.yaml: clip_grad mode disabled
+  batch_size: 2048  # command
+  log_every: 100  # command: eval_every
+  # First reproduce their code, then rerun with false to see whether the bug matters.
+  copy_their_bug: true
+  # Paper: 4,500 in Section 6.1, but 7,000 in the Figure 1 caption (the TFT plot); we
+  # take the larger. Their loop itself runs up to 500,000 (ipd.py line 1019).
+  # --iterations overrides it.
+  iterations: 7000
+
+loop:
+  # Copies ipd.py 918-920/1059: their loop reuses one random key every iteration (the
+  # coin game loop splits it). Set false for fresh noise each iteration.
+  same_noise_every_iteration: true

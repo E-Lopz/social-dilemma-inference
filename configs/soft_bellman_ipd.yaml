@@ -1,0 +1,12 @@
+# Exact vs variational soft Bellman backup on the IPD, against fixed opponents.
+#
+# Payoffs are LOQA's (third_party/loqa/ipd.py lines 39-40). Everything else is "ours".
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: -1.0, S: -3.0, T: 0.0, P: -2.0}  # ipd.py lines 39-40
+  n_rounds: 10  # ours: short enough to read the tables
+
+noises: [0.0, 0.1]  # ours: execution noise, none and a little
+alphas: [0.1, 1.0]  # ours: temperature, nearly greedy and soft
+opponents: [ALLC, ALLD, TFT, GRIM, WSLS, RANDOM]  # ours: names in sdi/agents/fixed.py
