@@ -45,12 +45,22 @@ class Player:
             tables are scored exactly.
         note: anything a reader of the table should know, such as which opponents the
             agent was told about.
+        make_against: optional, for a player that depends on who it faces (it gets the
+            opponent's name and returns a new agent). Used in place of ``make`` in
+            sampled matches. Its table, if any, must not depend on the opponent.
     """
 
     name: str
     make: Callable[[], Agent]
     table: np.ndarray | None = None
     note: str = ""
+    make_against: Callable[[str], Agent] | None = None
+
+    def agent(self, opponent: str) -> Agent:
+        """A new agent to play the player called ``opponent``."""
+        if self.make_against is None:
+            return self.make()
+        return self.make_against(opponent)
 
 
 def fixed_player(name: str, table: np.ndarray, note: str = "") -> Player:
@@ -97,7 +107,8 @@ def _sampled_match(
     env: Env, first: Player, second: Player, n_games: int, rng: np.random.Generator
 ) -> tuple[np.ndarray, np.ndarray]:
     """Mean and standard error of each seat's payoff per round, over ``n_games``."""
-    rewards = play(env, [first.make(), second.make()], n_games, rng).rewards
+    agents = [first.agent(second.name), second.agent(first.name)]
+    rewards = play(env, agents, n_games, rng).rewards
     per_game = rewards.mean(axis=1)  # [game, seat]
     if first is second:
         # Both seats are the same player, so each game gives one number: their mean.

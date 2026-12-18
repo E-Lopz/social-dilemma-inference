@@ -32,6 +32,7 @@ from sdi.agents.maxent_reputation import (
 )
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame
+from sdi.evaluation.seeds import with_seed
 from sdi.evaluation.tournament import (
     Player,
     Tournament,
@@ -162,12 +163,14 @@ def maxent_reputation_player(
     aspiration: float = 0.0,
     noise: float | None = None,
     prior: str | None = None,
+    loo_prior: str | None = None,
+    loo_opponents: list[str] | None = None,
 ) -> Player:
     """The max-ent reputation agent (``sdi.agents.maxent_reputation``).
 
     It plans exactly over a grid of opponent types, so the game must be short (the
-    planner refuses large ones). The planner is built once here and shared by the agents
-    the player makes.
+    planner refuses large ones). One planner is built per prior and shared by the
+    agents the player makes.
 
     Args:
         alpha, kappa: temperature and trust in the opponent model (0 expectation, 1 exact).
@@ -176,27 +179,66 @@ def maxent_reputation_player(
         noise: the error rate it assumes; ``None`` means the game's.
         prior: an EM prior saved by ``save_prior``, relative to the repository, or
             ``None`` for the uniform prior.
+        loo_prior: leave-one-out priors, a path with ``{opponent}`` in it (as
+            ``prior_loo_{opponent}.npz`` of ``scripts/maxent_em.py``): the prior fitted
+            on the EM games without the games against that opponent. Needs ``loo_opponents``.
+        loo_opponents: the opponents the EM data contains. Against each of them the
+            player uses their leave-one-out prior, so it never plays on a prior fitted
+            on its opponent's own games. Against every other opponent (players that are
+            not in the EM data) it uses ``prior``, the prior fitted on all the data,
+            which is already out of sample for them.
     """
     game = _two_action_matrix_game(env, "maxent_reputation")
     if not np.array_equal(game.stage.payoffs[1], game.stage.payoffs[0].T):
         raise ValueError(f"{name}: maxent_reputation needs a symmetric game")
-    path = None
-    if prior is not None:
-        path = REPO / prior
+    if (loo_prior is None) != (loo_opponents is None):
+        raise ValueError(f"{name}: loo_prior and loo_opponents go together")
+    if loo_prior is not None and prior is None:
+        raise ValueError(f"{name}: loo_prior needs the full prior for other opponents")
+
+    def locate(spec: str | None) -> str | None:
+        if spec is None:
+            return None
+        path = REPO / spec
         if not path.exists():
-            raise ValueError(f"{name}: prior {prior} does not exist")
-    config = MaxEntReputationConfig(
-        alpha=alpha,
-        kappa=kappa,
-        grid=grid,
-        rho=rho,
-        aspiration=aspiration,
-        noise=noise,
-        prior=None if path is None else str(path),
-    )
-    planner = MaxEntReputationPlanner(game, config)
+            raise ValueError(f"{name}: prior {spec} does not exist")
+        return str(path)
+
+    # A path per opponent that has its own prior; checked now, not at the first match.
+    loo_paths = {
+        opponent: locate(loo_prior.replace("{opponent}", opponent))
+        for opponent in (loo_opponents or [])
+    }
+    planners: dict[str | None, MaxEntReputationPlanner] = {}
+
+    def planner_for(path: str | None) -> MaxEntReputationPlanner:
+        if path not in planners:  # built on first use: most tables never need all
+            config = MaxEntReputationConfig(
+                alpha=alpha,
+                kappa=kappa,
+                grid=grid,
+                rho=rho,
+                aspiration=aspiration,
+                noise=noise,
+                prior=path,
+            )
+            planners[path] = MaxEntReputationPlanner(game, config)
+        return planners[path]
+
+    full = locate(prior)
     note = f"kappa {kappa}, " + (f"prior {prior}" if prior else "uniform prior")
-    return Player(name, lambda: MaxEntReputationAgent(planner), note=note)
+    if loo_paths:
+        note += f", leave-one-out against {', '.join(loo_paths)}"
+
+    def make_against(opponent: str) -> MaxEntReputationAgent:
+        return MaxEntReputationAgent(planner_for(loo_paths.get(opponent, full)))
+
+    return Player(
+        name,
+        lambda: MaxEntReputationAgent(planner_for(full)),
+        note=note,
+        make_against=make_against,
+    )
 
 
 def _rules(env: Env) -> tuple:
@@ -280,6 +322,7 @@ def run(config: dict, seed: int) -> dict[float, Tournament]:
     The players are built again for each rate, since some depend on the game's noise.
     Every rate uses the same seed.
     """
+    config = with_seed(config, seed)  # {seed} in a path, such as a prior or a run
     results = {}
     for noise in config["noise"]:
         env = make_env(**config["env"], noise=noise)

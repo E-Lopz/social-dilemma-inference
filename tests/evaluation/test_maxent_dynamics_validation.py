@@ -460,7 +460,7 @@ def test_prior_paths_match_what_em_writes(path, keys):
     config = yaml.safe_load((REPO / path).read_text(encoding="utf-8"))
     names = _em_output_names()
     assert names == {"prior_em.npz", "prior_ablation.npz"}
-    em_dir = "outputs/maxent_reputation/em/maxent_em/seed0/"
+    em_dir = "outputs/maxent_reputation/em/maxent_em/seed{seed}/"
     expected = {
         "prior": em_dir + "prior_em.npz",
         "ablation_prior": em_dir + "prior_ablation.npz",
@@ -487,9 +487,16 @@ def test_tournament_6rounds_prior_paths_and_field():
     assert t6["players"]["ToM"] == t49["players"]["ToM"]
     for name in ("AdAlign-tab", "Naive-tab"):
         run = t6["players"][name]["run"]
-        assert run.endswith("_donation_game_6rounds/seed0")
-    assert (
-        t6["players"]["Ours-EM"]["prior"]
-        == "outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz"
-    )
+        assert run.endswith("_donation_game_6rounds/seed{seed}")
+    em = "outputs/maxent_reputation/em/maxent_em/seed{seed}"
+    assert t6["players"]["Ours-EM-insample"]["prior"] == f"{em}/prior_em.npz"
     assert "prior" not in t6["players"]["Ours-uniform"]
+    loo = t6["players"]["Ours-LOO"]
+    assert loo["prior"] == f"{em}/prior_em.npz"
+    assert loo["loo_prior"] == f"{em}/prior_loo_{{opponent}}.npz"
+    # the leave-one-out opponents are exactly the memory-1 field of the EM data
+    assert set(loo["loo_opponents"]) == set(
+        yaml.safe_load((REPO / "configs/maxent_em.yaml").read_text(encoding="utf-8"))[
+            "field"
+        ]
+    )

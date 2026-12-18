@@ -1,6 +1,8 @@
 # Experiment 6: the round-robin of configs/tournament_ipd.yaml on the 6-round donation game,
 # with our max-ent reputation agent entered (docs/plan_maxent_reputation.md, Sec. 8).
 # Train the two learners first (see the run folders below), run scripts/maxent_em.py, then:
+# ({seed} in a path is replaced by the --seed of the run, so every seed uses its own
+# learners and priors)
 #   uv run python scripts/tournament.py --config configs/tournament_ipd_6rounds.yaml --seed 0
 
 env:
@@ -27,17 +29,24 @@ players:
     prior: 0.5  # as tournament_ipd.yaml
     min_noise: 0.025  # as tournament_ipd.yaml
     knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
-  # The learners, trained on this 6-round game without errors, seed 0 (plan 0.4). Train:
+  # The learners, trained on this 6-round game without errors, with the run's seed (plan 0.4). Train:
   #   uv run python scripts/train_adalign_tabular.py --config configs/adalign_tabular_donation_game_6rounds.yaml --seed 0
   #   uv run python scripts/train_naive_tabular.py --config configs/naive_tabular_donation_game_6rounds.yaml --seed 0
-  AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game_6rounds/seed0}
-  Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game_6rounds/seed0}
+  AdAlign-tab: {kind: trained, run: "outputs/adalign_tabular/adalign_tabular_donation_game_6rounds/seed{seed}"}
+  Naive-tab: {kind: trained, run: "outputs/naive_tabular/naive_tabular_donation_game_6rounds/seed{seed}"}
 
   # Ours, kappa 0 (the honest expectation, plan 0.3), alpha 0.1, the grid and defaults of
-  # plan 0.7. The EM prior was fitted on this field's games (plan Sec. 8, experiment 6):
-  # say so wherever its row is reported. It is written by scripts/maxent_em.py
-  # (configs/maxent_em.yaml, --seed 0).
-  Ours-EM:
+  # plan 0.7. Three priors, from least to most data:
+  #   Ours-uniform: no data. The headline.
+  #   Ours-LOO: data, but never from the opponent it faces. Against a field strategy X it
+  #     uses the prior fitted without X's games (prior_loo_X.npz). Against players that are
+  #     not in the EM data (ToM, AdAlign-tab, Naive-tab, our own agents, itself) it uses the
+  #     prior fitted on all the data, which is already out of sample for them. The headline.
+  #   Ours-EM-insample: the prior fitted on the games of this same memory-1 field it then
+  #     plays, so it has seen every opponent's behaviour. In-sample: label it so wherever it
+  #     is reported. Not a fair claim, kept to show what in-sample data adds.
+  # The priors are written by scripts/maxent_em.py (configs/maxent_em.yaml, same --seed).
+  Ours-uniform:
     kind: maxent_reputation
     alpha: 0.1
     kappa: 0.0
@@ -49,25 +58,32 @@ players:
       reciprocal: [0.0, 1.0, 2.0, 3.0]
       wsls: [0.0, 1.0, 2.0, 3.0]
       reputation: [0.0, 1.0, 2.0, 3.0]
-    prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
-  # The same agent with the uniform prior: what the EM prior adds.
-  Ours-uniform:
+  Ours-LOO:
     kind: maxent_reputation
     alpha: 0.1
     kappa: 0.0
     rho: 1.0
     aspiration: 0.0
     grid: *grid
-  # Tuned trust: experiment 3 (outputs/maxent_reputation/trust/maxent_trust/seed0) gave
-  # kappa* = 0, the honest agent, so Ours-EM is also the tuned agent and no separate entry is
-  # needed. An optimistic agent instead (ours: kappa = 0.1, between the sweep's 0.03, where
-  # self-play cooperation collapses, and 1, Levine's exact inference), to show what
-  # optimism costs in the field.
-  Ours-EM-optimistic:
+    prior: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_em.npz
+    loo_prior: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_loo_{opponent}.npz
+    loo_opponents: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim, Random]
+  Ours-EM-insample:
+    kind: maxent_reputation
+    alpha: 0.1
+    kappa: 0.0
+    rho: 1.0
+    aspiration: 0.0
+    grid: *grid
+    prior: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_em.npz
+  # An optimistic agent (ours: kappa = 0.1, between the sweep's 0.03, where self-play
+  # cooperation collapses, and 1, Levine's exact inference), to show what optimism costs in
+  # the field (experiment 3 gave kappa* = 0). In-sample prior, as Ours-EM-insample.
+  Ours-optimistic-insample:
     kind: maxent_reputation
     alpha: 0.1
     kappa: 0.1
     rho: 1.0
     aspiration: 0.0
     grid: *grid
-    prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
+    prior: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_em.npz
