@@ -1,0 +1,58 @@
+# As configs/learned_coin_game.yaml, with a different prior over partners:
+# TFT, Grim and ToM are 8 of 13 instead of 3 of 8.
+#
+#   uv run python scripts/train_learned_planner.py --config configs/learned_coin_recip.yaml \
+#       --noise 0.1 --seed 0 --device cuda
+
+env:
+  game: coin_game
+  height: 3
+  width: 3
+  n_rounds: 50
+  penalty: 2
+
+# Who the partner may be, with its weight in the prior, and the chance per step that
+# it becomes a new draw.
+pool:
+  Always Cooperate: 1
+  Always Defect: 1
+  Random: 1
+  TFT: 2
+  GTFT: 1
+  Opportunist: 1
+  Grim: 3
+  ToM: 3
+hazard: 0.02
+
+players:
+  Always Cooperate: {kind: coin_baseline, strategy: always_cooperate}
+  Always Defect: {kind: coin_baseline, strategy: always_defect}
+  Random: {kind: coin_baseline, strategy: uniform_random}
+  TFT: {kind: coin_baseline, strategy: tit_for_tat}
+  GTFT: {kind: coin_baseline, strategy: generous_tit_for_tat}
+  Opportunist: {kind: coin_baseline, strategy: opportunist}
+  Grim: {kind: coin_baseline, strategy: grim}
+  ToM: &tom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025}
+  # Reference players for the score inside the pool (scripts/evaluate_learned_planner.py).
+  Robust-coin-h: {<<: *tom, kind: history_planner, alpha: 0.02, care: 1, depth: 4, stranger: 0.01, if_returned: true, hazard: 0.02}
+  Reactive-h: {kind: reactive, alpha: 0.02, hazard: 0.02, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+
+train:
+  alpha: 0.02          # a step pays about a tenth of an IPD round
+  gamma: 1.0
+  lam: 0.8
+  epsilon: 0.1
+  q_weight: 1.0
+  iterations: 300
+  batch_size: 2048
+  updates: 8
+  replay: 4
+  lr: 0.001
+  target_every: 50
+  hidden: 128
+
+variants:
+  base: {}
+  no-memory: {memory: none}
+  no-filter-loss: {filter_weight: 0.0}
+  gamma0.9: {gamma: 0.9}

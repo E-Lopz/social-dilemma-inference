@@ -65,3 +65,6 @@ players:
   Learned-gamma0.9: {<<: *learned, run: outputs/learned_planner/learned_coin_game/gamma0.9}
   # Trained against the LOQA league only (configs/learned_coin_league.yaml).
   Learned-league: {<<: *learned, run: outputs/learned_planner/learned_coin_league/base}
+  # Pools with more weight on reciprocators (configs/learned_coin_recip*.yaml).
+  Learned-recip: {<<: *learned, run: outputs/learned_planner/learned_coin_recip/base}
+  Learned-recip-steady: {<<: *learned, run: outputs/learned_planner/learned_coin_recip_steady/base}

@@ -280,17 +280,41 @@ partner that answers back (the LOQA league) teaches nothing but defection, as on
 
 **Limits.**
 
-- In the pool, defecting pays almost as much as reciprocating (three rows above are
-  within 0.005, and Always Defect itself gets 0.208, Grim 0.223, Reactive-h 0.214). The
-  pool barely rewards cooperation, so the cooperation learned is partial: against ToM it
-  gets 0.125 where Robust-coin-h gets 0.306. A pool with more weight on reciprocators,
-  or an EM prior as on the IPD, is the next thing to try.
+- In the first pool, defecting pays almost as much as reciprocating (three rows above
+  are within 0.005, and Always Defect itself gets 0.208, Grim 0.223, Reactive-h 0.214).
+  So the cooperation learned is partial: against ToM it gets 0.125 where Robust-coin-h
+  gets 0.306. The reweighted pool below fixes this.
 - At error 0 the short-horizon network drops to 0.182 in the field, so the horizon
   matters more there. Its ranking is not stable across error rates.
 - There is no exact planner on the board to compare the policy with. Only the filter is
   checked against exact; the policy is checked by its scores.
 - One training seed per network, and two design choices (the view from our own cell, the
   tree backup) were found by trying on this same pool.
+
+**A pool with more reciprocators** (`configs/learned_coin_recip.yaml`). Same members, but
+TFT, Grim and ToM are 8 of 13 of the prior instead of 3 of 8. In this pool Always Defect
+drops to 0.148 and the learned agent gets 0.235, above Grim (0.228), Robust-coin-h
+(0.216) and ToM (0.212): now reciprocity is what pays. Field, same protocol:
+
+| Action error | Best exact design | Learned, first pool | Learned, reweighted | Reweighted, no partner changes |
+|---|---|---|---|---|
+| 0 | 0.231 (Reactive-h) | 0.228 | 0.231 | 0.220 |
+| 0.1 | 0.173 (Robust-coin-h+plan) | 0.163 | 0.184 | 0.164 |
+
+At error 0.1 it is now first of the field's designs, and at no error it ties the best.
+Against reciprocators at error 0.1 it gets 0.323 from ToM (was 0.125), 0.205 from Grim
+(was 0.066) and 0.263 from Robust-coin-h (was 0.104). The price is paid on partners
+that can be exploited: Always Cooperate 0.364 (was 0.481), Sleeper 0.166 (was 0.254).
+It still loses a little to pure defectors (-0.03 against Always Defect), as before.
+
+Removing the partner changes from the pool (`learned_coin_recip_steady.yaml`) scores
+higher in its own pool (0.242) and lower in the field: an agent that never saw a partner
+change is slower to turn on one that goes bad (Prober at no error: 0.043 against 0.154).
+The hazard in the pool does the job it does in A-h.
+
+The weights were chosen once, by hand, and not tuned. This is the same lesson as the
+IPD: the method is as good as its prior, and here the prior is one line of a config.
+
 
 To run it:
 
