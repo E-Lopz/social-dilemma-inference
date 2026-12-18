@@ -314,6 +314,8 @@ def sample_histories(stats, n, rng) -> np.ndarray:
   π_who(C | h) ε · P(other's executed C | h) · g(child), with g(node) = P(joint_{t+k} = CC | node)
   computed by a backward recursion from level t + k. Returns (per-t values with NaN where
   undefined, pooled over t + k ≤ T - 2 to stay clear of the last round). Document both.
+  Note: plain `recovery` pools over t + k ≤ T - 1 (it includes the last round), `recovery_slip`
+  over t + k ≤ T - 2, so the two numbers are not directly comparable; say so in the write-up.
 - `sample_histories(stats, n, rng)`: (n, T) joint codes in player 0's view, drawn from reach[T]
   (the exact match distribution); `HistoryTree.swap_joint` gives player 1's view.
 - Tests (`tests/evaluation/test_tree_eval.py`): returns equal `game.expected_returns` for memory-1
