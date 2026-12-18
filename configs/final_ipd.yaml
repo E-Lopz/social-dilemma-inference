@@ -10,7 +10,7 @@ noise: [0.0, 0.025, 0.1]
 seeds: [10, 11, 12, 13, 14]
 n_games: 100
 
-candidates: [ToM, Reactive-h, A-h, A-h+plan, A-h+plan+EM-map]
+candidates: [ToM, Reactive-h, A-h, A-h+plan, A-h+plan+EM-map, A-h+L, Astar+L]
 
 groups:
   listed: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]   # ToM and Design A know these
@@ -74,7 +74,7 @@ players:
   plan-h0.01: {<<: *ah, hazard_in_plan: true, hazard: 0.01}
   plan-h0.05: {<<: *ah, hazard_in_plan: true, hazard: 0.05}
   plan-h0.1: {<<: *ah, hazard_in_plan: true, hazard: 0.1}
-  A-h+plan+EM-map: {<<: *ah, hazard_in_plan: true, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20, pseudo_count: 20}
+  A-h+plan+EM-map: &astar {<<: *ah, hazard_in_plan: true, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20, pseudo_count: 20}
   # held-out opponents (seen only here)
   STFT: {kind: memory_one, p: [0, 1, 0, 1, 0]}
   Alternator: {kind: memory_one, p: [1, 0, 0, 1, 1]}
@@ -86,3 +86,22 @@ players:
   Convert: {kind: switcher, first: AllD, then: AllC, at: 10}
   Defector15: {kind: switcher, first: WSLS, then: AllD, at: 15}
   SlowLearner: {kind: q_learner, lr: 0.1, gamma: 0.95, epsilon: 0.05, q0: 0.0}
+  # Added after the learner investigation (docs/learning_opponents.md): the same 12 learner
+  # types in the prior, here against the full field.
+  A-h+L: &ahl
+    <<: *ah
+    learner_mass: 0.1
+    learners:
+      - {rule: q, lr: 0.1, gamma: 0.0, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.1, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.1, gamma: 0.9, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.1, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+      - {rule: model, gamma: 0.5, alpha: 0.1}
+      - {rule: model, gamma: 0.5, alpha: 0.5}
+      - {rule: model, gamma: 0.9, alpha: 0.1}
+      - {rule: model, gamma: 0.9, alpha: 0.5}
+  Astar+L: {<<: [*astar, *ahl]}
