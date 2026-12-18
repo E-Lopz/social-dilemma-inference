@@ -54,7 +54,18 @@ class _Learner:
         self._kernel = noise_kernel(env)
         self.payoff = np.asarray(env.stage.payoffs[1], dtype=float).T  # R[its, ours]
 
+    def start(self, batch_size: int) -> np.ndarray:
+        """``phi_0``: what it knows before the first round."""
+        raise NotImplementedError
+
     def intended(self, memory: np.ndarray, state: np.ndarray) -> np.ndarray:
+        """``pi(b | s, phi)``: its intended move, from our side of the state."""
+        raise NotImplementedError
+
+    def update(
+        self, memory: np.ndarray, state: np.ndarray, next_state: np.ndarray
+    ) -> np.ndarray:
+        """``U_theta``: what it knows after the round from ``state`` to ``next_state``."""
         raise NotImplementedError
 
     def predict(self, memory: np.ndarray, state: np.ndarray) -> np.ndarray:
