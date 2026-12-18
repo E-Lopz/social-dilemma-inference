@@ -132,7 +132,7 @@ def learner_cells(
 
 def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) -> dict:
     """Every agent (or those named) against every learner, ``cfg['n_seeds']`` matches each;
-    writes ``results_<agents>.json``."""
+    writes ``results_<agents>[results_suffix].json``."""
     payoffs = _payoffs(cfg)
     T, K, noise = cfg["game"]["n_rounds"], cfg["n_games"], cfg["noise"]
     tree = HistoryTree(T)
@@ -189,5 +189,7 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
                 flush=True,
             )
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"results_{'_'.join(names)}.json").write_text(json.dumps(results))
+    (
+        out_dir / f"results_{'_'.join(names)}{cfg.get('results_suffix', '')}.json"
+    ).write_text(json.dumps(results))
     return results

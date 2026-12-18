@@ -59,14 +59,14 @@ def tables(matches: dict, agents: list[str]) -> list[str]:
 
     lines = []
     for group in groups:
-        n = max(len(pick(a, group)) for a in agents)
+        n_games = len(next(iter(matches.values()))["return0"])
         lines += [
-            f"### Learner: {group} (matches per agent: {n})",
+            f"### Learner: {group}",
             "",
-            "Our payoff per game, mean ± SE over matches; learner's cooperation rate over "
-            f"the last {LAST} games.",
+            "Our payoff per game, mean ± SE over matches (n); learner's cooperation rate "
+            f"over the last {LAST} games.",
             "",
-            f"| agent | n | all {max(len(next(iter(pick(a, group).values()))['return0']) for a in agents)} games | last {LAST} games | learner coop, last {LAST} |",
+            f"| agent | n | all {n_games} games | last {LAST} games | learner coop, last {LAST} |",
             "|---|---|---|---|---|",
         ]
         for a in agents:
