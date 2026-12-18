@@ -3,10 +3,13 @@
 M. Aghajohari et al., ICLR 2024, arXiv:2405.01035. Code: github.com/MiladInk/loqa @
 ``32f50c9``, pinned in ``third_party/loqa``. Line numbers below refer to that commit.
 
-This reproduces the version in their paper's results: the ``loaded-dice`` opponent,
-``TD0`` advantages and ``mean`` critic targets, with the current reward not
-differentiable (``differentiable_current_reward: False``). Their other options
-(``n_step``, ``loaded-ios``, ``argmax`` targets, ...) are not implemented.
+This follows their README's IPD command (``README.md`` line 28): the ``loaded-dice``
+opponent, ``TD0`` advantages and ``mean`` critic targets, with the current reward not
+differentiable (``differentiable_current_reward: False``). That command does not give
+the paper's IPD result; the paper's Table 3 setting does, and it uses the ``n_step``
+opponent (N = 2), which is not implemented here (see ``docs/decisions.md``,
+2026-12-02). Their other options (``loaded-ios``, ``argmax`` targets, ...) are not
+implemented either.
 """
 
 import copy

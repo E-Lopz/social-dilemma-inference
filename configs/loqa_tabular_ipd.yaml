@@ -1,9 +1,11 @@
 # LOQA with a tabular policy, in self-play on the Iterated Prisoner's Dilemma.
 #
-# Values from LOQA's code (github.com/MiladInk/loqa @ 32f50c9, in third_party/loqa): the
-# command that produced the paper's IPD results (README.md line 28), and for anything it
-# doesn't set, conf/ipd_conf/ipd_config.yaml and conf/ipd_conf/hp/logits.yaml. The
-# command wins over the files. Their seeds are 42 to 51 (README.md line 30), passed with
+# Values from LOQA's code (github.com/MiladInk/loqa @ 32f50c9, in third_party/loqa): their
+# README's IPD command (README.md line 28), and for anything it doesn't set,
+# conf/ipd_conf/ipd_config.yaml and conf/ipd_conf/hp/logits.yaml. The command wins over
+# the files. This command does not reproduce the paper's IPD result: the paper's Table 3
+# uses the n-step opponent (N = 2), which our port doesn't have yet (docs/decisions.md,
+# 2026-12-02). Their seeds are 42 to 51 (README.md line 30), passed with
 # --seed. "ours" values are not in their code.
 
 env:
