@@ -1,0 +1,40 @@
+# Experiment 4: self-play recovery (docs/plan_maxent_reputation.md, Sec. 8).
+# Run: uv run python scripts/maxent_self_play.py --config configs/maxent_self_play.yaml --seed 0
+# Everything is exact (sdi/evaluation/tree_eval.py), so the seed changes nothing.
+
+env:
+  game: prisoners_dilemma
+  # The donation game of configs/tournament_ipd.yaml, b = 3, c = 1 (plan 0.4).
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 6  # plan 0.4: short enough for exact planning
+
+noise: [0.02, 0.05, 0.1]  # plan Sec. 8, experiment 4
+
+ks: [1, 2]  # recovery k rounds after a break (plan Sec. 8, experiment 4)
+
+# Fixed strategies, each played against itself (plan Sec. 8, experiment 4).
+fixed: [TFT, WSLS]
+
+# Trust of the tuned rows. null skips them. The orchestrator fills it in from experiment 3
+# (the kappa chosen on the eps = 0.05 field average); until then only kappa = 0 is run.
+kappa_tuned: null
+
+agent:
+  alpha: 0.1  # plan 0.7
+  rho: 1.0  # plan 0.7: no forgetting
+  aspiration: 0.0  # plan 0.7
+  # plan 0.7: opening {-3,0,3}, nice {-3..3}, reciprocal, wsls, reputation {0,1,2,3}:
+  # 3 * 7 * 4 * 4 * 4 = 1,344 types.
+  grid:
+    opening: [-3.0, 0.0, 3.0]
+    nice: [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
+    reciprocal: [0.0, 1.0, 2.0, 3.0]
+    wsls: [0.0, 1.0, 2.0, 3.0]
+    reputation: [0.0, 1.0, 2.0, 3.0]
+  # Written by scripts/maxent_em.py (experiment 1b, run_em in
+  # sdi/evaluation/maxent_experiments.py) with configs/maxent_em.yaml and --seed 0.
+  # null would give the uniform prior.
+  prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
+
+# The ablation: the same grid with reputation {0}, and the prior EM fitted on that grid.
+ablation_prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_ablation.npz

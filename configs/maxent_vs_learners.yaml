@@ -1,0 +1,41 @@
+# Experiment 5: tabular learners trained against our agent and fixed partners
+# (docs/plan_maxent_reputation.md, Sec. 8).
+# Run: uv run python scripts/maxent_vs_learners.py --config configs/maxent_vs_learners.yaml --seed 0
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}  # donation game of configs/tournament_ipd.yaml
+  n_rounds: 6  # plan 0.4
+  noise: 0.0  # plan Sec. 8, experiment 5: eps = 0
+
+# The learners. Their settings (lr, batch, gamma, beta, ...) are those of the 6-round
+# training configs, which are those of *_tabular_donation_game.yaml with n_rounds 6.
+# AdAlign gets a tabular partner critic (an ActorCritic built from the same networks;
+# its actor is unused), because its weights use the partner's advantages (plan Sec. 6).
+learners:
+  Naive-tab: {kind: naive, config: configs/naive_tabular_donation_game_6rounds.yaml}
+  AdAlign-tab: {kind: adalign, config: configs/adalign_tabular_donation_game_6rounds.yaml}
+
+# Partners (plan Sec. 8, experiment 5): ours, its ablation, ALLD, TFT, WSLS.
+partners: [ours, ablation, ALLD, TFT, WSLS]
+
+# Seeds are offsets added to --seed: runs 0, 1, 2 for --seed 0 (plan Sec. 8, experiment 5).
+seeds: [0, 1, 2]
+
+kappa: 0.0  # our agent's trust: the honest expectation (plan 0.3). Change for a tuned run.
+
+agent:
+  alpha: 0.1  # plan 0.7
+  rho: 1.0  # plan 0.7
+  aspiration: 0.0  # plan 0.7
+  grid:  # plan 0.7, 1,344 types
+    opening: [-3.0, 0.0, 3.0]
+    nice: [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
+    reciprocal: [0.0, 1.0, 2.0, 3.0]
+    wsls: [0.0, 1.0, 2.0, 3.0]
+    reputation: [0.0, 1.0, 2.0, 3.0]
+  # Written by scripts/maxent_em.py (experiment 1b, run_em in
+  # sdi/evaluation/maxent_experiments.py) with configs/maxent_em.yaml and --seed 0.
+  prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
+
+ablation_prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_ablation.npz

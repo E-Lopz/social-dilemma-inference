@@ -1,0 +1,69 @@
+# Experiment 6: the round-robin of configs/tournament_ipd.yaml on the 6-round donation game,
+# with our max-ent reputation agent entered (docs/plan_maxent_reputation.md, Sec. 8).
+# Train the two learners first (see the run folders below), run scripts/maxent_em.py, then:
+#   uv run python scripts/tournament.py --config configs/tournament_ipd_6rounds.yaml --seed 0
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}  # donation game, b = 3, c = 1 (as tournament_ipd.yaml)
+  n_rounds: 6  # plan 0.4: our agent plans exactly, so the game is short
+
+noise: [0.0, 0.025, 0.1]  # as tournament_ipd.yaml
+n_games: 5000  # as tournament_ipd.yaml; matches between fixed strategies are exact
+
+players:
+  # The field of tournament_ipd.yaml, unchanged. p = [first round, after CC, CD, DC, DD].
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM:
+    kind: bayesian_tom
+    prior: 0.5  # as tournament_ipd.yaml
+    min_noise: 0.025  # as tournament_ipd.yaml
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  # The learners, trained on this 6-round game without errors, seed 0 (plan 0.4). Train:
+  #   uv run python scripts/train_adalign_tabular.py --config configs/adalign_tabular_donation_game_6rounds.yaml --seed 0
+  #   uv run python scripts/train_naive_tabular.py --config configs/naive_tabular_donation_game_6rounds.yaml --seed 0
+  AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game_6rounds/seed0}
+  Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game_6rounds/seed0}
+
+  # Ours, kappa 0 (the honest expectation, plan 0.3), alpha 0.1, the grid and defaults of
+  # plan 0.7. The EM prior was fitted on this field's games (plan Sec. 8, experiment 6):
+  # say so wherever its row is reported. It is written by scripts/maxent_em.py
+  # (configs/maxent_em.yaml, --seed 0).
+  Ours-EM:
+    kind: maxent_reputation
+    alpha: 0.1
+    kappa: 0.0
+    rho: 1.0
+    aspiration: 0.0
+    grid: &grid
+      opening: [-3.0, 0.0, 3.0]
+      nice: [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
+      reciprocal: [0.0, 1.0, 2.0, 3.0]
+      wsls: [0.0, 1.0, 2.0, 3.0]
+      reputation: [0.0, 1.0, 2.0, 3.0]
+    prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
+  # The same agent with the uniform prior: what the EM prior adds.
+  Ours-uniform:
+    kind: maxent_reputation
+    alpha: 0.1
+    kappa: 0.0
+    rho: 1.0
+    aspiration: 0.0
+    grid: *grid
+  # Tuned trust (kappa* from experiment 3, EM prior): fill in kappa and uncomment.
+  # Ours-EM-tuned:
+  #   kind: maxent_reputation
+  #   alpha: 0.1
+  #   kappa: 0.0  # kappa*, the best on the eps = 0.05 field average of experiment 3
+  #   rho: 1.0
+  #   aspiration: 0.0
+  #   grid: *grid
+  #   prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
