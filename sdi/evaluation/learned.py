@@ -1,11 +1,24 @@
 """The learned planner (``sdi.agents.learned_planner``) in configs and tournaments."""
 
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 
-from sdi.agents.learned_planner import LearnedPlannerAgent, load
-from sdi.envs import Env, IteratedMatrixGame
+import numpy as np
+
+from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
+from sdi.agents.coin_baselines import CoinGrim
+from sdi.agents.learned_planner import LearnedPlannerAgent, flat_encoder, load
+from sdi.envs import CoinGame, Env
 from sdi.evaluation.tournament import Player
+from sdi.inference.board_world import (
+    BoardWorld,
+    GrimMember,
+    PoolMember,
+    ReciprocatorMember,
+    TableMember,
+    egocentric,
+)
 from sdi.inference.history_planner import Planner
 from sdi.inference.type_world import TypeWorld
 from sdi.training.experiment import make_env
@@ -26,8 +39,37 @@ def model_planner(config: Mapping, noise: float) -> Planner:
     return planner
 
 
-def model_world(config: Mapping, noise: float) -> TypeWorld:
-    """The sampler of that planner's model."""
+def board_world(config: Mapping, noise: float) -> BoardWorld:
+    """The Coin Game sampler that a config describes: ``pool`` maps names of its
+    ``players`` to their weights in the prior, and ``hazard`` is the chance per step of
+    a change of partner. A member must be a fixed table, Grim or the reciprocator."""
+    from sdi.evaluation.players import make_players  # it imports this module
+
+    env = make_env(**config["env"], noise=noise)
+    if not isinstance(env, CoinGame):
+        raise ValueError("a pool is for the Coin Game")
+    players = {p.name: p for p in make_players(env, config["players"])}
+    members: list[PoolMember] = []
+    for name in config["pool"]:
+        player = players[name]
+        agent = player.make()
+        if player.table is not None:
+            members.append(TableMember(player.table))
+        elif isinstance(agent, CoinGrim):
+            members.append(GrimMember(env))
+        elif isinstance(agent, CoinGameReciprocator):
+            members.append(ReciprocatorMember(agent))
+        else:
+            raise ValueError(f"{name} cannot be in a pool: no distribution over moves")
+    prior = np.array(list(config["pool"].values()), dtype=float)
+    return BoardWorld(env, members, prior, hazard=config.get("hazard", 0.0))
+
+
+def model_world(config: Mapping, noise: float) -> TypeWorld | BoardWorld:
+    """The sampler a config describes: its ``pool`` on the board, or else the model of
+    the planner it names as ``model``."""
+    if "pool" in config:
+        return board_world(config, noise)
     return TypeWorld(model_planner(config, noise))
 
 
@@ -52,9 +94,9 @@ def learned_planner_player(
         trained_at: play the network trained at this rate instead, whatever the
             game's is (to test a wrong assumption about the errors).
     """
-    if not isinstance(env, IteratedMatrixGame):
-        raise ValueError("learned_planner players need an iterated matrix game")
-    rate = max(env.noise, min_noise) if trained_at is None else trained_at
+    rate = (
+        max(getattr(env, "noise", 0.0), min_noise) if trained_at is None else trained_at
+    )
     path = REPO / run / f"noise{rate:g}" / f"seed{seed}" / "model.pt"
 
     def make() -> LearnedPlannerAgent:
@@ -62,7 +104,10 @@ def learned_planner_player(
         if not path.exists():
             raise ValueError(f"{name}: no trained network at {path}; train it first")
         network, settings = load(path)
-        return LearnedPlannerAgent(network, settings["alpha"])
+        encode = flat_encoder(env)
+        if isinstance(env, CoinGame):  # as BoardWorld.encode
+            encode = partial(egocentric, env)
+        return LearnedPlannerAgent(network, settings["alpha"], encode)
 
     return Player(
         name, make, note=f"learned filter and soft Q, trained at error {rate:g}"
@@ -108,7 +153,8 @@ def exact_check(planner: Planner, network, alpha: float) -> list[dict]:
         digits = [(h // joint ** (t - 1 - i)) % joint for i in range(t)]
         states = np.stack([np.full(len(h), START), *(1 + d for d in digits)], axis=1)
         with torch.no_grad():
-            log_belief, q, _ = network(torch.as_tensor(states))
+            inputs = torch.as_tensor(env.encode(states), dtype=torch.float32)
+            log_belief, q, _ = network(inputs)
         learned = (q[:, -1].double() / alpha).softmax(dim=-1).numpy()
         log_b = log_belief[:, -1].double().numpy()
         with np.errstate(divide="ignore", invalid="ignore"):

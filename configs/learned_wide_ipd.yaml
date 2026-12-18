@@ -40,6 +40,7 @@ train:
   alpha: 0.1
   gamma: 1.0
   lam: 0.8
+  targets: sampled   # as the reported runs; `tree` is the default elsewhere
   epsilon: 0.1
   # The Q loss is about 100 times the filter's (returns of a 49-round game), and both
   # train the same GRU. Equal weights starve the filter: 0.28 nats of error against 0.06.
@@ -55,6 +56,7 @@ train:
 # Each variant changes some of ``train``.
 variants:
   base: {}
+  tree: {targets: tree}
   equal-weights: {q_weight: 1.0}
   # What each part buys.
   no-memory: {memory: none}               # sees the last round only

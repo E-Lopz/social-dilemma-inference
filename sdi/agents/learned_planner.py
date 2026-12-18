@@ -9,29 +9,33 @@ iteration, taken once for each message of the model:
     forward    b_t(k) = p(k_t = k | s_0 .. s_t)        ->  belief head, a classifier
     backward   Q(h_t, a), soft Bellman                  ->  Q head, a regression
 
-A GRU reads the states one round at a time. Its hidden state stands for everything the
+A GRU reads the observations one round at a time, as the env encodes them
+(``Env.encode``, flattened): one-hot states in the matrix games, the board in the Coin
+Game. Its hidden state stands for everything the
 exact planner carries: the belief and every type's memory. The two heads read it.
 
 ``sdi/training/learned_planner.py`` has the two losses and why their minimisers are the
 exact posterior and the exact soft value.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import torch
 from torch import Tensor, nn
 
-from sdi.envs import START
+from sdi.envs import Env
 
 MEMORIES = ("gru", "none")
 
 
 class BeliefQNetwork(nn.Module):
-    """States in, a belief over the opponent's type and soft Q-values out.
+    """Observations in, a belief over the opponent's type and soft Q-values out.
 
     Args:
-        n_states, n_actions, n_types: sizes of the game and of the list of types.
+        n_inputs: length of an encoded observation.
+        n_actions, n_types: sizes of the game and of the list of types.
         n_rounds: rounds per game. The round is an input, because the game is finite:
             the last rounds are worth less than the first.
         hidden: width of the GRU and of the heads.
@@ -42,7 +46,7 @@ class BeliefQNetwork(nn.Module):
 
     def __init__(
         self,
-        n_states: int,
+        n_inputs: int,
         n_actions: int,
         n_types: int,
         n_rounds: int,
@@ -54,15 +58,15 @@ class BeliefQNetwork(nn.Module):
         if memory not in MEMORIES:
             raise ValueError(f"memory must be one of {MEMORIES}, got {memory!r}")
         self.sizes = dict(
-            n_states=n_states,
+            n_inputs=n_inputs,
             n_actions=n_actions,
             n_types=n_types,
             n_rounds=n_rounds,
             hidden=hidden,
             memory=memory,
         )
-        self.n_states, self.n_rounds, self.memory = n_states, n_rounds, memory
-        self.embed = nn.Sequential(nn.Linear(n_states + 1, hidden), nn.ReLU())
+        self.n_rounds, self.memory = n_rounds, memory
+        self.embed = nn.Sequential(nn.Linear(n_inputs + 1, hidden), nn.ReLU())
         self.gru = nn.GRU(hidden, hidden, batch_first=True) if memory == "gru" else None
         self.belief = nn.Sequential(
             nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, n_types)
@@ -72,26 +76,21 @@ class BeliefQNetwork(nn.Module):
         )
 
     def forward(
-        self, states: Tensor, first_round: int = 0, memory: Tensor | None = None
+        self, inputs: Tensor, first_round: int = 0, memory: Tensor | None = None
     ) -> tuple[Tensor, Tensor, Tensor | None]:
-        """Read L consecutive states of B games.
+        """Read L consecutive observations of B games.
 
         Args:
-            states: ``s[b, l]``, integers, shape (B, L).
-            first_round: the round of ``states[:, 0]``.
+            inputs: encoded observations, floats, shape (B, L, n_inputs).
+            first_round: the round of ``inputs[:, 0]``.
             memory: the GRU's state after the rounds before; None at the start.
 
         Returns:
             ``log b[b, l, k]`` (normalised), ``Q[b, l, a]`` and the new memory.
         """
-        rounds = first_round + torch.arange(states.shape[1], device=states.device)
-        x = torch.cat(
-            [
-                nn.functional.one_hot(states, self.n_states).float(),
-                (rounds / self.n_rounds).expand(len(states), -1)[..., None],
-            ],
-            dim=-1,
-        )
+        rounds = first_round + torch.arange(inputs.shape[1], device=inputs.device)
+        when = (rounds / self.n_rounds).expand(len(inputs), -1)[..., None]
+        x = torch.cat([inputs, when], dim=-1)
         z = self.embed(x)
         if self.gru is not None:
             z, memory = self.gru(z, memory)
@@ -116,7 +115,7 @@ def load(path: Path) -> tuple[BeliefQNetwork, dict]:
     saved = torch.load(path, weights_only=True)
     sizes = saved.pop("sizes")
     network = BeliefQNetwork(
-        sizes.pop("n_states"),
+        sizes.pop("n_inputs") if "n_inputs" in sizes else sizes.pop("n_states"),
         sizes.pop("n_actions"),
         sizes.pop("n_types"),
         sizes.pop("n_rounds"),
@@ -124,6 +123,12 @@ def load(path: Path) -> tuple[BeliefQNetwork, dict]:
     )
     network.load_state_dict(saved.pop("weights"))
     return network.eval(), saved
+
+
+def flat_encoder(env: Env) -> Callable[[np.ndarray], np.ndarray]:
+    """Observations of ``env`` as the network's inputs: ``env.encode``, flattened to
+    one row per game."""
+    return lambda obs: env.encode(np.asarray(obs)).reshape(len(obs), -1)
 
 
 class LearnedPlannerAgent:
@@ -134,11 +139,18 @@ class LearnedPlannerAgent:
     Args:
         network: the trained network.
         alpha: temperature of its policy, the one it was trained with.
+        encode: observations to the network's inputs (``flat_encoder``).
     """
 
-    def __init__(self, network: BeliefQNetwork, alpha: float) -> None:
+    def __init__(
+        self,
+        network: BeliefQNetwork,
+        alpha: float,
+        encode: Callable[[np.ndarray], np.ndarray],
+    ) -> None:
         self.network = network
         self.alpha = alpha
+        self.encode = encode
         self._memory: Tensor | None = None
         self._round = 0
         self.log_belief: np.ndarray | None = None
@@ -148,12 +160,10 @@ class LearnedPlannerAgent:
         self._round = 0
 
     def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        obs = np.asarray(obs)
-        if self._round == 0 and np.any(obs != START):
-            raise RuntimeError("the first observation must be START; call reset first")
+        inputs = torch.as_tensor(self.encode(obs), dtype=torch.float32)
         with torch.no_grad():
             log_belief, q, self._memory = self.network(
-                torch.as_tensor(obs)[:, None], self._round, self._memory
+                inputs[:, None], self._round, self._memory
             )
         self._round += 1
         self.log_belief = log_belief[:, 0].numpy()

@@ -46,6 +46,7 @@ class TypeWorld:
         self.planner = planner
         self.env = planner.env
         self.n_types = len(planner.types)
+        self.n_inputs = self.env.n_states
         self.prior = planner.belief(planner.start(1))[0]
         u0, u1 = self.env.stage.payoffs
         if planner.if_returned:
@@ -61,6 +62,10 @@ class TypeWorld:
         self.state = np.full(batch_size, START)
         self.kind = rng.choice(self.n_types, size=batch_size, p=self.prior)
         return self.state
+
+    def encode(self, state: np.ndarray) -> np.ndarray:
+        """States as a network's inputs: one-hot, shape (games, n_states)."""
+        return self.env.encode(state)
 
     def belief(self) -> np.ndarray:
         """The exact ``b_t[game, k]`` given what was played so far."""

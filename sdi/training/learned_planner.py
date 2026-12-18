@@ -24,17 +24,28 @@ a fixed point Q = L Q of the soft Bellman operator L. Fitted Q iteration replace
 expectation by sampled games and the table by a regression onto a target computed with
 a frozen copy of the network (``target``):
 
-    y_t = r_t + gamma [ (1 - lambda) V(h_{t+1}) + lambda G_{t+1} ]
-    G_t = y_t - alpha log( A pi(a_t | h_t) )
+    y_t = r_t + gamma [ V(h_{t+1}) + lambda c_{t+1} (y_{t+1} - Q(h_{t+1}, a_{t+1})) ]
     L_Q = E[ (Q(h_t, a_t) - y_t)^2 ]
 
 lambda = 0 is the one-step target r + gamma V(h'), the sampled operator itself. A larger
 lambda looks further along the sampled game before it trusts the network, which a game
-of 49 rounds needs to learn in reasonable time. G_t is the soft value of h_t estimated
-from the move actually played, V(h) = E_pi[Q(h, a) - alpha log(A pi(a | h))] (the same
-identity as in soft actor-critic, Haarnoja et al. 2018, arXiv:1801.01290, Eq. 3, with a
-uniform action prior). It is only right for moves drawn from pi, so after an exploring
-move the target falls back to V(h_{t+1}) (as Watkins' Q(lambda) does).
+of 49 rounds needs to learn in reasonable time: where the game went on with move
+a_{t+1}, the network's Q(h_{t+1}, a_{t+1}) is replaced by what was then observed,
+y_{t+1}. How far to trust that is c, and there are two rules (``targets``):
+
+- ``"tree"``: c = pi(a_{t+1} | h_{t+1}), the tree backup (Precup et al. 2000; Sutton and
+  Barto 2018, Sec. 7.5). V is an average over moves with weights pi, so swapping one
+  move's Q for its sample with that same weight keeps the true Q a fixed point whoever
+  chose the move (an exploring move, an older policy in the replay), with no importance
+  weights. The trace is long where
+  the policy is sure and short where it is not.
+- ``"sampled"``: c = 1 for a move of the policy and 0 for an exploring one (Watkins'
+  cut), with y_{t+1} - alpha log(A pi(a_{t+1} | h_{t+1})) in place of y_{t+1}, the soft
+  value estimated from the one move played (soft actor-critic, Haarnoja et al. 2018,
+  arXiv:1801.01290, Eq. 3). It is only right for moves drawn from the *current* pi. With
+  replayed games and a sharp policy (alpha small against the gaps in Q, many near-ties)
+  a move the current policy finds unlikely gets a large bonus, and learning fails: on
+  the Coin Game it did, on the IPD it did not (``docs/learned_planner.md``).
 
 The reward r_t is ``plan``'s with the type known (``TypeWorld``), so E[r | h, a] is the
 reward ``plan`` backs up, and with gamma = 1 the fixed point is ``plan``'s Q on the whole
@@ -42,13 +53,33 @@ game. The tests check that on a game short enough to enumerate.
 """
 
 from dataclasses import asdict, dataclass
+from typing import Any, Protocol
 
 import numpy as np
 import torch
 from torch import Tensor
 
 from sdi.agents.learned_planner import BeliefQNetwork, soft_policy
-from sdi.inference.type_world import TypeWorld
+
+
+class World(Protocol):
+    """A sampler of games against hidden opponent types: ``TypeWorld`` for the matrix
+    games, ``sdi.inference.board_world.BoardWorld`` for the Coin Game."""
+
+    env: Any
+    n_types: int
+    n_inputs: int
+    kind: np.ndarray
+
+    def reset(self, batch_size: int, rng: np.random.Generator) -> np.ndarray: ...
+
+    def encode(self, state: np.ndarray) -> np.ndarray: ...
+
+    def belief(self) -> np.ndarray: ...
+
+    def step(
+        self, actions: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]: ...
 
 
 @dataclass(frozen=True)
@@ -59,6 +90,8 @@ class LearnedPlannerConfig:
         alpha: temperature, as the planner's.
         gamma: discount. 1 plans to the end of the game; 0 is one round ahead.
         lam: lambda of the targets (module docstring).
+        targets: ``"tree"`` or ``"sampled"``, how far a target trusts the sampled game
+            (module docstring).
         epsilon: share of moves drawn uniformly instead of from the policy, in training
             games. They show the network what happens off its own path.
         filter_weight: weight of the filter loss. 0 leaves the belief head untrained
@@ -79,6 +112,7 @@ class LearnedPlannerConfig:
     alpha: float = 0.1
     gamma: float = 1.0
     lam: float = 0.8
+    targets: str = "tree"
     epsilon: float = 0.1
     filter_weight: float = 1.0
     q_weight: float = 1.0
@@ -100,7 +134,7 @@ class Games:
     """A batch of sampled games. T rounds, K types.
 
     Attributes:
-        states: ``s[b, t]`` before round t, shape (B, T).
+        inputs: the encoded observation before round t, shape (B, T, D).
         actions: our intended moves, (B, T).
         explored: whether the move was an exploring one, (B, T).
         goal: the reward the planner maximises, (B, T).
@@ -110,7 +144,7 @@ class Games:
         log_belief: the network's belief before round t, (B, T, K).
     """
 
-    states: Tensor
+    inputs: Tensor
     actions: Tensor
     explored: Tensor
     goal: Tensor
@@ -121,7 +155,7 @@ class Games:
 
 
 def sample_games(
-    world: TypeWorld,
+    world: World,
     network: BeliefQNetwork | None,
     batch_size: int,
     rng: np.random.Generator,
@@ -129,18 +163,23 @@ def sample_games(
     alpha: float,
     epsilon: float,
     exact_play: bool = False,
+    agent: Any = None,
 ) -> Games:
     """Play ``batch_size`` games in ``world``.
 
     Our moves come from ``network``'s soft policy, mixed with ``epsilon`` of uniform
     play; with no network they are uniform. With ``exact_play`` they are the world's
-    own planner's (slow: it grows a tree every round), for reference scores.
+    own planner's (slow: it grows a tree every round), and with ``agent`` they are that
+    agent's (shared interface, it is given the world's states as observations): both
+    for reference scores. The network's belief is recorded either way.
     """
     n_actions, rounds = world.env.n_actions, world.env.n_rounds
     device = (
         torch.device("cpu") if network is None else next(network.parameters()).device
     )
     state = world.reset(batch_size, rng)
+    if agent is not None:
+        agent.reset(batch_size)
     memory = None
     rows: list[tuple] = []
     for t in range(rounds):
@@ -149,21 +188,25 @@ def sample_games(
         policy = np.full((batch_size, n_actions), 1 / n_actions)
         if network is not None:
             with torch.no_grad():
-                now = torch.as_tensor(state, device=device)[:, None]
+                now = torch.as_tensor(
+                    world.encode(state), dtype=torch.float32, device=device
+                )[:, None]
                 lb, q, memory = network(now, t, memory)
             log_belief = lb[:, 0].cpu().numpy()
             policy = soft_policy(q[:, 0].double(), alpha).cpu().numpy()
         if exact_play:
-            policy = world.planner.policy(world.memory, state)
+            policy = world.planner.policy(world.memory, state)  # ty: ignore[missing-attribute]
         explored = rng.random(batch_size) < epsilon
         draws = rng.random((batch_size, 1))
         actions = (draws > policy.cumsum(axis=1)[:, :-1]).sum(axis=1)
+        if agent is not None:
+            actions = agent.act(state, rng)
         actions = np.where(explored, rng.integers(n_actions, size=batch_size), actions)
-        before = state
+        before = world.encode(state)
         state, goal, own = world.step(actions)
         rows.append((before, actions, explored, goal, own, kinds, exact, log_belief))
     cols = [np.stack(c, axis=1) for c in zip(*rows, strict=True)]
-    kinds = [None, None, None, torch.float32, torch.float32, None]
+    kinds = [torch.float32, None, None, torch.float32, torch.float32, None]
     kinds += [torch.float32, torch.float32]
     return Games(
         *(
@@ -187,21 +230,31 @@ def q_targets(
     alpha: float,
     gamma: float,
     lam: float,
+    targets: str = "tree",
 ) -> Tensor:
     """``y[b, t]`` of the module docstring, from the target network's ``q[b, t, a]``.
 
-    The value after the last round is 0.
+    The value after the last round is 0. ``explored`` is only used by ``"sampled"``.
     """
+    if targets not in ("tree", "sampled"):
+        raise ValueError(f"targets must be 'tree' or 'sampled', got {targets!r}")
     v = soft_value(q, alpha)
+    taken = q.gather(-1, actions[..., None])[..., 0]
     log_pi = (q / alpha).log_softmax(dim=-1).gather(-1, actions[..., None])[..., 0]
     surprise = alpha * (log_pi + np.log(q.shape[-1]))  # alpha log(A pi(a_t | h_t))
     rounds = q.shape[1]
     y = torch.empty_like(rewards)
     y[:, -1] = rewards[:, -1]
     for t in range(rounds - 2, -1, -1):
-        g = y[:, t + 1] - surprise[:, t + 1]  # G_{t+1}
-        trust = torch.where(explored[:, t + 1], 0.0, lam)
-        y[:, t] = rewards[:, t] + gamma * ((1 - trust) * v[:, t + 1] + trust * g)
+        if targets == "tree":
+            ahead = v[:, t + 1] + lam * log_pi[:, t + 1].exp() * (
+                y[:, t + 1] - taken[:, t + 1]
+            )
+        else:
+            g = y[:, t + 1] - surprise[:, t + 1]
+            trust = torch.where(explored[:, t + 1], 0.0, lam)
+            ahead = (1 - trust) * v[:, t + 1] + trust * g
+        y[:, t] = rewards[:, t] + gamma * ahead
     return y
 
 
@@ -212,10 +265,10 @@ def losses(
     config: LearnedPlannerConfig,
 ) -> tuple[Tensor, Tensor]:
     """The filter loss and the Q loss on a batch of games (module docstring)."""
-    log_belief, q, _ = network(games.states)
+    log_belief, q, _ = network(games.inputs)
     filter_loss = -log_belief.gather(-1, games.kinds[..., None]).mean()
     with torch.no_grad():
-        _, q_target, _ = target(games.states)
+        _, q_target, _ = target(games.inputs)
         y = q_targets(
             q_target,
             games.actions,
@@ -224,6 +277,7 @@ def losses(
             alpha=config.alpha,
             gamma=config.gamma,
             lam=config.lam,
+            targets=config.targets,
         )
     q_taken = q.gather(-1, games.actions[..., None])[..., 0]
     return filter_loss, ((q_taken - y) ** 2).mean()
@@ -237,7 +291,7 @@ def filter_error(games: Games) -> Tensor:
 
 
 def train(
-    world: TypeWorld,
+    world: World,
     config: LearnedPlannerConfig,
     seed: int,
     *,
@@ -257,7 +311,7 @@ def train(
     rng = np.random.default_rng(seed)
     env = world.env
     network = BeliefQNetwork(
-        env.n_states,
+        world.n_inputs,
         env.n_actions,
         world.n_types,
         env.n_rounds,
@@ -265,7 +319,7 @@ def train(
         memory=config.memory,
     )
     target = BeliefQNetwork(
-        env.n_states,
+        world.n_inputs,
         env.n_actions,
         world.n_types,
         env.n_rounds,
@@ -311,7 +365,7 @@ def train(
                 target.load_state_dict(network.state_dict())
         if log_every and (step + 1) % log_every == 0:
             with torch.no_grad():
-                log_belief, _, _ = network(games.states)
+                log_belief, _, _ = network(games.inputs)
             seen = Games(**{**games.__dict__, "log_belief": log_belief})
             log.append(
                 {

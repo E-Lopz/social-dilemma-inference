@@ -36,6 +36,7 @@ train:
   alpha: 0.1
   gamma: 1.0
   lam: 0.8
+  targets: sampled   # as the reported runs; `tree` is the default elsewhere
   epsilon: 0.3
   iterations: 300
   batch_size: 2048
@@ -47,6 +48,7 @@ train:
 
 variants:
   base: {}
+  tree: {targets: tree}
   one-step: {lam: 0.0}
   less-exploring: {epsilon: 0.05}
   small-data: {iterations: 30}

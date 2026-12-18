@@ -7,7 +7,8 @@ For each network of ``scripts/train_learned_planner.py``: its own payoff per rou
 opponents sampled from the model, and its filter's error (KL from the exact belief, in
 nats) on three kinds of games: its own, uniformly random play, and the exact planner's
 play. The last two are histories it was not trained on. With ``--exact`` the exact
-planner's own score is computed too (slow: a tree per round). Saves ``in_model.json`` in
+planner's own score is computed too (slow: a tree per round; matrix games only), and
+``--references`` scores other players of the config against the same sampled opponents. Saves ``in_model.json`` in
 ``outputs/learned_planner/<config name>/``, adding to what is there.
 """
 
@@ -20,6 +21,7 @@ import yaml
 
 from sdi.agents.learned_planner import load
 from sdi.evaluation.learned import model_world
+from sdi.evaluation.players import make_players
 from sdi.training.learned_planner import filter_error, sample_games
 
 REPO = Path(__file__).resolve().parents[1]
@@ -30,7 +32,7 @@ def with_belief(network, games):
     import torch
 
     with torch.no_grad():
-        log_belief, _, _ = network(games.states)
+        log_belief, _, _ = network(games.inputs)
     return type(games)(**{**games.__dict__, "log_belief": log_belief})
 
 
@@ -43,6 +45,13 @@ def main():
     parser.add_argument("--games", type=int, default=4000)
     parser.add_argument("--exact", action="store_true")
     parser.add_argument("--exact-games", type=int, default=400)
+    parser.add_argument(
+        "--references",
+        nargs="*",
+        default=[],
+        help="players of the config to score in the same games' model, for reference",
+    )
+    parser.add_argument("--reference-games", type=int, default=1000)
     parser.add_argument(
         "--out", type=Path, default=REPO / "outputs" / "learned_planner"
     )
@@ -71,6 +80,25 @@ def main():
             "goal": exact.goal.mean().item(),
         }
         print(f"exact planner: {rate['exact']}", flush=True)
+
+    if args.references:
+        players = {p.name: p for p in make_players(world.env, config["players"])}
+        for name in args.references:
+            games = sample_games(
+                world,
+                None,
+                args.reference_games,
+                np.random.default_rng(30_000),
+                alpha=alpha,
+                epsilon=0,
+                agent=players[name].make(),
+            )
+            per_game = games.own.mean(dim=1)
+            rate.setdefault("references", {})[name] = {
+                "own": per_game.mean().item(),
+                "sem": (per_game.std() / np.sqrt(len(per_game))).item(),
+            }
+            print(name, rate["references"][name], flush=True)
 
     for variant in args.variants:
         for seed in args.seeds:

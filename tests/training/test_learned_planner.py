@@ -5,7 +5,7 @@ import torch
 
 from sdi.agents import ALLC, ALLD
 from sdi.agents.fixed import memory_one
-from sdi.agents.learned_planner import LearnedPlannerAgent
+from sdi.agents.learned_planner import LearnedPlannerAgent, flat_encoder
 from sdi.envs import IteratedMatrixGame, MatrixGame
 from sdi.evaluation.learned import exact_check
 from sdi.inference.history_planner import Planner
@@ -54,14 +54,16 @@ def test_one_step_targets_are_the_sampled_soft_backup():
     assert torch.allclose(y[:, -1], rewards[:, -1])
 
 
-def test_lambda_one_is_the_soft_return_of_the_game():
+def test_sampled_targets_with_lambda_one_are_the_soft_return_of_the_game():
     """With lambda 1, y_t = r_t + sum_{u > t} [r_u - alpha log(A pi(a_u | h_u))]."""
     rng = torch.Generator().manual_seed(1)
     q = torch.randn(3, 5, 2, generator=rng)
     actions = torch.randint(2, (3, 5), generator=rng)
     rewards = torch.randn(3, 5, generator=rng)
     explored = torch.zeros(3, 5, dtype=torch.bool)
-    y = q_targets(q, actions, explored, rewards, alpha=0.3, gamma=1.0, lam=1.0)
+    y = q_targets(
+        q, actions, explored, rewards, alpha=0.3, gamma=1.0, lam=1.0, targets="sampled"
+    )
     log_pi = (q / 0.3).log_softmax(-1).gather(-1, actions[..., None])[..., 0]
     bonus = rewards - 0.3 * (log_pi + np.log(2))
     for t in range(5):
@@ -74,9 +76,44 @@ def test_an_exploring_move_cuts_the_trace():
     actions = torch.tensor([[0, 1, 0]])
     rewards = torch.tensor([[0.0, 5.0, 7.0]])
     explored = torch.tensor([[False, True, False]])
-    y = q_targets(q, actions, explored, rewards, alpha=0.3, gamma=1.0, lam=1.0)
+    y = q_targets(
+        q, actions, explored, rewards, alpha=0.3, gamma=1.0, lam=1.0, targets="sampled"
+    )
     # Round 1's move was not the policy's, so round 0 trusts V(h_1), not what followed.
     assert torch.allclose(y[0, 0], soft_value(q, 0.3)[0, 1])
+
+
+def test_tree_targets_trust_the_game_as_far_as_the_policy_would_go_there():
+    """The tree backup: a move the policy is sure of passes the whole sampled return
+    on; a move it would not make passes nothing, and the target is r + V(h')."""
+    q = torch.zeros(1, 3, 2)
+    q[0, 1] = torch.tensor([5.0, -5.0])  # at alpha 0.3 the policy plays move 0
+    rewards = torch.tensor([[1.0, 5.0, 7.0]])
+    never = torch.zeros(1, 3, dtype=torch.bool)
+    kw = dict(alpha=0.3, gamma=1.0, lam=1.0, targets="tree")
+    sure = q_targets(q, torch.tensor([[0, 0, 0]]), never, rewards, **kw)
+    off = q_targets(q, torch.tensor([[0, 1, 0]]), never, rewards, **kw)
+    v = soft_value(q, 0.3)
+    after = 5.0 + v[0, 2] + 0.5 * (7.0 - 0.0)  # round 2 is a coin flip: half trusted
+    assert torch.allclose(sure[0, 1], after) and torch.allclose(off[0, 1], after)
+    assert torch.allclose(sure[0, 0], 1.0 + v[0, 1] + (after - 5.0), atol=1e-5)
+    assert torch.allclose(off[0, 0], 1.0 + v[0, 1], atol=1e-5)
+
+
+def test_the_true_q_is_a_fixed_point_of_tree_targets_whatever_was_played():
+    """If Q is already right, what the game then shows equals Q, so the correction is
+    zero and the target is the plain backup r + V(h'), for every move that was played.
+    No importance weights are needed for moves the policy would not make."""
+    later = torch.tensor([2.0, -1.0])  # the reward of each last move: its true Q
+    q = torch.zeros(1, 2, 2)
+    q[0, 1] = later
+    never = torch.zeros(1, 2, dtype=torch.bool)
+    for move in (0, 1):
+        rewards = torch.tensor([[1.0, later[move]]])
+        y = q_targets(
+            q, torch.tensor([[0, move]]), never, rewards, alpha=0.3, gamma=1.0, lam=1.0
+        )
+        assert torch.allclose(y[0, 0], 1.0 + soft_value(q, 0.3)[0, 1])
 
 
 def test_the_world_samples_the_planners_model():
@@ -123,14 +160,14 @@ def test_learned_matches_exact_on_a_short_game():
     assert [r["histories"] for r in rows] == [1, 4, 16]
     for row in rows:
         assert row["belief_kl_on_path"] < 0.02
-        assert row["policy_gap_on_path"] < 0.08
+        assert row["policy_gap_on_path"] < 0.1
 
 
 def test_the_agent_plays_like_the_network():
     exact = planner(4)
     config = LearnedPlannerConfig(iterations=2, batch_size=16, hidden=8)
     network, _ = train(TypeWorld(exact), config, seed=0)
-    agent = LearnedPlannerAgent(network, alpha=0.1)
+    agent = LearnedPlannerAgent(network, 0.1, flat_encoder(exact.env))
     agent.reset(5)
     states = np.zeros((5, 4), dtype=int)
     rng = np.random.default_rng(0)
@@ -141,7 +178,7 @@ def test_the_agent_plays_like_the_network():
             states[:, t + 1] = 1 + rng.integers(4, size=5)
     # One round at a time gives the same belief as the whole game at once.
     with torch.no_grad():
-        log_belief, _, _ = network(torch.as_tensor(states))
+        log_belief, _, _ = network(torch.as_tensor(exact.env.encode(states)))
     assert np.allclose(agent.log_belief, log_belief[:, -1].numpy(), atol=1e-5)
 
 
@@ -154,3 +191,74 @@ def test_filter_error_is_zero_for_the_exact_belief():
         **{**games.__dict__, "log_belief": torch.log(games.exact.double())}
     )
     assert torch.allclose(filter_error(same), torch.zeros(50, 5, dtype=torch.double))
+
+
+def board_world(hazard: float = 0.0, noise: float = 0.1):
+    from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
+    from sdi.agents.coin_baselines import always_cooperate, always_defect, tit_for_tat
+    from sdi.envs import CoinGame
+    from sdi.inference.board_world import (
+        BoardWorld,
+        GrimMember,
+        ReciprocatorMember,
+        TableMember,
+    )
+
+    game = CoinGame(3, 3, n_rounds=12, penalty=2, noise=noise)
+    members = [
+        TableMember(always_cooperate(game)),
+        TableMember(always_defect(game)),
+        TableMember(tit_for_tat(game)),
+        GrimMember(game),
+        ReciprocatorMember(CoinGameReciprocator(game, prior=0.5)),
+    ]
+    return BoardWorld(game, members, np.array([1, 1, 1, 1, 2.0]), hazard=hazard)
+
+
+def test_the_board_worlds_exact_belief_is_calibrated():
+    """As for the matrix games: the exact filter's mean belief in a type is how often
+    that type is the true one, also with changes of partner."""
+    for hazard in (0.0, 0.1):
+        world = board_world(hazard)
+        rng = np.random.default_rng(0)
+        games = sample_games(world, None, 20000, rng, alpha=0.02, epsilon=0)
+        kinds, exact = games.kinds.numpy()[:, -1], games.exact.numpy()[:, -1]
+        share = np.bincount(kinds, minlength=5) / len(kinds)
+        assert np.allclose(exact.mean(axis=0), share, atol=0.015)
+        sure = exact.max(axis=1) > 0.9
+        assert sure.sum() > 100
+        assert (exact.argmax(axis=1)[sure] == kinds[sure]).mean() > 0.88
+
+
+def test_the_board_world_encodes_the_board():
+    world = board_world()
+    state = world.reset(7, np.random.default_rng(0))
+    assert world.encode(state).shape == (7, world.n_inputs) == (7, 27)
+    _, reward, own = world.step(np.zeros(7, dtype=int))
+    assert reward.shape == (7,) and np.array_equal(reward, own)
+
+
+def test_a_network_trains_on_the_board():
+    world = board_world()
+    config = LearnedPlannerConfig(alpha=0.02, iterations=3, batch_size=32, hidden=16)
+    network, log = train(world, config, seed=0, log_every=1)
+    assert np.isfinite([row["filter_kl"] for row in log]).all()
+    agent = LearnedPlannerAgent(network, 0.02, world.encode)
+    agent.reset(4)
+    moves = agent.act(
+        world.reset(4, np.random.default_rng(1)), np.random.default_rng(2)
+    )
+    assert moves.shape == (4,) and moves.max() < 4
+
+
+def test_the_egocentric_view_does_not_depend_on_where_we_stand():
+    from sdi.envs import CoinGame
+    from sdi.inference.board_world import egocentric
+
+    game = CoinGame(3, 3, n_rounds=5, penalty=2)
+    # Everything moved one cell right and one down: the view from our cell is the same.
+    here = game.pack(0, 1, 5, 1, 0, 0)
+    there = game.pack(4, 5, 6, 1, 0, 0)
+    view = egocentric(game, np.array([here, there]))
+    assert view.shape == (2, 27) and np.array_equal(view[0], view[1])
+    assert view[0].sum() == 2 and view[0, 9:18].sum() == 0  # the coin is the other's

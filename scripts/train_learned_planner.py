@@ -19,6 +19,7 @@ import yaml
 
 from sdi.agents.learned_planner import save
 from sdi.evaluation.learned import exact_check, model_world
+from sdi.inference.type_world import TypeWorld
 from sdi.training.learned_planner import LearnedPlannerConfig, train
 
 REPO = Path(__file__).resolve().parents[1]
@@ -69,6 +70,8 @@ def main():
         "log": log,
     }
     if args.check:
+        if not isinstance(world, TypeWorld):
+            raise SystemExit("--check needs an exact planner: matrix games only")
         record["check"] = exact_check(world.planner, network, settings.alpha)
         for row in record["check"]:
             print({k: round(v, 4) for k, v in row.items()})
