@@ -29,19 +29,26 @@ from sdi.inference.maxent_opponent import (
     make_grid,
 )
 
-FIXED = {"TFT": TFT, "WSLS": WSLS, "AllD": ALLD}
+FIXED = {"TFT": TFT, "WSLS": WSLS, "AllD": ALLD, "TFT-D6": TFT}
+LAST_ROUND_DEFECT = {"TFT-D6"}  # plays its table, but defects in the last round
 
 
 class MemoryOnePlayer:
     """A memory-1 table (``sdi.agents.fixed`` convention: row ``1 + 2 own + partner``)."""
 
-    def __init__(self, table: np.ndarray, seat: int) -> None:
+    def __init__(
+        self, table: np.ndarray, seat: int, defect_at: int | None = None
+    ) -> None:
+        """``defect_at``: round index (0-based) from which on it always defects."""
         self.table, self.seat = np.asarray(table, dtype=float), seat
+        self.defect_at = defect_at
 
     def begin_game(self) -> None:
         pass
 
     def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
+        if self.defect_at is not None and len(joints) >= self.defect_at:
+            return 1
         if len(joints) == 0:
             row = 0
         else:
@@ -118,7 +125,8 @@ def learner_cells(
                 )
             )
     for name, spec in cfg.get("learners", {}).items():
-        for start_name, p0 in cfg["unmodeled_starts"].items():
+        starts = {**cfg["unmodeled_starts"], **spec.get("extra_starts", {})}
+        for start_name, p0 in starts.items():
             cells.append(
                 (
                     f"{start_name}|learner={name}",
@@ -154,7 +162,11 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
             for s in range(cfg["n_seeds"]):
                 rng = np.random.default_rng([seed, s])
                 if a_name in FIXED:
-                    agent = MemoryOnePlayer(FIXED[a_name], seat=0)
+                    agent = MemoryOnePlayer(
+                        FIXED[a_name],
+                        seat=0,
+                        defect_at=T - 1 if a_name in LAST_ROUND_DEFECT else None,
+                    )
                 else:
                     etas = eta_grid if a_cfg.get("learning", True) else np.array([0.0])
                     prior = LearnerBelief.from_grid(grid, log_prior, etas)

@@ -29,15 +29,17 @@ top_m: 20
 steps: 200
 lr: 0.2
 
-# Starting dispositions: P(cooperate) in the states [start, CC, CD, DC, DD] (own view).
+# Starts: P(cooperate) in the states [start, CC, CD, DC, DD] (own view). For reinforce_table and
+# q_learning this is the initial policy. For fictitious_play it is a PRIOR OVER OUR MOVES (its
+# model of the other player), so "reciprocal" is tit-for-tat only for the policy learners.
 unmodeled_starts:
   cooperative: [0.8, 0.8, 0.8, 0.8, 0.8]   # starts nice
   defecting: [0.2, 0.2, 0.2, 0.2, 0.2]     # starts mean
   reciprocal: [0.8, 0.8, 0.2, 0.8, 0.2]    # starts as tit-for-tat
 
 learners:
-  natural_gradient:
-    kind: natural_gradient
+  reinforce_table:
+    kind: reinforce_table
     eta: 0.1      # a game's advantages are ~1-5, so logits move ~0.1-0.5 per game: visible, not abrupt, over 20 games
     v_lr: 0.3     # the value baseline forgets in about 3 games
     clip: 6.0     # same logit bound as the max-ent learner
@@ -48,6 +50,8 @@ learners:
     tau: 1.0      # payoff gaps are 1-3, so tau = 1 gives clearly random play early
   fictitious_play:
     kind: fictitious_play
+    extra_starts:  # ADDED AFTER SEEING RESULTS (the three starts above all open as a near-defector)
+      reciprocity_prior: [0.8, 0.8, 0.8, 0.2, 0.2]   # it expects us to copy its last move: C after its C
     kappa: 2.0    # prior worth 2 observations per state: moves after a game or two, not after a round
     tau: 0.5      # near-greedy best response with a little exploration
 
@@ -59,3 +63,4 @@ agents:
   TFT:
   WSLS:
   AllD:
+  TFT-D6:               # control: TFT that always defects in round 6 (added after seeing results)

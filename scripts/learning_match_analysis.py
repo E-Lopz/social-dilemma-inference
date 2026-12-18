@@ -22,6 +22,7 @@ PAIRS = [
     ("adaptive", "fixed_memory"),
     ("adaptive", "no_memory"),
     ("adaptive", "AllD"),
+    ("TFT", "TFT-D6"),
 ]
 LAST = 5
 
@@ -48,16 +49,31 @@ def mean_se(x) -> str:
     return f"{x.mean():.2f} ± {se:.2f}"
 
 
-def tables(matches: dict, agents: list[str]) -> list[str]:
+def our_coop_rounds_1_to_T1(row: dict, n_rounds: int, last: int = LAST) -> float:
+    """Our cooperation rate in rounds 1..T-1 (all but the last round), last ``last`` games."""
+    coop = np.asarray(row["coop0"][-last:])
+    last_round = np.asarray(row["coop0_last_round"][-last:])
+    return float(((n_rounds * coop - last_round) / (n_rounds - 1)).mean())
+
+
+def tables(matches: dict, agents: list[str], n_rounds: int = 6) -> list[str]:
+    """Tables per learner and pooled. ``pooled`` skips ``*_oldnoise`` learners (results from
+    a superseded version); ``pooled_policy`` also skips fictitious play."""
     learners = sorted({k[1] for k in matches})
-    groups = learners + (["pooled"] if len(learners) > 1 else [])
+    current = [x for x in learners if not x.endswith("_oldnoise")]
+    groups = learners + (["pooled"] if len(current) > 1 else [])
+    if "fictitious_play" in current and len(current) > 2:
+        groups.append("pooled_policy")
 
     def pick(agent, group):
-        return {
-            k[2:]: v
-            for k, v in matches.items()
-            if k[0] == agent and (group == "pooled" or k[1] == group)
-        }
+        def ok(learner):
+            if group == "pooled":
+                return learner in current
+            if group == "pooled_policy":
+                return learner in current and learner != "fictitious_play"
+            return learner == group
+
+        return {k[2:]: v for k, v in matches.items() if k[0] == agent and ok(k[1])}
 
     lines = []
     for group in groups:
@@ -72,10 +88,10 @@ def tables(matches: dict, agents: list[str]) -> list[str]:
                 continue
             lines += [
                 f"Our payoff per game, mean ± SE over matches (n), {title}; learner's "
-                f"cooperation rate over the last {LAST} games.",
+                f"cooperation rate and our own in rounds 1-{n_rounds - 1}, last {LAST} games.",
                 "",
-                f"| agent | n | all {n_games} games | last {LAST} games | learner coop, last {LAST} |",
-                "|---|---|---|---|---|",
+                f"| agent | n | all {n_games} games | last {LAST} games | learner coop, last {LAST} | our coop rounds 1-{n_rounds - 1}, last {LAST} |",
+                "|---|---|---|---|---|---|",
             ]
             for a in agents:
                 rows = [
@@ -86,8 +102,9 @@ def tables(matches: dict, agents: list[str]) -> list[str]:
                 allp = [np.mean(r["return0"]) for r in rows]
                 last = [np.mean(r["return0"][-LAST:]) for r in rows]
                 coop = [np.mean(r["coop1"][-LAST:]) for r in rows]
+                ours = [our_coop_rounds_1_to_T1(r, n_rounds) for r in rows]
                 lines.append(
-                    f"| {a} | {len(rows)} | {mean_se(allp)} | {mean_se(last)} | {mean_se(coop)} |"
+                    f"| {a} | {len(rows)} | {mean_se(allp)} | {mean_se(last)} | {mean_se(coop)} | {mean_se(ours)} |"
                 )
             lines.append("")
         lines += [
@@ -112,6 +129,26 @@ def tables(matches: dict, agents: list[str]) -> list[str]:
                 f"| {a} − {b} | {len(common)} | {mean_se(d_all)} | {mean_se(d_last)} |"
             )
         lines.append("")
+    fp = [k for k in matches if k[1] == "fictitious_play"]
+    if fp:
+        starts = sorted({k[2] for k in fp})
+        lines += [
+            "### Fictitious play, by start (our payoff per game, all games)",
+            "",
+            "| agent | " + " | ".join(starts) + " |",
+            "|---|" + "---|" * len(starts),
+        ]
+        for a in agents:
+            cells = []
+            for st in starts:
+                v = [
+                    np.mean(m["return0"])
+                    for k, m in matches.items()
+                    if k[0] == a and k[1] == "fictitious_play" and k[2] == st
+                ]
+                cells.append(f"{mean_se(v)} (n={len(v)})" if v else "-")
+            lines.append(f"| {a} | " + " | ".join(cells) + " |")
+        lines.append("")
     return lines
 
 
@@ -120,10 +157,11 @@ def main() -> None:
     parser.add_argument("--config", required=True)
     parser.add_argument("--dir", action="append", required=True)
     args = parser.parse_args()
-    agents = list(yaml.safe_load(Path(args.config).read_text())["agents"])
+    cfg = yaml.safe_load(Path(args.config).read_text())
+    agents = list(cfg["agents"])
     for d in args.dir:
         matches = load(Path(d))
-        lines = [f"# {d}", ""] + tables(matches, agents)
+        lines = [f"# {d}", ""] + tables(matches, agents, cfg["game"]["n_rounds"])
         (Path(d) / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
 

@@ -56,24 +56,21 @@ class _Memory1Learner:
         pass
 
 
-class NaturalGradientLearner(_Memory1Learner):
-    """Tabular softmax policy, one KL / natural-gradient step per game.
+class ReinforceTableLearner(_Memory1Learner):
+    """Tabular REINFORCE with a per-state baseline, one update per game.
 
-    Policy ``pi(b | s) = softmax(logits[s])`` over the 5 memory-1 states. After each game,
-    mirror ascent (report.pdf Eq. 8 / Prop. 2: a natural-gradient step on a softmax table)::
+    (Not the report's KL / natural-gradient learner: see "next run" in
+    ``docs/results_learning_opponent.md``.) Policy ``pi(b | s) = softmax(logits[s])`` over the
+    5 memory-1 states. After each game::
 
-        pi_new(b | s) ∝ pi_old(b | s) * exp(eta * A_hat(s, b)),
-        i.e.  logits[s, b] += eta * A_hat(s, b).
+        logits[s, b] += eta * sum_{t: s_t = s, b_t = b} (G_t - V[s]),
 
-    Advantage estimate from the game just played: for each visit at round t to state s with
-    executed move b, ``G_t - V[s]``, where ``G_t`` is the return-to-go (sum of own payoffs
-    from round t to the end of the game) and ``V[s]`` a running mean of ``G`` from state s
-    over past games (``V[s] += v_lr * (G - V[s])``; the first visit sets ``V[s] = G``, so its
-    advantage is 0). A visit adds its advantage to ``A_hat(s, b)``; unvisited (s, b) get 0.
-    Why this: with a single game per update, a within-game baseline would be zero for every
-    state visited once; the running mean is a cheap value function, and the visit-weighted
-    sample is the usual unbiased estimate of ``pi(b|s) A(s, b)``. Logits are clipped to
-    ``[-clip, clip]``.
+    where ``G_t`` is the return-to-go (own payoffs from round t to the end of the game) and
+    ``V[s]`` a running mean of ``G`` from state s over past games (``V[s] += v_lr * (G - V[s])``;
+    the first visit sets ``V[s] = G``, so its advantage is 0). Unvisited (s, b) are unchanged.
+    The mean of this estimate is ``d(s) pi(b | s) A(s, b)`` (``d`` the visit frequency): the
+    vanilla policy-gradient direction on the logits without the ``- pi`` term, with a baseline
+    shared by all rounds. Logits are clipped to ``[-clip, clip]``.
     """
 
     def __init__(
@@ -172,8 +169,10 @@ class FictitiousPlayLearner(_Memory1Learner):
 
     Model: ``q[s] = n[s, C] / (n[s, C] + n[s, D])``, the share of the other player's executed
     moves that were C when this learner was in state s (counts over all past games, started
-    from a prior of ``kappa`` pseudo-counts split by ``p0[s]``). With execution noise ``eps``
-    (known), the executed move of either player is flipped w.p. eps. Exact backward
+    from a prior of ``kappa`` pseudo-counts split by ``p0[s]``; ``p0`` is a prior over the
+    OTHER player's moves, so a start is a belief about us, not a disposition). The counts are
+    of executed moves, so ``P(a_e | s) = q[s]`` already contains the other player's noise;
+    only this learner's own move is flipped w.p. ``eps`` (known): ``P(b_e | b)``. Exact backward
     induction on the 5 states with ``h`` rounds left::
 
         Q_h(s, b) = sum_{b_e, a_e} P(b_e | b) P(a_e | s)
@@ -207,7 +206,9 @@ class FictitiousPlayLearner(_Memory1Learner):
         """``Q_h(s, .)`` against the current model of the other player."""
         e = self.noise
         q_c = self.counts[:, C] / self.counts.sum(axis=1)
-        pa = np.stack([q_c * (1 - e) + (1 - q_c) * e, q_c * e + (1 - q_c) * (1 - e)], 1)
+        pa = np.stack(
+            [q_c, 1 - q_c], 1
+        )  # counts are of executed moves: noise is in them
         pb = np.array([[1 - e, e], [e, 1 - e]])  # pb[b, b_e]
         v = np.zeros(N_STATES)
         q = np.zeros((N_STATES, 2))
@@ -236,11 +237,11 @@ def make_learner(
     noise: float,
     seat: int = 1,
 ):
-    """Build a learner from a config entry: ``kind`` is natural_gradient, q_learning or
+    """Build a learner from a config entry: ``kind`` is reinforce_table, q_learning or
     fictitious_play; ``spec`` holds its hyperparameters."""
     p0 = np.asarray(p0, dtype=float)
-    if kind == "natural_gradient":
-        return NaturalGradientLearner(
+    if kind == "reinforce_table":
+        return ReinforceTableLearner(
             payoffs, p0, spec["eta"], spec["v_lr"], spec["clip"], seat
         )
     if kind == "q_learning":
