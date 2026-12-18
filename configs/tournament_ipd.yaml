@@ -36,3 +36,10 @@ players:
     # positive rate, also in the table without errors.
     min_noise: 0.025
     knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  # Ours: AdAlign (Duque et al. 2024) and the naive learners it is compared with,
+  # tabular, trained on this game without errors, seed 0 (sdi/evaluation/players.py,
+  # trained_player). Train them first, with the configs that their folders name. Each
+  # run trains two learners, and player 0 enters. Their critics took 10 updates per
+  # iteration instead of the paper's 1 (ours; see their configs).
+  AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed0}
+  Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed0}

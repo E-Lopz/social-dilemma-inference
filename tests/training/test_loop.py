@@ -12,8 +12,14 @@ from sdi.agents.actor_critic import TrainConfig, naive_weights
 from sdi.agents.networks import gru_networks, tabular_networks
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.envs import IteratedMatrixGame, prisoners_dilemma
-from sdi.training import experiment
-from sdi.training.loop import average_payoffs, learning_step, one_side, train
+from sdi.training import experiment, loop
+from sdi.training.loop import (
+    average_payoffs,
+    critic_bias,
+    learning_step,
+    one_side,
+    train,
+)
 from sdi.training.rollout import Rollout, play
 
 # Arbitrary valid payoffs, not from any paper.
@@ -29,6 +35,8 @@ SMALL = TrainConfig(
     critic_lr=0.02,
     entropy_coef=0.1,
     target_ema=0.9,
+    critic_loss="mse",
+    critic_updates=1,
     batch_size=32,
     iterations=5,
     critic_warmup=2,
@@ -81,6 +89,39 @@ def test_learning_step_updates_critics_then_uses_both_advantages(build):
             torch.testing.assert_close(ours, true)
 
 
+@pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
+def test_critics_take_all_their_updates_before_the_advantages(build):
+    env = IteratedMatrixGame(PD, n_rounds=4)
+    players = make_players(env, build, replace(SMALL, critic_updates=3))
+    agents = [PolicyAgent(player.policy, player.encode) for player in players]
+    batch = play(env, agents, 32, np.random.default_rng(0))
+
+    reference = copy.deepcopy(players)
+    sides = [one_side(batch, seat, player) for seat, player in enumerate(reference)]
+    for player, side in zip(reference, sides, strict=True):
+        for _ in range(3):
+            player.update_critic(side.inputs, side.rewards)
+    expected = [
+        player.advantages(side.inputs, side.rewards)
+        for player, side in zip(reference, sides, strict=True)
+    ]
+
+    seen = []
+
+    def recorder(own, other, gamma):
+        seen.append(own)
+        return naive_weights(own, other, gamma)
+
+    learning_step(players, batch, recorder)
+    for own, true in zip(seen, expected, strict=True):
+        torch.testing.assert_close(own, true)
+    for player, true in zip(players, reference, strict=True):
+        for ours, theirs in zip(
+            player.critic.parameters(), true.critic.parameters(), strict=True
+        ):
+            torch.testing.assert_close(ours, theirs)
+
+
 @pytest.mark.parametrize("seat", [0, 1])
 @pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
 def test_one_side_is_a_players_own_data_ready_for_its_networks(build, seat):
@@ -131,13 +172,72 @@ def test_training_is_reproducible_and_logs_on_schedule(build):
     def run(seed):
         players = make_players(env, build, seed=seed)
         logs = list(train(env, players, SMALL, np.random.default_rng(seed)))
-        return [i for i, _ in logs], np.array([payoffs for _, payoffs in logs])
+        return [entry.iteration for entry in logs], np.array(
+            [entry.payoffs for entry in logs]
+        )
 
     iterations, payoffs = run(0)
     assert iterations == [0, 2, 4, 5]
     assert payoffs.shape == (4, 2)
     np.testing.assert_array_equal(payoffs, run(0)[1])
     assert not np.array_equal(payoffs, run(1)[1])
+
+
+@pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
+def test_log_entries_come_from_the_latest_batch_and_the_current_critics(
+    build, monkeypatch
+):
+    env = IteratedMatrixGame(PD, n_rounds=4)
+    players = make_players(env, build)
+    batches = []
+
+    def spy(env, agents, batch_size, rng):
+        batches.append(play(env, agents, batch_size, rng))
+        return batches[-1]
+
+    monkeypatch.setattr(loop, "play", spy)
+    played = []
+    # The loop pauses at each entry, before the players learn from that batch.
+    for entry in train(env, players, SMALL, np.random.default_rng(0)):
+        played.append(len(batches))
+        expected = []
+        for seat, player in enumerate(players):
+            side = one_side(batches[-1], seat, player)
+            with torch.no_grad():
+                values = player.critic(side.inputs)
+            expected.append(critic_bias(values, side.rewards, SMALL.gamma))
+        np.testing.assert_array_equal(entry.critic_bias, np.stack(expected))
+        np.testing.assert_array_equal(entry.payoffs, average_payoffs(batches[-1]))
+    # Two warm-up batches, then the batches of iterations 0, 2 and 4, and a new one
+    # after the last iteration.
+    assert played == [3, 5, 7, 8]
+
+
+@pytest.mark.parametrize("build", BUILDERS.values(), ids=BUILDERS)
+def test_logging_does_not_change_the_training(build):
+    env = IteratedMatrixGame(PD, n_rounds=4, noise=0.1)
+
+    def final_parameters(log_every):
+        config = replace(SMALL, log_every=log_every)
+        players = make_players(env, build, config)
+        list(train(env, players, config, np.random.default_rng(0)))
+        return [
+            parameter
+            for player in players
+            for parameter in [*player.policy.parameters(), *player.critic.parameters()]
+        ]
+
+    for often, rarely in zip(final_parameters(1), final_parameters(100), strict=True):
+        assert torch.equal(often, rarely)
+
+
+def test_critic_bias_is_the_values_minus_the_discounted_returns():
+    rewards = torch.tensor([[1.0, 2.0, 3.0], [0.0, 0.0, 4.0]])
+    values = torch.tensor([[3.0, 3.0, 3.0], [1.0, 2.0, 3.0]])
+    # With gamma 0.5, the returns from each round are 2.75, 3.5 and 3 in the first
+    # episode, and 1, 2 and 4 in the second.
+    bias = critic_bias(values, rewards, gamma=0.5)
+    np.testing.assert_allclose(bias, [(0.25 + 0) / 2, (-0.5 + 0) / 2, (0 - 1) / 2])
 
 
 def test_average_payoffs_are_per_player_and_per_round():
@@ -169,6 +269,8 @@ def test_the_weights_decide_what_players_learn(weights_fn, expected):
         critic_lr=0.2,
         entropy_coef=0.0,
         target_ema=0.0,
+        critic_loss="mse",
+        critic_updates=1,
         batch_size=512,
         iterations=150,
         critic_warmup=50,
@@ -176,7 +278,7 @@ def test_the_weights_decide_what_players_learn(weights_fn, expected):
     )
     players = make_players(env, partial(tabular_networks, init_std=0.0), config)
     logs = list(train(env, players, config, np.random.default_rng(0), weights_fn))
-    assert logs[-1][1] == pytest.approx([expected, expected], abs=0.1)
+    assert logs[-1].payoffs == pytest.approx([expected, expected], abs=0.1)
 
 
 def test_entropy_bonus_gives_softmax_policies_in_every_round():
@@ -196,6 +298,8 @@ def test_entropy_bonus_gives_softmax_policies_in_every_round():
         critic_lr=0.01,
         entropy_coef=0.5,
         target_ema=0.0,
+        critic_loss="mse",
+        critic_updates=1,
         batch_size=1024,
         iterations=250,
         critic_warmup=50,

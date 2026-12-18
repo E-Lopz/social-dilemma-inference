@@ -8,8 +8,9 @@ Playing episodes, the training loop, and running experiments from configs. It us
 | `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. |
 | `loop.py` | `one_side` turns one player's side of a batch into encoded PyTorch tensors. `learning_step` updates both players in the order of AdAlign's Algorithm 1, and `train` repeats it. |
 | `self_play.py` | `PastAgents`, a replay buffer of past agents, and `train_self_play`, which trains one player against it. |
+| `exact.py` | `every_episode` plays every possible episode of a short game, and `train_exact` trains on them with AdAlign's exact gradients. This is the ground truth for AdAlign on sampled episodes. |
+| `experiment.py` | Runs a config from start to finish and saves the run, and `load_run` loads a saved run again. The scripts call its `main`. |
 | `loqa.py` | LOQA's loop (`loqa_step`, `train_loqa`) and `run_loqa`, which runs a config and saves it. It has its own `main`, with a required `--iterations`. |
-| `experiment.py` | Runs a config from start to finish and saves the results. The scripts call its `main`. |
 
 ## Configs
 
@@ -29,7 +30,7 @@ versions apart:
 | | Tabular policies | RNN (GRU) policies |
 |---|---|---|
 | Naive learners | `naive_tabular` | `naive_rnn` |
-| AdAlign (not written yet) | `adalign_tabular` | `adalign_rnn` |
+| AdAlign | `adalign_tabular` | `adalign_rnn` |
 | LOQA | `loqa_tabular` | `loqa_rnn` (not written yet) |
 
 For example, `naive_rnn` means `scripts/train_naive_rnn.py`, `configs/naive_rnn_<game>.yaml` and
@@ -58,6 +59,23 @@ It saves `policy.pt` and `critic.pt` instead of `policy0.pt`, and `show_cooperat
 LOQA's logged payoffs come from training batches played with epsilon (0.2), unlike the naive and AdAlign runs, which have none. So its curves are not comparable with theirs and can never reach -1 in the IPD. `metrics.npz` also has `final_payoffs`, the epsilon-free payoffs of the final policy.
 
 Both the tabular and GRU networks also work on the Coin Game, given a config for it.
+
+## Saved runs
+
+Each run is saved in its own folder, `outputs/<algorithm>_<network>/<config name>/seed<seed>/`.
+Running the same config and seed again overwrites it.
+
+| File | What it holds |
+|---|---|
+| `config.yaml` | The config. |
+| `run.yaml` | The name of the networks in `NETWORKS` (`tabular` or `rnn`), and the seed. |
+| `metrics.npz` | Every `log_every` iterations and after the last one: `iteration`, `payoffs` (each player's average payoff per round, shape (L, 2)) and `critic_bias` (how far each critic's values are from the returns in each round, shape (L, 2, T); see `critic_bias` in `loop.py`). In self-play, side 1 is the past agents' own critics. Older runs have no `critic_bias`. |
+| `final_play.npz` | One more batch of episodes, played by the final policies. |
+| `policy0.pt`, `policy1.pt` | The final policies. In self-play there is only `policy0.pt`, which plays both seats. |
+
+`load_run` builds the final policies again from these files, for example to enter them in a
+tournament. Runs only save the policies, not the critics, and only at the end, so a run can't be
+continued.
 
 ## Self-play
 
@@ -106,7 +124,8 @@ learner, so defecting pays against all of them.
   was 1.13 with the paper's target EMA of 0.99, and 0.07 without a separate target (one seed, batch
   2048). In self-play, its values for round 0 were 3.8 too high after 1000 iterations and 0.2 too
   high after 2000, where returns are around -16 (32 opponents, one seed). So check the critic's
-  error before trusting AdAlign results with GRUs.
+  error before trusting AdAlign results with GRUs. These numbers are for the critic before
+  2026-12-02, which didn't see the round number and used the squared error.
 - **GRU policies learn slowly too.** In this IPD, defecting always pays 1 more than cooperating, as
   long as the opponent doesn't react. With the paper's entropy weight of 0.15, a naive learner
   should then cooperate 1 / (1 + exp(1 / 0.15)) = 0.13% of the time in every round. With the paper's
@@ -114,5 +133,5 @@ learner, so defecting pays against all of them.
   4000 iterations, with 32 opponents, only got to 0.31% and 0.05%. Two separate players show the
   same pattern, and so does self-play with exact values instead of the learned critic, so neither
   self-play nor the critic is the main cause. A small difference in cooperation may only mean that
-  training hasn't finished, so train for longer before you explain it. The details are in
-  `docs/decisions.md`.
+  training hasn't finished, so train for longer before you explain it. These runs also used the
+  critic before 2026-12-02. The details are in `docs/decisions.md`.

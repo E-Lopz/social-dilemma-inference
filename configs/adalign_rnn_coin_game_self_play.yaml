@@ -1,0 +1,47 @@
+# An AdAlign learner with a GRU policy, in self-play on the Coin Game, with the paper's
+# settings. Except for the weights, every setting is the same as in
+# naive_rnn_coin_game_self_play.yaml.
+#
+# "paper" values are from Duque et al. (2024), arXiv:2406.14662v3: Table 2, unless
+# another section is given. "ours" values are not in the paper. "LOQA" is
+# github.com/MiladInk/loqa @ 32f50c9, whose Coin Game and league the paper uses (Sec. 5.2).
+
+env:
+  game: coin_game
+  height: 3  # paper, Sec. 5.2
+  width: 3
+  # LOQA's config. The paper doesn't say how long its training episodes are; its
+  # league plays episodes of 16 steps (Fig. 2).
+  n_rounds: 50
+  # LOQA's environment, which the paper's league runs. The paper's text says 3.
+  penalty: 2
+  noise: 0.0  # ours
+
+network:
+  hidden_size: 64  # paper, for the actor and the critic
+
+train:
+  gamma: 0.96  # paper
+  gae_lambda: 0.0  # ours; the paper uses GAE but does not give its lambda
+  actor_lr: 0.002  # paper
+  critic_lr: 0.005  # paper
+  entropy_coef: 0.1  # paper, but not how it is averaged or discounted (see actor_loss)
+  target_ema: 0.99  # paper
+  critic_loss: huber  # LOQA and the authors' code; the paper doesn't say
+  critic_updates: 1  # paper, Algorithm 1, as in LOQA and the authors' code
+  batch_size: 512  # paper
+  iterations: 2000  # ours; the paper does not say how long it trains
+  critic_warmup: 0  # ours
+  log_every: 50
+
+weights:
+  beta: 0.25  # paper
+  # Paper, App. A.6: the version its implementation uses. Table 2 also gives an
+  # "Advantage Alignment Discount Factor" of 0.9, which Eq. 59 has no place for.
+  weighting: eq59
+
+self_play:
+  capacity: 10000  # paper
+  update_every: 10  # paper
+  n_opponents: 512  # LOQA: every episode in the batch draws its own opponent
+  current_fraction: 0.0  # paper

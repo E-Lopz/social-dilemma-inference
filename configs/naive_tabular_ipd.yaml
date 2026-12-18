@@ -23,6 +23,8 @@ train:
   critic_lr: 0.2
   entropy_coef: 0.0  # ours
   target_ema: 0.0  # ours: no separate target critic
+  critic_loss: mse  # ours: smallest at the mean target, which is what V is
+  critic_updates: 1  # paper, Algorithm 1
   batch_size: 2048  # paper, Table 1
   iterations: 400  # ours
   critic_warmup: 100  # ours

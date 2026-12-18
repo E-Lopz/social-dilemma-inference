@@ -31,6 +31,13 @@ To enter a new agent, the tournament only needs a `Player`: a name and a functio
 new agent of the shared interface (`reset`, `act`). To enter it from a config, add a builder to
 `PLAYER_KINDS` in `players.py`. Nothing else changes.
 
+Agents that `sdi/training/` trained enter with `kind: trained` and the folder of their saved run,
+such as `run: outputs/adalign_tabular/adalign_tabular_donation_game/seed0`. The tournament doesn't
+train them, so train them first. A run must have trained on the tournament's game, but it may have
+trained with other action errors than a table's, and the note under the table says which. A
+tabular policy plays its table, so its matches against fixed strategies are exact. A GRU policy is
+sampled.
+
 Each pair plays once and fills both of its cells, which assumes a symmetric game. A match's
 random numbers depend only on the seed and the two names, so adding a player changes no other
 cell.
