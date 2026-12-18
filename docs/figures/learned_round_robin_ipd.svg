@@ -1,0 +1,543 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1664" height="410" viewBox="0 0 1664 410">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;fill:#1f2328}
+.head{font-size:19px;font-weight:bold}.title{font-size:15px;font-weight:bold}
+.grp{font-size:12px;fill:#57606a;text-anchor:middle}.sep{stroke:#8c959f;stroke-width:1}
+.opp{font-size:11.5px}.row{font-size:13px;font-weight:bold;text-anchor:end;
+dominant-baseline:central}.val{font-size:11px;text-anchor:middle;dominant-baseline:central}
+.mean{font-size:12.5px;font-weight:bold;dominant-baseline:central}
+.best{fill:none;stroke:#d1242f;stroke-width:2.2}.cap{font-size:12px;fill:#57606a}
+</style>
+<text class="head" x="120" y="22">Learned filter and planner against the IPD field (rows: who plays; columns: opponent)</text>
+<text class="title" x="120" y="52">action-error rate 0.025</text>
+<text class="grp" x="281.0" y="74">listed</text>
+<line class="sep" x1="120" x2="440" y1="80" y2="80"/>
+<text class="grp" x="519.0" y="74">off-list</text>
+<line class="sep" x1="450" x2="586" y1="80" y2="80"/>
+<text class="grp" x="665.0" y="74">shift</text>
+<line class="sep" x1="596" x2="732" y1="80" y2="80"/>
+<text class="grp" x="788.0" y="74">learner</text>
+<line class="sep" x1="742" x2="832" y1="80" y2="80"/>
+<text class="grp" x="1095.0" y="74">held-out</text>
+<line class="sep" x1="842" x2="1346" y1="80" y2="80"/>
+<text class="grp" x="1471.0" y="74">candidates</text>
+<line class="sep" x1="1356" x2="1584" y1="80" y2="80"/>
+<text class="opp" transform="translate(147.0,140) rotate(-50)">AllC</text>
+<text class="opp" transform="translate(193.0,140) rotate(-50)">AllD</text>
+<text class="opp" transform="translate(239.0,140) rotate(-50)">GTFT</text>
+<text class="opp" transform="translate(285.0,140) rotate(-50)">WSLS</text>
+<text class="opp" transform="translate(331.0,140) rotate(-50)">TFT</text>
+<text class="opp" transform="translate(377.0,140) rotate(-50)">Forgiver</text>
+<text class="opp" transform="translate(423.0,140) rotate(-50)">Extort2</text>
+<text class="opp" transform="translate(477.0,140) rotate(-50)">Grim</text>
+<text class="opp" transform="translate(523.0,140) rotate(-50)">Random</text>
+<text class="opp" transform="translate(569.0,140) rotate(-50)">WaryToM</text>
+<text class="opp" transform="translate(623.0,140) rotate(-50)">Turncoat</text>
+<text class="opp" transform="translate(669.0,140) rotate(-50)">Repentant</text>
+<text class="opp" transform="translate(715.0,140) rotate(-50)">Sleeper</text>
+<text class="opp" transform="translate(769.0,140) rotate(-50)">Learner</text>
+<text class="opp" transform="translate(815.0,140) rotate(-50)">Myopic</text>
+<text class="opp" transform="translate(869.0,140) rotate(-50)">STFT</text>
+<text class="opp" transform="translate(915.0,140) rotate(-50)">Alternator</text>
+<text class="opp" transform="translate(961.0,140) rotate(-50)">Firm</text>
+<text class="opp" transform="translate(1007.0,140) rotate(-50)">MostlyC</text>
+<text class="opp" transform="translate(1053.0,140) rotate(-50)">Extort3</text>
+<text class="opp" transform="translate(1099.0,140) rotate(-50)">TrustingToM</text>
+<text class="opp" transform="translate(1145.0,140) rotate(-50)">Burnout</text>
+<text class="opp" transform="translate(1191.0,140) rotate(-50)">Convert</text>
+<text class="opp" transform="translate(1237.0,140) rotate(-50)">Defector15</text>
+<text class="opp" transform="translate(1283.0,140) rotate(-50)">SlowLearner</text>
+<text class="opp" transform="translate(1329.0,140) rotate(-50)">MaxEnt-EM-h</text>
+<text class="opp" transform="translate(1383.0,140) rotate(-50)">ToM</text>
+<text class="opp" transform="translate(1429.0,140) rotate(-50)">Caring</text>
+<text class="opp" transform="translate(1475.0,140) rotate(-50)">Robust</text>
+<text class="opp" transform="translate(1521.0,140) rotate(-50)">Reactive</text>
+<text class="opp" transform="translate(1567.0,140) rotate(-50)">Reactive-h</text>
+<text class="row" x="112" y="159.0">ToM</text>
+<rect x="120" y="144" width="44" height="28" fill="rgb(69,116,176)"/>
+<text class="val" x="142.0" y="159.0" fill="#ffffff">1.99</text>
+<rect x="166" y="144" width="44" height="28" fill="rgb(214,227,244)"/>
+<rect class="best" x="167" y="145" width="42" height="26"/>
+<text class="val" x="188.0" y="159.0" fill="#1f2328">0.03</text>
+<rect x="212" y="144" width="44" height="28" fill="rgb(73,119,178)"/>
+<text class="val" x="234.0" y="159.0" fill="#ffffff">1.94</text>
+<rect x="258" y="144" width="44" height="28" fill="rgb(99,139,190)"/>
+<text class="val" x="280.0" y="159.0" fill="#ffffff">1.59</text>
+<rect x="304" y="144" width="44" height="28" fill="rgb(127,160,203)"/>
+<text class="val" x="326.0" y="159.0" fill="#1f2328">1.21</text>
+<rect x="350" y="144" width="44" height="28" fill="rgb(88,131,185)"/>
+<text class="val" x="372.0" y="159.0" fill="#ffffff">1.73</text>
+<rect x="396" y="144" width="44" height="28" fill="rgb(202,217,238)"/>
+<text class="val" x="418.0" y="159.0" fill="#1f2328">0.20</text>
+<rect x="450" y="144" width="44" height="28" fill="rgb(161,187,219)"/>
+<text class="val" x="472.0" y="159.0" fill="#1f2328">0.74</text>
+<rect x="496" y="144" width="44" height="28" fill="rgb(116,152,198)"/>
+<rect class="best" x="497" y="145" width="42" height="26"/>
+<text class="val" x="518.0" y="159.0" fill="#1f2328">1.36</text>
+<rect x="542" y="144" width="44" height="28" fill="rgb(215,227,244)"/>
+<text class="val" x="564.0" y="159.0" fill="#1f2328">0.03</text>
+<rect x="596" y="144" width="44" height="28" fill="rgb(168,192,222)"/>
+<text class="val" x="618.0" y="159.0" fill="#1f2328">0.65</text>
+<rect x="642" y="144" width="44" height="28" fill="rgb(211,225,242)"/>
+<text class="val" x="664.0" y="159.0" fill="#1f2328">0.07</text>
+<rect x="688" y="144" width="44" height="28" fill="rgb(130,162,204)"/>
+<text class="val" x="710.0" y="159.0" fill="#1f2328">1.17</text>
+<rect x="742" y="144" width="44" height="28" fill="rgb(105,143,193)"/>
+<text class="val" x="764.0" y="159.0" fill="#ffffff">1.51</text>
+<rect x="788" y="144" width="44" height="28" fill="rgb(163,188,220)"/>
+<text class="val" x="810.0" y="159.0" fill="#1f2328">0.72</text>
+<rect x="842" y="144" width="44" height="28" fill="rgb(203,219,239)"/>
+<text class="val" x="864.0" y="159.0" fill="#1f2328">0.18</text>
+<rect x="888" y="144" width="44" height="28" fill="rgb(124,158,202)"/>
+<rect class="best" x="889" y="145" width="42" height="26"/>
+<text class="val" x="910.0" y="159.0" fill="#1f2328">1.25</text>
+<rect x="934" y="144" width="44" height="28" fill="rgb(158,184,218)"/>
+<rect class="best" x="935" y="145" width="42" height="26"/>
+<text class="val" x="956.0" y="159.0" fill="#1f2328">0.79</text>
+<rect x="980" y="144" width="44" height="28" fill="rgb(93,134,188)"/>
+<text class="val" x="1002.0" y="159.0" fill="#ffffff">1.66</text>
+<rect x="1026" y="144" width="44" height="28" fill="rgb(202,218,238)"/>
+<text class="val" x="1048.0" y="159.0" fill="#1f2328">0.20</text>
+<rect x="1072" y="144" width="44" height="28" fill="rgb(75,121,179)"/>
+<rect class="best" x="1073" y="145" width="42" height="26"/>
+<text class="val" x="1094.0" y="159.0" fill="#ffffff">1.91</text>
+<rect x="1118" y="144" width="44" height="28" fill="rgb(115,151,198)"/>
+<text class="val" x="1140.0" y="159.0" fill="#1f2328">1.37</text>
+<rect x="1164" y="144" width="44" height="28" fill="rgb(47,99,166)"/>
+<rect class="best" x="1165" y="145" width="42" height="26"/>
+<text class="val" x="1186.0" y="159.0" fill="#ffffff">2.29</text>
+<rect x="1210" y="144" width="44" height="28" fill="rgb(177,198,226)"/>
+<rect class="best" x="1211" y="145" width="42" height="26"/>
+<text class="val" x="1232.0" y="159.0" fill="#1f2328">0.54</text>
+<rect x="1256" y="144" width="44" height="28" fill="rgb(97,138,189)"/>
+<text class="val" x="1278.0" y="159.0" fill="#ffffff">1.61</text>
+<rect x="1302" y="144" width="44" height="28" fill="rgb(194,212,234)"/>
+<text class="val" x="1324.0" y="159.0" fill="#1f2328">0.30</text>
+<rect x="1356" y="144" width="44" height="28" fill="rgb(73,118,178)"/>
+<rect class="best" x="1357" y="145" width="42" height="26"/>
+<text class="val" x="1378.0" y="159.0" fill="#ffffff">1.95</text>
+<rect x="1402" y="144" width="44" height="28" fill="rgb(73,119,178)"/>
+<text class="val" x="1424.0" y="159.0" fill="#ffffff">1.94</text>
+<rect x="1448" y="144" width="44" height="28" fill="rgb(76,121,179)"/>
+<text class="val" x="1470.0" y="159.0" fill="#ffffff">1.90</text>
+<rect x="1494" y="144" width="44" height="28" fill="rgb(115,151,198)"/>
+<text class="val" x="1516.0" y="159.0" fill="#1f2328">1.37</text>
+<rect x="1540" y="144" width="44" height="28" fill="rgb(120,155,200)"/>
+<text class="val" x="1562.0" y="159.0" fill="#1f2328">1.30</text>
+<text class="mean" x="1600" y="159.0">1.146</text>
+<text class="row" x="112" y="189.0">exact, A-h prior</text>
+<rect x="120" y="174" width="44" height="28" fill="rgb(64,112,174)"/>
+<text class="val" x="142.0" y="189.0" fill="#ffffff">2.06</text>
+<rect x="166" y="174" width="44" height="28" fill="rgb(215,228,244)"/>
+<text class="val" x="188.0" y="189.0" fill="#1f2328">0.02</text>
+<rect x="212" y="174" width="44" height="28" fill="rgb(74,119,178)"/>
+<text class="val" x="234.0" y="189.0" fill="#ffffff">1.93</text>
+<rect x="258" y="174" width="44" height="28" fill="rgb(84,127,183)"/>
+<text class="val" x="280.0" y="189.0" fill="#ffffff">1.79</text>
+<rect x="304" y="174" width="44" height="28" fill="rgb(78,122,180)"/>
+<rect class="best" x="305" y="175" width="42" height="26"/>
+<text class="val" x="326.0" y="189.0" fill="#ffffff">1.88</text>
+<rect x="350" y="174" width="44" height="28" fill="rgb(77,122,180)"/>
+<text class="val" x="372.0" y="189.0" fill="#ffffff">1.89</text>
+<rect x="396" y="174" width="44" height="28" fill="rgb(179,200,227)"/>
+<text class="val" x="418.0" y="189.0" fill="#1f2328">0.51</text>
+<rect x="450" y="174" width="44" height="28" fill="rgb(165,189,221)"/>
+<text class="val" x="472.0" y="189.0" fill="#1f2328">0.70</text>
+<rect x="496" y="174" width="44" height="28" fill="rgb(123,157,201)"/>
+<text class="val" x="518.0" y="189.0" fill="#1f2328">1.27</text>
+<rect x="542" y="174" width="44" height="28" fill="rgb(198,214,236)"/>
+<text class="val" x="564.0" y="189.0" fill="#1f2328">0.26</text>
+<rect x="596" y="174" width="44" height="28" fill="rgb(162,187,219)"/>
+<rect class="best" x="597" y="175" width="42" height="26"/>
+<text class="val" x="618.0" y="189.0" fill="#1f2328">0.74</text>
+<rect x="642" y="174" width="44" height="28" fill="rgb(186,205,230)"/>
+<text class="val" x="664.0" y="189.0" fill="#1f2328">0.41</text>
+<rect x="688" y="174" width="44" height="28" fill="rgb(125,158,202)"/>
+<text class="val" x="710.0" y="189.0" fill="#1f2328">1.24</text>
+<rect x="742" y="174" width="44" height="28" fill="rgb(111,148,196)"/>
+<text class="val" x="764.0" y="189.0" fill="#ffffff">1.43</text>
+<rect x="788" y="174" width="44" height="28" fill="rgb(162,187,219)"/>
+<text class="val" x="810.0" y="189.0" fill="#1f2328">0.74</text>
+<rect x="842" y="174" width="44" height="28" fill="rgb(90,132,186)"/>
+<text class="val" x="864.0" y="189.0" fill="#ffffff">1.71</text>
+<rect x="888" y="174" width="44" height="28" fill="rgb(133,165,206)"/>
+<text class="val" x="910.0" y="189.0" fill="#1f2328">1.13</text>
+<rect x="934" y="174" width="44" height="28" fill="rgb(163,187,220)"/>
+<text class="val" x="956.0" y="189.0" fill="#1f2328">0.73</text>
+<rect x="980" y="174" width="44" height="28" fill="rgb(82,126,182)"/>
+<text class="val" x="1002.0" y="189.0" fill="#ffffff">1.81</text>
+<rect x="1026" y="174" width="44" height="28" fill="rgb(189,207,232)"/>
+<text class="val" x="1048.0" y="189.0" fill="#1f2328">0.38</text>
+<rect x="1072" y="174" width="44" height="28" fill="rgb(79,123,181)"/>
+<text class="val" x="1094.0" y="189.0" fill="#ffffff">1.86</text>
+<rect x="1118" y="174" width="44" height="28" fill="rgb(113,149,197)"/>
+<text class="val" x="1140.0" y="189.0" fill="#1f2328">1.40</text>
+<rect x="1164" y="174" width="44" height="28" fill="rgb(57,107,171)"/>
+<text class="val" x="1186.0" y="189.0" fill="#ffffff">2.15</text>
+<rect x="1210" y="174" width="44" height="28" fill="rgb(178,200,227)"/>
+<text class="val" x="1232.0" y="189.0" fill="#1f2328">0.52</text>
+<rect x="1256" y="174" width="44" height="28" fill="rgb(108,145,194)"/>
+<text class="val" x="1278.0" y="189.0" fill="#ffffff">1.47</text>
+<rect x="1302" y="174" width="44" height="28" fill="rgb(161,186,219)"/>
+<text class="val" x="1324.0" y="189.0" fill="#1f2328">0.75</text>
+<rect x="1356" y="174" width="44" height="28" fill="rgb(76,121,180)"/>
+<text class="val" x="1378.0" y="189.0" fill="#ffffff">1.90</text>
+<rect x="1402" y="174" width="44" height="28" fill="rgb(71,117,177)"/>
+<text class="val" x="1424.0" y="189.0" fill="#ffffff">1.97</text>
+<rect x="1448" y="174" width="44" height="28" fill="rgb(74,120,179)"/>
+<text class="val" x="1470.0" y="189.0" fill="#ffffff">1.92</text>
+<rect x="1494" y="174" width="44" height="28" fill="rgb(108,146,194)"/>
+<text class="val" x="1516.0" y="189.0" fill="#ffffff">1.47</text>
+<rect x="1540" y="174" width="44" height="28" fill="rgb(115,151,197)"/>
+<text class="val" x="1562.0" y="189.0" fill="#1f2328">1.38</text>
+<text class="mean" x="1600" y="189.0">1.272</text>
+<text class="row" x="112" y="219.0">learned, A-h prior</text>
+<rect x="120" y="204" width="44" height="28" fill="rgb(8,69,148)"/>
+<rect class="best" x="121" y="205" width="42" height="26"/>
+<text class="val" x="142.0" y="219.0" fill="#ffffff">2.82</text>
+<rect x="166" y="204" width="44" height="28" fill="rgb(218,230,245)"/>
+<text class="val" x="188.0" y="219.0" fill="#1f2328">-0.02</text>
+<rect x="212" y="204" width="44" height="28" fill="rgb(72,118,178)"/>
+<rect class="best" x="213" y="205" width="42" height="26"/>
+<text class="val" x="234.0" y="219.0" fill="#ffffff">1.95</text>
+<rect x="258" y="204" width="44" height="28" fill="rgb(111,148,196)"/>
+<text class="val" x="280.0" y="219.0" fill="#ffffff">1.43</text>
+<rect x="304" y="204" width="44" height="28" fill="rgb(88,130,185)"/>
+<text class="val" x="326.0" y="219.0" fill="#ffffff">1.74</text>
+<rect x="350" y="204" width="44" height="28" fill="rgb(88,131,185)"/>
+<text class="val" x="372.0" y="219.0" fill="#ffffff">1.73</text>
+<rect x="396" y="204" width="44" height="28" fill="rgb(192,210,233)"/>
+<text class="val" x="418.0" y="219.0" fill="#1f2328">0.33</text>
+<rect x="450" y="204" width="44" height="28" fill="rgb(213,226,243)"/>
+<text class="val" x="472.0" y="219.0" fill="#1f2328">0.05</text>
+<rect x="496" y="204" width="44" height="28" fill="rgb(131,163,205)"/>
+<text class="val" x="518.0" y="219.0" fill="#1f2328">1.16</text>
+<rect x="542" y="204" width="44" height="28" fill="rgb(80,124,182)"/>
+<rect class="best" x="543" y="205" width="42" height="26"/>
+<text class="val" x="564.0" y="219.0" fill="#ffffff">1.84</text>
+<rect x="596" y="204" width="44" height="28" fill="rgb(169,193,223)"/>
+<text class="val" x="618.0" y="219.0" fill="#1f2328">0.64</text>
+<rect x="642" y="204" width="44" height="28" fill="rgb(210,224,242)"/>
+<text class="val" x="664.0" y="219.0" fill="#1f2328">0.08</text>
+<rect x="688" y="204" width="44" height="28" fill="rgb(88,130,185)"/>
+<rect class="best" x="689" y="205" width="42" height="26"/>
+<text class="val" x="710.0" y="219.0" fill="#ffffff">1.74</text>
+<rect x="742" y="204" width="44" height="28" fill="rgb(152,179,215)"/>
+<text class="val" x="764.0" y="219.0" fill="#1f2328">0.87</text>
+<rect x="788" y="204" width="44" height="28" fill="rgb(155,181,216)"/>
+<rect class="best" x="789" y="205" width="42" height="26"/>
+<text class="val" x="810.0" y="219.0" fill="#1f2328">0.84</text>
+<rect x="842" y="204" width="44" height="28" fill="rgb(104,142,192)"/>
+<text class="val" x="864.0" y="219.0" fill="#ffffff">1.52</text>
+<rect x="888" y="204" width="44" height="28" fill="rgb(143,172,210)"/>
+<text class="val" x="910.0" y="219.0" fill="#1f2328">1.00</text>
+<rect x="934" y="204" width="44" height="28" fill="rgb(213,226,243)"/>
+<text class="val" x="956.0" y="219.0" fill="#1f2328">0.04</text>
+<rect x="980" y="204" width="44" height="28" fill="rgb(67,114,175)"/>
+<rect class="best" x="981" y="205" width="42" height="26"/>
+<text class="val" x="1002.0" y="219.0" fill="#ffffff">2.02</text>
+<rect x="1026" y="204" width="44" height="28" fill="rgb(198,215,236)"/>
+<text class="val" x="1048.0" y="219.0" fill="#1f2328">0.25</text>
+<rect x="1072" y="204" width="44" height="28" fill="rgb(183,203,229)"/>
+<text class="val" x="1094.0" y="219.0" fill="#1f2328">0.45</text>
+<rect x="1118" y="204" width="44" height="28" fill="rgb(112,148,196)"/>
+<text class="val" x="1140.0" y="219.0" fill="#ffffff">1.42</text>
+<rect x="1164" y="204" width="44" height="28" fill="rgb(56,106,170)"/>
+<text class="val" x="1186.0" y="219.0" fill="#ffffff">2.17</text>
+<rect x="1210" y="204" width="44" height="28" fill="rgb(192,210,233)"/>
+<text class="val" x="1232.0" y="219.0" fill="#1f2328">0.33</text>
+<rect x="1256" y="204" width="44" height="28" fill="rgb(154,181,216)"/>
+<text class="val" x="1278.0" y="219.0" fill="#1f2328">0.84</text>
+<rect x="1302" y="204" width="44" height="28" fill="rgb(169,192,223)"/>
+<text class="val" x="1324.0" y="219.0" fill="#1f2328">0.64</text>
+<rect x="1356" y="204" width="44" height="28" fill="rgb(84,128,183)"/>
+<text class="val" x="1378.0" y="219.0" fill="#ffffff">1.79</text>
+<rect x="1402" y="204" width="44" height="28" fill="rgb(65,112,174)"/>
+<rect class="best" x="1403" y="205" width="42" height="26"/>
+<text class="val" x="1424.0" y="219.0" fill="#ffffff">2.06</text>
+<rect x="1448" y="204" width="44" height="28" fill="rgb(85,128,184)"/>
+<text class="val" x="1470.0" y="219.0" fill="#ffffff">1.78</text>
+<rect x="1494" y="204" width="44" height="28" fill="rgb(209,223,241)"/>
+<text class="val" x="1516.0" y="219.0" fill="#1f2328">0.11</text>
+<rect x="1540" y="204" width="44" height="28" fill="rgb(202,218,238)"/>
+<text class="val" x="1562.0" y="219.0" fill="#1f2328">0.19</text>
+<text class="mean" x="1600" y="219.0">1.091</text>
+<text class="row" x="112" y="249.0">learned, short</text>
+<rect x="120" y="234" width="44" height="28" fill="rgb(70,116,177)"/>
+<text class="val" x="142.0" y="249.0" fill="#ffffff">1.98</text>
+<rect x="166" y="234" width="44" height="28" fill="rgb(214,227,244)"/>
+<rect class="best" x="167" y="235" width="42" height="26"/>
+<text class="val" x="188.0" y="249.0" fill="#1f2328">0.03</text>
+<rect x="212" y="234" width="44" height="28" fill="rgb(74,119,178)"/>
+<text class="val" x="234.0" y="249.0" fill="#ffffff">1.93</text>
+<rect x="258" y="234" width="44" height="28" fill="rgb(86,129,184)"/>
+<text class="val" x="280.0" y="249.0" fill="#ffffff">1.76</text>
+<rect x="304" y="234" width="44" height="28" fill="rgb(80,124,181)"/>
+<text class="val" x="326.0" y="249.0" fill="#ffffff">1.85</text>
+<rect x="350" y="234" width="44" height="28" fill="rgb(78,123,181)"/>
+<text class="val" x="372.0" y="249.0" fill="#ffffff">1.87</text>
+<rect x="396" y="234" width="44" height="28" fill="rgb(195,212,235)"/>
+<text class="val" x="418.0" y="249.0" fill="#1f2328">0.29</text>
+<rect x="450" y="234" width="44" height="28" fill="rgb(162,187,219)"/>
+<text class="val" x="472.0" y="249.0" fill="#1f2328">0.74</text>
+<rect x="496" y="234" width="44" height="28" fill="rgb(128,161,204)"/>
+<text class="val" x="518.0" y="249.0" fill="#1f2328">1.20</text>
+<rect x="542" y="234" width="44" height="28" fill="rgb(209,223,241)"/>
+<text class="val" x="564.0" y="249.0" fill="#1f2328">0.10</text>
+<rect x="596" y="234" width="44" height="28" fill="rgb(162,187,219)"/>
+<rect class="best" x="597" y="235" width="42" height="26"/>
+<text class="val" x="618.0" y="249.0" fill="#1f2328">0.74</text>
+<rect x="642" y="234" width="44" height="28" fill="rgb(193,210,233)"/>
+<text class="val" x="664.0" y="249.0" fill="#1f2328">0.32</text>
+<rect x="688" y="234" width="44" height="28" fill="rgb(128,161,203)"/>
+<text class="val" x="710.0" y="249.0" fill="#1f2328">1.20</text>
+<rect x="742" y="234" width="44" height="28" fill="rgb(101,141,191)"/>
+<text class="val" x="764.0" y="249.0" fill="#ffffff">1.56</text>
+<rect x="788" y="234" width="44" height="28" fill="rgb(163,188,220)"/>
+<text class="val" x="810.0" y="249.0" fill="#1f2328">0.73</text>
+<rect x="842" y="234" width="44" height="28" fill="rgb(96,137,189)"/>
+<text class="val" x="864.0" y="249.0" fill="#ffffff">1.63</text>
+<rect x="888" y="234" width="44" height="28" fill="rgb(146,175,212)"/>
+<text class="val" x="910.0" y="249.0" fill="#1f2328">0.95</text>
+<rect x="934" y="234" width="44" height="28" fill="rgb(165,190,221)"/>
+<text class="val" x="956.0" y="249.0" fill="#1f2328">0.69</text>
+<rect x="980" y="234" width="44" height="28" fill="rgb(90,132,186)"/>
+<text class="val" x="1002.0" y="249.0" fill="#ffffff">1.71</text>
+<rect x="1026" y="234" width="44" height="28" fill="rgb(201,217,238)"/>
+<text class="val" x="1048.0" y="249.0" fill="#1f2328">0.20</text>
+<rect x="1072" y="234" width="44" height="28" fill="rgb(77,122,180)"/>
+<text class="val" x="1094.0" y="249.0" fill="#ffffff">1.88</text>
+<rect x="1118" y="234" width="44" height="28" fill="rgb(107,145,194)"/>
+<rect class="best" x="1119" y="235" width="42" height="26"/>
+<text class="val" x="1140.0" y="249.0" fill="#ffffff">1.48</text>
+<rect x="1164" y="234" width="44" height="28" fill="rgb(70,117,177)"/>
+<text class="val" x="1186.0" y="249.0" fill="#ffffff">1.98</text>
+<rect x="1210" y="234" width="44" height="28" fill="rgb(178,199,227)"/>
+<text class="val" x="1232.0" y="249.0" fill="#1f2328">0.53</text>
+<rect x="1256" y="234" width="44" height="28" fill="rgb(92,133,187)"/>
+<text class="val" x="1278.0" y="249.0" fill="#ffffff">1.68</text>
+<rect x="1302" y="234" width="44" height="28" fill="rgb(184,204,229)"/>
+<text class="val" x="1324.0" y="249.0" fill="#1f2328">0.44</text>
+<rect x="1356" y="234" width="44" height="28" fill="rgb(79,123,181)"/>
+<text class="val" x="1378.0" y="249.0" fill="#ffffff">1.86</text>
+<rect x="1402" y="234" width="44" height="28" fill="rgb(73,119,178)"/>
+<text class="val" x="1424.0" y="249.0" fill="#ffffff">1.94</text>
+<rect x="1448" y="234" width="44" height="28" fill="rgb(79,123,181)"/>
+<text class="val" x="1470.0" y="249.0" fill="#ffffff">1.87</text>
+<rect x="1494" y="234" width="44" height="28" fill="rgb(99,139,190)"/>
+<text class="val" x="1516.0" y="249.0" fill="#ffffff">1.59</text>
+<rect x="1540" y="234" width="44" height="28" fill="rgb(111,148,196)"/>
+<text class="val" x="1562.0" y="249.0" fill="#ffffff">1.42</text>
+<text class="mean" x="1600" y="249.0">1.231</text>
+<text class="row" x="112" y="279.0">learned, no mem</text>
+<rect x="120" y="264" width="44" height="28" fill="rgb(66,114,175)"/>
+<text class="val" x="142.0" y="279.0" fill="#ffffff">2.03</text>
+<rect x="166" y="264" width="44" height="28" fill="rgb(239,246,255)"/>
+<text class="val" x="188.0" y="279.0" fill="#1f2328">-0.30</text>
+<rect x="212" y="264" width="44" height="28" fill="rgb(73,118,178)"/>
+<text class="val" x="234.0" y="279.0" fill="#ffffff">1.95</text>
+<rect x="258" y="264" width="44" height="28" fill="rgb(85,128,184)"/>
+<text class="val" x="280.0" y="279.0" fill="#ffffff">1.78</text>
+<rect x="304" y="264" width="44" height="28" fill="rgb(116,151,198)"/>
+<text class="val" x="326.0" y="279.0" fill="#1f2328">1.37</text>
+<rect x="350" y="264" width="44" height="28" fill="rgb(98,138,189)"/>
+<text class="val" x="372.0" y="279.0" fill="#ffffff">1.61</text>
+<rect x="396" y="264" width="44" height="28" fill="rgb(168,191,222)"/>
+<text class="val" x="418.0" y="279.0" fill="#1f2328">0.66</text>
+<rect x="450" y="264" width="44" height="28" fill="rgb(166,190,221)"/>
+<text class="val" x="472.0" y="279.0" fill="#1f2328">0.69</text>
+<rect x="496" y="264" width="44" height="28" fill="rgb(145,174,211)"/>
+<text class="val" x="518.0" y="279.0" fill="#1f2328">0.97</text>
+<rect x="542" y="264" width="44" height="28" fill="rgb(235,243,253)"/>
+<text class="val" x="564.0" y="279.0" fill="#1f2328">-0.25</text>
+<rect x="596" y="264" width="44" height="28" fill="rgb(175,197,226)"/>
+<text class="val" x="618.0" y="279.0" fill="#1f2328">0.56</text>
+<rect x="642" y="264" width="44" height="28" fill="rgb(191,209,233)"/>
+<text class="val" x="664.0" y="279.0" fill="#1f2328">0.35</text>
+<rect x="688" y="264" width="44" height="28" fill="rgb(130,163,205)"/>
+<text class="val" x="710.0" y="279.0" fill="#1f2328">1.17</text>
+<rect x="742" y="264" width="44" height="28" fill="rgb(96,136,189)"/>
+<rect class="best" x="743" y="265" width="42" height="26"/>
+<text class="val" x="764.0" y="279.0" fill="#ffffff">1.63</text>
+<rect x="788" y="264" width="44" height="28" fill="rgb(172,195,224)"/>
+<text class="val" x="810.0" y="279.0" fill="#1f2328">0.60</text>
+<rect x="842" y="264" width="44" height="28" fill="rgb(136,167,207)"/>
+<text class="val" x="864.0" y="279.0" fill="#1f2328">1.09</text>
+<rect x="888" y="264" width="44" height="28" fill="rgb(136,167,207)"/>
+<text class="val" x="910.0" y="279.0" fill="#1f2328">1.09</text>
+<rect x="934" y="264" width="44" height="28" fill="rgb(164,189,220)"/>
+<text class="val" x="956.0" y="279.0" fill="#1f2328">0.71</text>
+<rect x="980" y="264" width="44" height="28" fill="rgb(93,134,188)"/>
+<text class="val" x="1002.0" y="279.0" fill="#ffffff">1.67</text>
+<rect x="1026" y="264" width="44" height="28" fill="rgb(182,202,229)"/>
+<rect class="best" x="1027" y="265" width="42" height="26"/>
+<text class="val" x="1048.0" y="279.0" fill="#1f2328">0.47</text>
+<rect x="1072" y="264" width="44" height="28" fill="rgb(131,163,205)"/>
+<text class="val" x="1094.0" y="279.0" fill="#1f2328">1.16</text>
+<rect x="1118" y="264" width="44" height="28" fill="rgb(114,150,197)"/>
+<text class="val" x="1140.0" y="279.0" fill="#1f2328">1.39</text>
+<rect x="1164" y="264" width="44" height="28" fill="rgb(102,141,192)"/>
+<text class="val" x="1186.0" y="279.0" fill="#ffffff">1.55</text>
+<rect x="1210" y="264" width="44" height="28" fill="rgb(188,207,232)"/>
+<text class="val" x="1232.0" y="279.0" fill="#1f2328">0.38</text>
+<rect x="1256" y="264" width="44" height="28" fill="rgb(86,129,184)"/>
+<rect class="best" x="1257" y="265" width="42" height="26"/>
+<text class="val" x="1278.0" y="279.0" fill="#ffffff">1.76</text>
+<rect x="1302" y="264" width="44" height="28" fill="rgb(95,136,188)"/>
+<rect class="best" x="1303" y="265" width="42" height="26"/>
+<text class="val" x="1324.0" y="279.0" fill="#ffffff">1.64</text>
+<rect x="1356" y="264" width="44" height="28" fill="rgb(140,170,209)"/>
+<text class="val" x="1378.0" y="279.0" fill="#1f2328">1.03</text>
+<rect x="1402" y="264" width="44" height="28" fill="rgb(72,118,178)"/>
+<text class="val" x="1424.0" y="279.0" fill="#ffffff">1.95</text>
+<rect x="1448" y="264" width="44" height="28" fill="rgb(74,119,178)"/>
+<rect class="best" x="1449" y="265" width="42" height="26"/>
+<text class="val" x="1470.0" y="279.0" fill="#ffffff">1.93</text>
+<rect x="1494" y="264" width="44" height="28" fill="rgb(73,119,178)"/>
+<rect class="best" x="1495" y="265" width="42" height="26"/>
+<text class="val" x="1516.0" y="279.0" fill="#ffffff">1.94</text>
+<rect x="1540" y="264" width="44" height="28" fill="rgb(77,122,180)"/>
+<rect class="best" x="1541" y="265" width="42" height="26"/>
+<text class="val" x="1562.0" y="279.0" fill="#ffffff">1.89</text>
+<text class="mean" x="1600" y="279.0">1.176</text>
+<text class="row" x="112" y="309.0">exact, EM prior</text>
+<rect x="120" y="294" width="44" height="28" fill="rgb(59,108,172)"/>
+<text class="val" x="142.0" y="309.0" fill="#ffffff">2.13</text>
+<rect x="166" y="294" width="44" height="28" fill="rgb(216,228,244)"/>
+<text class="val" x="188.0" y="309.0" fill="#1f2328">0.01</text>
+<rect x="212" y="294" width="44" height="28" fill="rgb(72,118,178)"/>
+<rect class="best" x="213" y="295" width="42" height="26"/>
+<text class="val" x="234.0" y="309.0" fill="#ffffff">1.95</text>
+<rect x="258" y="294" width="44" height="28" fill="rgb(82,126,182)"/>
+<rect class="best" x="259" y="295" width="42" height="26"/>
+<text class="val" x="280.0" y="309.0" fill="#ffffff">1.82</text>
+<rect x="304" y="294" width="44" height="28" fill="rgb(78,123,180)"/>
+<rect class="best" x="305" y="295" width="42" height="26"/>
+<text class="val" x="326.0" y="309.0" fill="#ffffff">1.88</text>
+<rect x="350" y="294" width="44" height="28" fill="rgb(76,121,179)"/>
+<rect class="best" x="351" y="295" width="42" height="26"/>
+<text class="val" x="372.0" y="309.0" fill="#ffffff">1.90</text>
+<rect x="396" y="294" width="44" height="28" fill="rgb(173,195,224)"/>
+<text class="val" x="418.0" y="309.0" fill="#1f2328">0.59</text>
+<rect x="450" y="294" width="44" height="28" fill="rgb(159,185,218)"/>
+<text class="val" x="472.0" y="309.0" fill="#1f2328">0.78</text>
+<rect x="496" y="294" width="44" height="28" fill="rgb(121,156,200)"/>
+<text class="val" x="518.0" y="309.0" fill="#1f2328">1.29</text>
+<rect x="542" y="294" width="44" height="28" fill="rgb(212,225,243)"/>
+<text class="val" x="564.0" y="309.0" fill="#1f2328">0.06</text>
+<rect x="596" y="294" width="44" height="28" fill="rgb(162,187,220)"/>
+<text class="val" x="618.0" y="309.0" fill="#1f2328">0.73</text>
+<rect x="642" y="294" width="44" height="28" fill="rgb(180,201,228)"/>
+<text class="val" x="664.0" y="309.0" fill="#1f2328">0.49</text>
+<rect x="688" y="294" width="44" height="28" fill="rgb(125,159,202)"/>
+<text class="val" x="710.0" y="309.0" fill="#1f2328">1.24</text>
+<rect x="742" y="294" width="44" height="28" fill="rgb(104,143,193)"/>
+<text class="val" x="764.0" y="309.0" fill="#ffffff">1.52</text>
+<rect x="788" y="294" width="44" height="28" fill="rgb(162,187,219)"/>
+<text class="val" x="810.0" y="309.0" fill="#1f2328">0.74</text>
+<rect x="842" y="294" width="44" height="28" fill="rgb(86,129,184)"/>
+<rect class="best" x="843" y="295" width="42" height="26"/>
+<text class="val" x="864.0" y="309.0" fill="#ffffff">1.77</text>
+<rect x="888" y="294" width="44" height="28" fill="rgb(132,164,205)"/>
+<text class="val" x="910.0" y="309.0" fill="#1f2328">1.14</text>
+<rect x="934" y="294" width="44" height="28" fill="rgb(161,186,219)"/>
+<text class="val" x="956.0" y="309.0" fill="#1f2328">0.75</text>
+<rect x="980" y="294" width="44" height="28" fill="rgb(73,119,178)"/>
+<text class="val" x="1002.0" y="309.0" fill="#ffffff">1.94</text>
+<rect x="1026" y="294" width="44" height="28" fill="rgb(188,207,231)"/>
+<text class="val" x="1048.0" y="309.0" fill="#1f2328">0.38</text>
+<rect x="1072" y="294" width="44" height="28" fill="rgb(89,131,185)"/>
+<text class="val" x="1094.0" y="309.0" fill="#ffffff">1.73</text>
+<rect x="1118" y="294" width="44" height="28" fill="rgb(114,150,197)"/>
+<text class="val" x="1140.0" y="309.0" fill="#1f2328">1.39</text>
+<rect x="1164" y="294" width="44" height="28" fill="rgb(55,105,170)"/>
+<text class="val" x="1186.0" y="309.0" fill="#ffffff">2.19</text>
+<rect x="1210" y="294" width="44" height="28" fill="rgb(177,199,226)"/>
+<rect class="best" x="1211" y="295" width="42" height="26"/>
+<text class="val" x="1232.0" y="309.0" fill="#1f2328">0.53</text>
+<rect x="1256" y="294" width="44" height="28" fill="rgb(98,138,190)"/>
+<text class="val" x="1278.0" y="309.0" fill="#ffffff">1.61</text>
+<rect x="1302" y="294" width="44" height="28" fill="rgb(183,203,229)"/>
+<text class="val" x="1324.0" y="309.0" fill="#1f2328">0.45</text>
+<rect x="1356" y="294" width="44" height="28" fill="rgb(75,120,179)"/>
+<text class="val" x="1378.0" y="309.0" fill="#ffffff">1.92</text>
+<rect x="1402" y="294" width="44" height="28" fill="rgb(72,118,178)"/>
+<text class="val" x="1424.0" y="309.0" fill="#ffffff">1.95</text>
+<rect x="1448" y="294" width="44" height="28" fill="rgb(76,121,180)"/>
+<text class="val" x="1470.0" y="309.0" fill="#ffffff">1.90</text>
+<rect x="1494" y="294" width="44" height="28" fill="rgb(120,155,200)"/>
+<text class="val" x="1516.0" y="309.0" fill="#1f2328">1.31</text>
+<rect x="1540" y="294" width="44" height="28" fill="rgb(131,163,205)"/>
+<text class="val" x="1562.0" y="309.0" fill="#1f2328">1.16</text>
+<text class="mean" x="1600" y="309.0">1.266</text>
+<text class="row" x="112" y="339.0">learned, EM prior</text>
+<rect x="120" y="324" width="44" height="28" fill="rgb(63,111,174)"/>
+<text class="val" x="142.0" y="339.0" fill="#ffffff">2.07</text>
+<rect x="166" y="324" width="44" height="28" fill="rgb(219,231,246)"/>
+<text class="val" x="188.0" y="339.0" fill="#1f2328">-0.04</text>
+<rect x="212" y="324" width="44" height="28" fill="rgb(73,119,178)"/>
+<text class="val" x="234.0" y="339.0" fill="#ffffff">1.94</text>
+<rect x="258" y="324" width="44" height="28" fill="rgb(85,128,184)"/>
+<text class="val" x="280.0" y="339.0" fill="#ffffff">1.78</text>
+<rect x="304" y="324" width="44" height="28" fill="rgb(80,124,181)"/>
+<text class="val" x="326.0" y="339.0" fill="#ffffff">1.85</text>
+<rect x="350" y="324" width="44" height="28" fill="rgb(78,123,181)"/>
+<text class="val" x="372.0" y="339.0" fill="#ffffff">1.87</text>
+<rect x="396" y="324" width="44" height="28" fill="rgb(167,191,222)"/>
+<rect class="best" x="397" y="325" width="42" height="26"/>
+<text class="val" x="418.0" y="339.0" fill="#1f2328">0.67</text>
+<rect x="450" y="324" width="44" height="28" fill="rgb(158,184,218)"/>
+<rect class="best" x="451" y="325" width="42" height="26"/>
+<text class="val" x="472.0" y="339.0" fill="#1f2328">0.79</text>
+<rect x="496" y="324" width="44" height="28" fill="rgb(138,169,208)"/>
+<text class="val" x="518.0" y="339.0" fill="#1f2328">1.06</text>
+<rect x="542" y="324" width="44" height="28" fill="rgb(215,228,244)"/>
+<text class="val" x="564.0" y="339.0" fill="#1f2328">0.02</text>
+<rect x="596" y="324" width="44" height="28" fill="rgb(164,188,220)"/>
+<text class="val" x="618.0" y="339.0" fill="#1f2328">0.72</text>
+<rect x="642" y="324" width="44" height="28" fill="rgb(170,193,223)"/>
+<rect class="best" x="643" y="325" width="42" height="26"/>
+<text class="val" x="664.0" y="339.0" fill="#1f2328">0.63</text>
+<rect x="688" y="324" width="44" height="28" fill="rgb(129,162,204)"/>
+<text class="val" x="710.0" y="339.0" fill="#1f2328">1.18</text>
+<rect x="742" y="324" width="44" height="28" fill="rgb(105,143,193)"/>
+<text class="val" x="764.0" y="339.0" fill="#ffffff">1.51</text>
+<rect x="788" y="324" width="44" height="28" fill="rgb(163,188,220)"/>
+<text class="val" x="810.0" y="339.0" fill="#1f2328">0.73</text>
+<rect x="842" y="324" width="44" height="28" fill="rgb(88,130,185)"/>
+<text class="val" x="864.0" y="339.0" fill="#ffffff">1.74</text>
+<rect x="888" y="324" width="44" height="28" fill="rgb(145,174,211)"/>
+<text class="val" x="910.0" y="339.0" fill="#1f2328">0.97</text>
+<rect x="934" y="324" width="44" height="28" fill="rgb(162,187,219)"/>
+<text class="val" x="956.0" y="339.0" fill="#1f2328">0.74</text>
+<rect x="980" y="324" width="44" height="28" fill="rgb(88,130,185)"/>
+<text class="val" x="1002.0" y="339.0" fill="#ffffff">1.74</text>
+<rect x="1026" y="324" width="44" height="28" fill="rgb(184,204,229)"/>
+<text class="val" x="1048.0" y="339.0" fill="#1f2328">0.44</text>
+<rect x="1072" y="324" width="44" height="28" fill="rgb(79,123,181)"/>
+<text class="val" x="1094.0" y="339.0" fill="#ffffff">1.86</text>
+<rect x="1118" y="324" width="44" height="28" fill="rgb(112,149,196)"/>
+<text class="val" x="1140.0" y="339.0" fill="#1f2328">1.41</text>
+<rect x="1164" y="324" width="44" height="28" fill="rgb(59,108,172)"/>
+<text class="val" x="1186.0" y="339.0" fill="#ffffff">2.13</text>
+<rect x="1210" y="324" width="44" height="28" fill="rgb(179,200,227)"/>
+<text class="val" x="1232.0" y="339.0" fill="#1f2328">0.51</text>
+<rect x="1256" y="324" width="44" height="28" fill="rgb(89,131,186)"/>
+<text class="val" x="1278.0" y="339.0" fill="#ffffff">1.72</text>
+<rect x="1302" y="324" width="44" height="28" fill="rgb(202,218,238)"/>
+<text class="val" x="1324.0" y="339.0" fill="#1f2328">0.19</text>
+<rect x="1356" y="324" width="44" height="28" fill="rgb(75,121,179)"/>
+<text class="val" x="1378.0" y="339.0" fill="#ffffff">1.91</text>
+<rect x="1402" y="324" width="44" height="28" fill="rgb(72,118,178)"/>
+<text class="val" x="1424.0" y="339.0" fill="#ffffff">1.96</text>
+<rect x="1448" y="324" width="44" height="28" fill="rgb(76,121,180)"/>
+<text class="val" x="1470.0" y="339.0" fill="#ffffff">1.90</text>
+<rect x="1494" y="324" width="44" height="28" fill="rgb(131,163,205)"/>
+<text class="val" x="1516.0" y="339.0" fill="#1f2328">1.15</text>
+<rect x="1540" y="324" width="44" height="28" fill="rgb(131,163,205)"/>
+<text class="val" x="1562.0" y="339.0" fill="#1f2328">1.15</text>
+<text class="mean" x="1600" y="339.0">1.235</text>
+<text class="grp" x="1620" y="74">mean</text>
+<text class="cap" x="120" y="394">Mean score per round over the seeds (row player's payoff). Outlined: the best design against that opponent. Same colour scale in every panel (-0.30 to 2.82).</text>
+</svg>
