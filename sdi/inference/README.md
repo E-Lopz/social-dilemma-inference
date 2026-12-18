@@ -94,6 +94,10 @@ games only.
 - **Two guards against a wrong model.** `StrangerType` is for opponents like nothing on the
   list. `if_returned` counts the partner's payoff only when it cooperates, because a friend
   that does not trust us yet looks exactly like one that never will.
+- **When moves are not seen, only evidence about them: `Planner.update_soft`.** In the Coin
+  Game the planner's actions are behaviours, and a board move only says how likely each
+  behaviour was. The filter becomes b'(k) ∝ b(k) Σ_x p_k(x) e(x); each type needs an
+  `update_soft`. `CoinReciprocatorType` (`sdi/agents/tom_type.py`) is the Coin Game's ToM.
 
     uv run python scripts/compare_goals.py --config configs/compare_goals_ipd.yaml
     uv run python scripts/compare_goals.py --config configs/compare_priors_ipd.yaml

@@ -85,6 +85,15 @@ class TableType:
     ) -> np.ndarray:
         return memory
 
+    def update_soft(
+        self,
+        memory: np.ndarray,
+        state: np.ndarray,
+        next_state: np.ndarray,
+        evidence: np.ndarray,
+    ) -> np.ndarray:
+        return memory
+
 
 class GrimType:
     """Cooperates until we defect once, then intends to defect forever.
@@ -176,3 +185,18 @@ class StrangerType:
         self, memory: np.ndarray, state: np.ndarray, next_state: np.ndarray
     ) -> np.ndarray:
         return self._learner.update(memory, state, self._theirs[next_state])
+
+    def update_soft(
+        self,
+        memory: np.ndarray,
+        state: np.ndarray,
+        next_state: np.ndarray,
+        evidence: np.ndarray,
+    ) -> np.ndarray:
+        """Count the opponent's move only when the evidence clearly says which it was
+        (one move at least twice as likely as the other); see ``Planner.update_soft``."""
+        theirs = evidence[:, 1]
+        clear = theirs.max(axis=1) >= 2 * theirs.min(axis=1)
+        counted = self._learner.update(memory, state, theirs.argmax(axis=1))
+        clear = clear.reshape(-1, *[1] * (memory.ndim - 1))
+        return np.where(clear, counted, memory)

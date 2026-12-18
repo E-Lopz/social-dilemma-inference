@@ -212,6 +212,15 @@ class Planner:
         alpha: temperature.
         depth: rounds planned ahead. Nothing after them counts.
         if_returned: as in ``plan``.
+        hazard: chance per round that the opponent becomes a new type, drawn from the
+            prior. The filter is then the forward pass of an HMM over the type, with
+            transition (1 - h) I + h 1 prior^T (Rabiner 1989; course lecture 15):
+
+                b'(k) = (1 - h) Bayes(b)(k) + h prior(k).
+
+            Types keep their memories through a change (an approximation: a new ToM
+            partner would start its belief afresh). The plan still assumes no change in
+            the next ``depth`` rounds. 0, the default, is the plain filter.
     """
 
     def __init__(
@@ -224,9 +233,13 @@ class Planner:
         alpha: float,
         depth: int,
         if_returned: bool = False,
+        hazard: float = 0.0,
     ) -> None:
         if depth < 1:
             raise ValueError(f"depth must be at least 1, got {depth}")
+        if not 0 <= hazard < 1:
+            raise ValueError(f"hazard must be in [0, 1), got {hazard}")
+        self.hazard = hazard
         self.env = env
         self.types = types
         self.care = care
@@ -236,6 +249,16 @@ class Planner:
         self._log_prior = log_prior(prior, len(types))
         starts = [k.start(1) for k in types]
         self._kinds = [(m.shape[1:], m.dtype) for m in starts]
+
+    def _step(self, log_belief: np.ndarray, said: np.ndarray) -> np.ndarray:
+        """Bayes' rule, then a change of type with probability ``hazard``."""
+        log_belief = filter_step(log_belief, said)
+        if self.hazard == 0:
+            return log_belief
+        mixed = (1 - self.hazard) * np.exp(log_belief) + self.hazard * np.exp(
+            self._log_prior
+        )
+        return np.log(mixed)
 
     def _join(self, t: int, log_belief: np.ndarray, memories) -> np.ndarray:
         n = len(log_belief)
@@ -282,7 +305,42 @@ class Planner:
             k.update(m, state, next_state)
             for k, m in zip(self.types, memories, strict=True)
         ]
-        return self._join(t + 1, filter_step(log_belief, said), memories)
+        return self._join(t + 1, self._step(log_belief, said), memories)
+
+    def update_soft(
+        self,
+        memory: np.ndarray,
+        state: np.ndarray,
+        next_state: np.ndarray,
+        evidence: np.ndarray,
+    ) -> np.ndarray:
+        """One step of the filter when moves are not seen, only evidence about them.
+
+        For games played through two behaviours (the Coin Game): ``evidence[game,
+        player, x]`` is the likelihood of what was seen if ``player`` intended move
+        ``x`` of the matrix game. The filter is then
+
+            b'(k) ∝ b(k) Σ_x p_k(x | memory) evidence[1, x],
+
+        with p_k the type's prediction of its executed move. That prediction already
+        has the model's action errors, and the evidence has the real game's, so errors
+        count twice: a slightly more forgiving filter. ``next_state`` is the most
+        likely executed state; types read it as in ``update``. Every type needs an
+        ``update_soft`` method with these arguments.
+        """
+        t, log_belief, memories = self._split(memory)
+        said = np.stack(
+            [
+                np.einsum("gx,gx->g", k.predict(m, state), evidence[:, 1])
+                for k, m in zip(self.types, memories, strict=True)
+            ],
+            axis=1,
+        )
+        memories = [
+            k.update_soft(m, state, next_state, evidence)  # ty: ignore[missing-attribute]
+            for k, m in zip(self.types, memories, strict=True)
+        ]
+        return self._join(t + 1, self._step(log_belief, said), memories)
 
     def policy(self, memory: np.ndarray, state: np.ndarray) -> np.ndarray:
         """``pi[game, a]``, its intended move now. Games with the same past are planned
