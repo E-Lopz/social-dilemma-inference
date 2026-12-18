@@ -58,12 +58,16 @@ players:
     rho: 1.0
     aspiration: 0.0
     grid: *grid
-  # Tuned trust (kappa* from experiment 3, EM prior): fill in kappa and uncomment.
-  # Ours-EM-tuned:
-  #   kind: maxent_reputation
-  #   alpha: 0.1
-  #   kappa: 0.0  # kappa*, the best on the eps = 0.05 field average of experiment 3
-  #   rho: 1.0
-  #   aspiration: 0.0
-  #   grid: *grid
-  #   prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
+  # Tuned trust: experiment 3 (outputs/maxent_reputation/trust/maxent_trust/seed0) gave
+  # kappa* = 0, the honest agent, so Ours-EM is also the tuned agent and no separate entry is
+  # needed. An optimistic agent instead (ours: kappa = 0.1, between the sweep's 0.03, where
+  # self-play cooperation collapses, and 1, Levine's exact inference), to show what
+  # optimism costs in the field.
+  Ours-EM-optimistic:
+    kind: maxent_reputation
+    alpha: 0.1
+    kappa: 0.1
+    rho: 1.0
+    aspiration: 0.0
+    grid: *grid
+    prior: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
