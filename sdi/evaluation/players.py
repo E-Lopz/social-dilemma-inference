@@ -51,6 +51,7 @@ from sdi.evaluation.tournament import (
     tournament,
 )
 from sdi.inference.history_planner import Planner, PlannerType
+from sdi.inference.learner_types import TypeAgent, learner_type
 from sdi.inference.maxent_types import (
     em_prior,
     game_log_likelihoods,
@@ -366,6 +367,8 @@ def history_planner_player(
     catch_all_mass: float = 0.05,
     pseudo_count: float = 0.0,
     unknown_table: float = 0.0,
+    learners: list[dict] | None = None,
+    learner_mass: float = 0.1,
 ) -> Player:
     """Our planner that knows its opponent may be modelling it back
     (``sdi.inference.history_planner.Planner``).
@@ -399,6 +402,10 @@ def history_planner_player(
         unknown_table: prior of ``UnknownTableType`` (any memory-1 strategy, learned
             from counts that fade with rho = 1 - hazard), taken evenly from the others;
             0 leaves it out.
+        learners: opponents that learn during the game (``sdi.inference.learner_types``),
+            one type per entry: ``{rule: q, lr, gamma, epsilon, q0}`` or ``{rule: model,
+            gamma, alpha}``. They share ``learner_mass`` of the prior, with no care. IPD
+            only.
         catch_all: if given, add VM's max-ent types (``maxent_types.grid``), one per point
             of ``catch_all`` ^ 4, sharing ``catch_all_mass`` of the prior, with no care.
             With ``learn_from`` EM sets their share too. IPD only.
@@ -462,6 +469,11 @@ def history_planner_player(
         if unknown_table > 0:
             types.append(UnknownTableType(assumed, forget=1 - hazard))
             weights = [(1 - unknown_table) * w for w in weights] + [unknown_table]
+        if learners:
+            extra = [learner_type(assumed, **dict(entry)) for entry in learners]
+            types += extra
+            weights = [(1 - learner_mass) * w for w in weights]
+            weights += [learner_mass / len(extra)] * len(extra)
         if catch_all:
             extra = maxent_grid(assumed, catch_all)
             types += extra
@@ -844,6 +856,19 @@ def maxent_planner_player(
     return Player(name, make, note=f"max-ent types, {told}")
 
 
+def learner_player(
+    name: str, env: Env, others: Mapping[str, Player], *, rule: str, **settings
+) -> Player:
+    """An opponent that learns during the game, played from a learner type
+    (``sdi.inference.learner_types.learner_type``): ``rule`` "q", "model" (learns how
+    its partner answers and soft-plans against it) or "pg", with that type's settings."""
+    game = _two_action_matrix_game(env, "learner")
+    kind = learner_type(game, rule, **settings)
+    return Player(
+        name, lambda: TypeAgent(kind), note=f"learns during the game ({rule})"
+    )
+
+
 PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "memory_one": memory_one_player,
     "extortion": extortion_player,
@@ -853,6 +878,7 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "table_filter": table_filter_player,
     "history_planner": history_planner_player,
     "maxent_planner": maxent_planner_player,
+    "learner": learner_player,
     "mixture_filter": mixture_filter_player,
     "trained": trained_player,
     "reactive": reactive_player,
