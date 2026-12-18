@@ -50,3 +50,14 @@ exclude = ["third_party"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--tb=short"
+
+# --- uv -----------------------------------------------------------------------
+# PyPI's Windows wheel of PyTorch is CPU-only. On Windows take the CUDA build, which
+# also runs on a machine without a GPU. Linux and macOS keep PyPI's wheel.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
