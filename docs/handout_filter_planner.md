@@ -28,8 +28,8 @@ What made it work, in the order we found it:
 
 | Game | Best | Score (no error / 0.1) | Runner-up |
 |---|---|---|---|
-| IPD, 31 opponents, new seeds | A\* | 1.439 / 1.122 | Design B 1.430 / 1.052 |
-| IPD, field with learners | A\* + learners | 1.390 / 1.052 | A-h + learners 1.315 / 1.017 |
+| IPD, 31 opponents, new seeds | A\* + learners | 1.506 / 1.136 | A\* 1.439 / 1.122 |
+| IPD, 16 opponents with learning planners | A\* + learners | 1.390 / 1.052 | A-h + learners 1.315 / 1.017 |
 | Coin Game, new seeds | Design B (no error), A-h (with errors) | 0.231 / 0.173 | — |
 
 ToM (Kleiman-Weiner et al. 2025, our version) is the reference: it is never the best.
@@ -197,9 +197,24 @@ our moves change what it learns, so it plans to teach it (opponent shaping, in o
 - Costs: about 7 times slower; A-h + learners loses against Grim (1.78 → 1.29) because it
   sometimes defects to test whether the opponent learns.
 
-**Against the full 31-opponent IPD field** (no learning planners in it): running now, so
-that the IPD heatmap below can show the learner designs next to the others. This section
-will get its numbers when the runs finish.
+**Against the full 31-opponent IPD field** (no learning planners in it, two Q-learners),
+new seeds 10-14:
+
+| | No error | 0.025 | 0.1 |
+|---|---|---|---|
+| A-h | 1.392 | 1.272 | 1.090 |
+| A\* | 1.439 | 1.274 | 1.122 |
+| A-h + learners | 1.412 | 1.293 | 1.108 |
+| **A\* + learners** | **1.506** | **1.338** | **1.136** |
+
+- A\* + learners is the best design on this field too, ahead of A\* on 5 of 5 seeds at every
+  rate (+0.067, +0.065, +0.014). The gain shrinks with errors.
+- Where it gains: the learners (Myopic 0.71 → 1.42), and opponents that drift like one
+  (MaxEnt-EM-h 0.55 → 1.36, Repentant, Burnout, MostlyC).
+- **The learned prior protects it.** A-h + learners loses against Grim, Firm and Reactive
+  (about 2.0 → 1.3) because it probes. A\* + learners does not (Grim stays at 2.02).
+- Costs: against the planners Robust and ToM-like opponents, with errors (Robust 1.64 →
+  1.43, TrustingToM 1.49 → 1.24, ToM 1.74 → 1.60 at 0.1). And it is about 7 times slower.
 
 ## 4. Every design against every opponent
 
@@ -249,8 +264,8 @@ Red outline: the best design against that opponent.
 
 ## 8. Open decisions and next steps
 
-1. Which design to put forward for the IPD: A\* (best overall) or A\* + learners (best with
-   learners in the field, 7 times slower).
+1. Which design to put forward for the IPD: A\* + learners (best on both fields) or A\*
+   (close with errors, 7 times faster, no probing cost against planners).
 2. Keep A-h for the Coin Game, or find better data for its EM prior.
 3. Learning across games: carry a learner's memory between games, and let the tree look
    past the end of one.
