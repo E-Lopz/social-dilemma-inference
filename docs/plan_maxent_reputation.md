@@ -89,6 +89,8 @@ For history i of level t (own moves o_k, other's moves x_k, k < t) and the other
 | reputation | 1[b = C] · (2μ_h - 1), μ_h = (1 + Σ_{k<t} ρ^{t-1-k} 1[o_k = C]) / (2 + Σ_{k<t} ρ^{t-1-k}); μ = 1/2 at t = 0 |
 
 `payoffs` is the stage game's `(2, 2, 2)` array, checked symmetric.
+The aspiration must satisfy P ≤ aspiration < R for the `wsls` feature to be WSLS (0 works for
+the donation game, not for a PD with negative payoffs or a stag hunt); set it per game.
 
 ### 2.2 Grid and model
 
