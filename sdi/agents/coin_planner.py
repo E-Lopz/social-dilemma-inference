@@ -41,6 +41,42 @@ from sdi.envs import START, CoinGame
 from sdi.inference.history_planner import Planner
 
 
+def read_behaviours(
+    game: CoinGame, noise: float, observations: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """What a whole recorded game says about the behaviours, from seat 0's view.
+
+    Args:
+        observations: ``obs[g, t]``, seat 0's observation before each step.
+
+    Returns:
+        ``(states, evidence)``: the behaviour game's states, ``START`` first, shape
+        (G, T), and ``evidence[g, t, player, b]`` for each step between two
+        observations, shape (G, T - 1, 2, 2), as ``CoinPlannerAgent.evidence``.
+    """
+    tables = np.stack([always_cooperate(game), always_defect(game)])
+    games = np.arange(len(observations))
+    states = [np.full(len(observations), START)]
+    evidence = []
+    for t in range(observations.shape[1] - 1):
+        before, after = observations[:, t], observations[:, t + 1]
+        moves = read_moves(game, before, after)
+        views = (before, game.observe(before, 1))
+        e = np.stack(
+            [
+                execution_likelihood(tables[:, view], noise)[
+                    :, games, moves[:, player]
+                ].T
+                for player, view in enumerate(views)
+            ],
+            axis=1,
+        )
+        likely = e.argmax(axis=2)
+        states.append(1 + 2 * likely[:, 0] + likely[:, 1])
+        evidence.append(e)
+    return np.stack(states, axis=1), np.stack(evidence, axis=1)
+
+
 class CoinPlannerAgent:
     """Plays a ``Planner`` of the behaviour game on the board (module docstring).
 
