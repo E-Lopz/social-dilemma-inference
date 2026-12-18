@@ -1,0 +1,130 @@
+# The learned filter and planner against the same field, seeds and games as
+# configs/final_ipd.yaml, so its scores sit next to the exact designs' saved ones.
+# Train the networks first (scripts/train_learned_planner.py, configs/learned_ipd.yaml).
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+
+noise: [0.0, 0.025, 0.1]
+seeds: [10, 11, 12, 13, 14]
+n_games: 100
+
+candidates: [Learned]
+
+groups:
+  listed: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]   # ToM and Design A know these
+  off-list: [Grim, Random, WaryToM]
+  shift: [Turncoat, Repentant, Sleeper]
+  learner: [Learner, Myopic]
+  held-out: [STFT, Alternator, Firm, MostlyC, Extort3, TrustingToM, Burnout, Convert, Defector15, SlowLearner, MaxEnt-EM-h]
+  candidates: [ToM, Caring, Robust, Reactive, Reactive-h]    # head to head, self included
+
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  # Switch in the middle of the game (sdi/agents/stress_opponents.py).
+  Turncoat: {kind: switcher, first: TFT, then: AllD, at: 20}
+  Repentant: {kind: switcher, first: AllD, then: TFT, at: 20}
+  Sleeper: {kind: switcher, first: AllC, then: AllD, at: 30}
+  # Learn during the game, by Q-learning on the last round. Optimistic start (q0 above
+  # every payoff), so they try both moves early.
+  Learner: {kind: q_learner, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+  Myopic: {kind: q_learner, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+  ToM: &tom
+    kind: bayesian_tom
+    prior: 0.5
+    min_noise: 0.025
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  WaryToM: {<<: *tom, prior: 0.2}
+  # Design A: ToM's prior and list, planning 4 rounds ahead; Robust has round one's fixes.
+  Caring: &planner
+    <<: *tom
+    kind: history_planner
+    alpha: 0.1
+    care: 1
+    depth: 4
+  Robust: &robust
+    <<: *planner
+    partner_priors: [0.5, 0.2]
+    stranger: 0.01
+    if_returned: true
+  # Design B, told nothing about the field; -h lets the opponent change (hazard 0.02).
+  Reactive: &reactive {kind: reactive, alpha: 0.1, hazard: 0.0, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+  Reactive-h: {<<: *reactive, hazard: 0.02}
+  Robust-h: {<<: *robust, hazard: 0.02}
+  Tree-selfish-h: {<<: *robust, hazard: 0.02, care: 0}
+  MaxEnt-flat-h: &maxent {kind: maxent_planner, values: [-3, 0, 3], min_noise: 0.025, alpha: 0.1, depth: 4, hazard: 0.02}
+  MaxEnt-EM-h: {<<: *maxent, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]}
+  A-h: &ah {<<: *robust, hazard: 0.02}
+  A-h+EM: {<<: *ah, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20}
+  A-h+catch: {<<: *ah, catch_all: [-3, 0, 3], catch_all_mass: 0.05}
+  A-h+plan: {<<: *ah, hazard_in_plan: true}
+  A-h+EM-map: {<<: *ah, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20, pseudo_count: 20}
+  # the h sweep, on A-h+plan (h = 0.02 is A-h+plan itself)
+  plan-h0: {<<: *ah, hazard_in_plan: true, hazard: 0.0}
+  plan-h0.005: {<<: *ah, hazard_in_plan: true, hazard: 0.005}
+  plan-h0.01: {<<: *ah, hazard_in_plan: true, hazard: 0.01}
+  plan-h0.05: {<<: *ah, hazard_in_plan: true, hazard: 0.05}
+  plan-h0.1: {<<: *ah, hazard_in_plan: true, hazard: 0.1}
+  A-h+plan+EM-map: &astar {<<: *ah, hazard_in_plan: true, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20, pseudo_count: 20}
+  # held-out opponents (seen only here)
+  STFT: {kind: memory_one, p: [0, 1, 0, 1, 0]}
+  Alternator: {kind: memory_one, p: [1, 0, 0, 1, 1]}
+  Firm: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  MostlyC: {kind: memory_one, p: [0.8, 0.8, 0.8, 0.8, 0.8]}
+  Extort3: {kind: extortion, chi: 3}
+  TrustingToM: {<<: *tom, prior: 0.8}
+  Burnout: {kind: switcher, first: TFT, then: Random, at: 25}
+  Convert: {kind: switcher, first: AllD, then: AllC, at: 10}
+  Defector15: {kind: switcher, first: WSLS, then: AllD, at: 15}
+  SlowLearner: {kind: q_learner, lr: 0.1, gamma: 0.95, epsilon: 0.05, q0: 0.0}
+  # Added after the learner investigation (docs/learning_opponents.md): the same 12 learner
+  # types in the prior, here against the full field.
+  A-h+L: &ahl
+    <<: *ah
+    learner_mass: 0.1
+    learners:
+      - {rule: q, lr: 0.1, gamma: 0.0, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.1, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.1, gamma: 0.9, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.1, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+      - {rule: model, gamma: 0.5, alpha: 0.1}
+      - {rule: model, gamma: 0.5, alpha: 0.5}
+      - {rule: model, gamma: 0.9, alpha: 0.1}
+      - {rule: model, gamma: 0.9, alpha: 0.5}
+  Astar+L: {<<: [*astar, *ahl]}
+  # Trained on samples of A-h's model (configs/learned_ipd.yaml).
+  Learned: &learned {kind: learned_planner, run: outputs/learned_planner/learned_ipd/base, min_noise: 0.025, seed: 0}
+  Learned-s1: {<<: *learned, seed: 1}
+  Learned-s2: {<<: *learned, seed: 2}
+  Learned-equal-weights: {<<: *learned, run: outputs/learned_planner/learned_ipd/equal-weights}
+  Learned-no-memory: {<<: *learned, run: outputs/learned_planner/learned_ipd/no-memory}
+  Learned-no-filter-loss: {<<: *learned, run: outputs/learned_planner/learned_ipd/no-filter-loss}
+  Learned-gamma0: {<<: *learned, run: outputs/learned_planner/learned_ipd/gamma0}
+  Learned-gamma0.75: {<<: *learned, run: outputs/learned_planner/learned_ipd/gamma0.75}
+  # Trained on the wider model (configs/learned_wide_ipd.yaml), and that model's exact planner.
+  Learned-wide: {<<: *learned, run: outputs/learned_planner/learned_wide_ipd/base}
+  Learned-wide-s1: {<<: *learned, run: outputs/learned_planner/learned_wide_ipd/base, seed: 1}
+  Learned-wide-s2: {<<: *learned, run: outputs/learned_planner/learned_wide_ipd/base, seed: 2}
+  Learned-wide-equal-weights: {<<: *learned, run: outputs/learned_planner/learned_wide_ipd/equal-weights}
+  Learned-wide-gamma0.75: {<<: *learned, run: outputs/learned_planner/learned_wide_ipd/gamma0.75}
+  A-h-wide: {<<: *ah, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim], unknown_table: 0.2}
+  # Trained on the model with the MAP-EM prior (configs/learned_em_ipd.yaml), and its planner.
+  Learned-em: {<<: *learned, run: outputs/learned_planner/learned_em_ipd/base}
+  Learned-em-s1: {<<: *learned, run: outputs/learned_planner/learned_em_ipd/base, seed: 1}
+  Learned-em-s2: {<<: *learned, run: outputs/learned_planner/learned_em_ipd/base, seed: 2}
+  A-star-grim: {<<: *astar, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim], learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim, ToM]}
+  # Limits: a network trained at one error rate, played at another.
+  Learned-em-at0.025: {<<: *learned, run: outputs/learned_planner/learned_em_ipd/base, trained_at: 0.025}

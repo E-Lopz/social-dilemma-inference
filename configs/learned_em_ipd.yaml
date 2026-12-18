@@ -1,0 +1,77 @@
+# As configs/learned_ipd.yaml, with a model whose prior is learned from a population by
+# MAP-EM (the A* design): every listed strategy, Grim included, and the ToM agent get a
+# share that recorded games support. In A-h's own prior the reciprocators have half the
+# mass and each fixed strategy about 7%, and against that prior an early defection pays:
+# it tells a pushover from a reciprocator, and almost nobody holds it against us.
+#
+#   uv run python scripts/train_learned_planner.py --config configs/learned_em_ipd.yaml \
+#       --variant base --noise 0.025 --seed 0 --device cuda
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+
+# The planner whose model (types, prior, hazard, goal) is sampled. As in final_ipd.yaml.
+model: A-star-grim
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM: {kind: bayesian_tom, prior: 0.5, min_noise: 0.025, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]}
+  A-star-grim:
+    kind: history_planner
+    prior: 0.5
+    min_noise: 0.025
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim]
+    hazard_in_plan: true
+    learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim, ToM]
+    learn_partners: [Random, TFT, AllD]
+    n_games: 20
+    pseudo_count: 20
+    alpha: 0.1
+    care: 1
+    depth: 4
+    partner_priors: [0.5, 0.2]
+    stranger: 0.01
+    if_returned: true
+    hazard: 0.02
+
+train:
+  alpha: 0.1
+  gamma: 1.0
+  lam: 0.8
+  epsilon: 0.1
+  # The Q loss is about 100 times the filter's (returns of a 49-round game), and both
+  # train the same GRU. Equal weights starve the filter: 0.28 nats of error against 0.06.
+  q_weight: 0.01
+  iterations: 300
+  batch_size: 2048
+  updates: 8
+  replay: 4
+  lr: 0.001
+  target_every: 50
+  hidden: 64
+
+# Each variant changes some of ``train``.
+variants:
+  base: {}
+  equal-weights: {q_weight: 1.0}
+  # What each part buys.
+  no-memory: {memory: none}               # sees the last round only
+  no-filter-loss: {filter_weight: 0.0}    # the Q loss alone shapes the GRU
+  filter-only: {q_weight: 0.0}            # the classifier alone, on uniform play
+  # How far it plans.
+  gamma0: {gamma: 0.0}
+  gamma0.75: {gamma: 0.75}
+  gamma0.9: {gamma: 0.9}
+  one-step: {lam: 0.0}
+  # Data.
+  small-data: {iterations: 30}
+  medium-data: {iterations: 100}

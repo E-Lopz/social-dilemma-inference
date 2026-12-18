@@ -43,6 +43,7 @@ from sdi.agents.table_filter import TableFilterAgent, pseudo_count_prior
 from sdi.agents.tom_type import CoinReciprocatorType, ReciprocatorType
 from sdi.agents.type_filter import TypeFilterAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame, MatrixGame
+from sdi.evaluation.learned import learned_planner_player
 from sdi.evaluation.tournament import (
     Player,
     Tournament,
@@ -879,6 +880,7 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "history_planner": history_planner_player,
     "maxent_planner": maxent_planner_player,
     "learner": learner_player,
+    "learned_planner": learned_planner_player,
     "mixture_filter": mixture_filter_player,
     "trained": trained_player,
     "reactive": reactive_player,
