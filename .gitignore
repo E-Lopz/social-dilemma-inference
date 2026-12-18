@@ -24,6 +24,11 @@ wandb/
 # Third-party code is pinned as git submodules under third_party/ (tracked as
 # commit pointers, so they must not be ignored). Never vendor copies.
 
+# Local copies of drafts, reports and posters dropped at the repo root (Word, PDF).
+# Root only: anything meant to be shared goes in docs/.
+/*.docx
+/*.pdf
+
 # Personal Claude Code overrides
 .claude/settings.local.json
 
