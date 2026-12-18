@@ -21,17 +21,27 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from sdi.agents import extortion, memory_one
+from sdi.agents import ALLC, ALLD, extortion, memory_one
 from sdi.agents.bayesian_tom import BayesianReciprocator, SymmetricGameBeliefs
-from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
-from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
+from sdi.agents.bayesian_tom_coin import CoinGameReciprocator, behaviour_payoffs
+from sdi.agents.coin_baselines import (
+    CoinGrim,
+    always_cooperate,
+    always_defect,
+    opportunist,
+    tit_for_tat,
+    uniform_random,
+)
+from sdi.agents.coin_planner import CoinPlannerAgent
 from sdi.agents.mixture_filter import MixtureFilterAgent
 from sdi.agents.planner_agent import PlannerAgent
 from sdi.agents.policy_agent import PolicyAgent
+from sdi.agents.reactive_agent import STRENGTHS, CoinReactiveAgent, ReactiveAgent
+from sdi.agents.stress_opponents import QLearner, Switcher
 from sdi.agents.table_filter import TableFilterAgent, pseudo_count_prior
-from sdi.agents.tom_type import ReciprocatorType
+from sdi.agents.tom_type import CoinReciprocatorType, ReciprocatorType
 from sdi.agents.type_filter import TypeFilterAgent
-from sdi.envs import CoinGame, Env, IteratedMatrixGame
+from sdi.envs import CoinGame, Env, IteratedMatrixGame, MatrixGame
 from sdi.evaluation.tournament import (
     Player,
     Tournament,
@@ -53,6 +63,10 @@ COIN_BASELINES = {
     "always_cooperate": always_cooperate,
     "always_defect": always_defect,
     "uniform_random": uniform_random,
+    # Ours, not the LOQA league's (sdi/agents/coin_baselines.py).
+    "tit_for_tat": tit_for_tat,
+    "generous_tit_for_tat": lambda game: tit_for_tat(game, generosity=1 / 3),
+    "opportunist": opportunist,
 }
 
 
@@ -87,6 +101,10 @@ def coin_baseline_player(
     """One of the LOQA league's hand-coded players (``sdi.agents.coin_baselines``)."""
     if not isinstance(env, CoinGame):
         raise ValueError("coin_baseline players need the Coin Game")
+    if strategy == "grim":
+        return Player(name, lambda: CoinGrim(env), note="ours: never forgives")
+    if strategy not in COIN_BASELINES:
+        raise ValueError(f"{name}: unknown strategy {strategy}")
     return fixed_player(name, COIN_BASELINES[strategy](env))
 
 
@@ -315,15 +333,16 @@ def history_planner_player(
     others: Mapping[str, Player],
     *,
     prior: float,
-    knows: list[str],
     min_noise: float,
     alpha: float,
     care: float,
     depth: int,
+    knows: list[str] | None = None,
     level: int = 1,
     partner_priors: list[float] | None = None,
     stranger: float = 0.0,
     if_returned: bool = False,
+    hazard: float = 0.0,
 ) -> Player:
     """Our planner that knows its opponent may be modelling it back
     (``sdi.inference.history_planner.Planner``).
@@ -342,11 +361,28 @@ def history_planner_player(
         stranger: prior of ``StrangerType``, taken evenly from all the others; 0 leaves
             it out.
         if_returned: count the partner's payoff only when it cooperates.
+        hazard: chance per round that the opponent changes type (``Planner``).
     """
+    if isinstance(env, CoinGame):
+        if knows or level != 1:
+            raise ValueError(f"{name}: in the Coin Game, no knows and level 1 only")
+        return _coin_planner_player(
+            name,
+            env,
+            prior=prior,
+            min_noise=min_noise,
+            alpha=alpha,
+            care=care,
+            depth=depth,
+            partner_priors=partner_priors,
+            stranger=stranger,
+            if_returned=if_returned,
+            hazard=hazard,
+        )
     game = _two_action_matrix_game(env, "history_planner")
     if level < 1:
         raise ValueError(f"{name}: level must be at least 1, got {level}")
-    strategies = _known_tables(name, others, knows)
+    strategies = _known_tables(name, others, knows or [])
     noise = max(game.noise, min_noise)
     assumed = IteratedMatrixGame(game.stage, game.n_rounds, noise)
 
@@ -379,12 +415,68 @@ def history_planner_player(
             alpha=alpha,
             depth=depth,
             if_returned=if_returned,
+            hazard=hazard,
         )
 
     return Player(
         name,
         lambda: PlannerAgent(make_planner(level)),
-        note=f"told its opponent may be a reciprocator or {', '.join(knows)}",
+        note=f"told its opponent may be a reciprocator or {', '.join(knows or [])}",
+    )
+
+
+def _coin_planner_player(
+    name: str,
+    env: CoinGame,
+    *,
+    prior: float,
+    min_noise: float,
+    alpha: float,
+    care: float,
+    depth: int,
+    partner_priors: list[float] | None,
+    stranger: float,
+    if_returned: bool,
+    hazard: float,
+) -> Player:
+    """The planner on the Coin Game, through its two behaviours (``CoinPlannerAgent``).
+    Its types are the coin reciprocator, one per value of ``partner_priors``, Always
+    Cooperate and Always Defect, and optionally the stranger."""
+    noise = max(env.noise, min_noise)
+    payoffs = behaviour_payoffs(env)
+    behaviours = MatrixGame(
+        payoffs=np.stack([payoffs, payoffs.T]), action_names=("cooperate", "defect")
+    )
+    assumed = IteratedMatrixGame(behaviours, env.n_rounds, noise)
+    friends: list[OpponentType] = [
+        CoinReciprocatorType(assumed, payoffs, trust)
+        for trust in partner_priors or [prior]
+    ]
+    types = [*friends, TableType(assumed, ALLC), TableType(assumed, ALLD)]
+    n = len(friends)
+    weights = [prior / n] * n + [(1 - prior) / 2] * 2
+    if stranger > 0:
+        types.append(StrangerType(assumed))
+        weights = [(1 - stranger) * w for w in weights] + [stranger]
+
+    def make() -> CoinPlannerAgent:
+        planner = Planner(
+            assumed,
+            types,
+            prior=np.array(weights),
+            care=np.array([care] * n + [0.0] * (len(types) - n)),
+            alpha=alpha,
+            depth=depth,
+            if_returned=if_returned,
+            hazard=hazard,
+        )
+        return CoinPlannerAgent(env, planner, noise=noise)
+
+    return Player(
+        name,
+        make,
+        note="plans on Always Cooperate / Always Defect; told its opponent may be a "
+        "reciprocator or one of them",
     )
 
 
@@ -441,6 +533,102 @@ def trained_player(
     return Player(name, lambda: PolicyAgent(network, saved.encode), note=note)
 
 
+def reactive_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    alpha: float,
+    hazard: float,
+    min_noise: float,
+    weights: list[float] | None = None,
+    strength: float | None = None,
+) -> Player:
+    """Our second design (``sdi.agents.reactive_agent.ReactiveAgent``): learns how the
+    opponent answers the last round, with changepoints. Told nothing about the field.
+
+    Args:
+        alpha: temperature.
+        hazard: chance per round that the opponent changes.
+        min_noise: the error rate it assumes is the game's, but at least this.
+        weights: prior over its archetypes (reciprocal, nice, nasty, unknown); equal
+            if left out.
+        strength: how sure each sharp archetype (reciprocal, nice, nasty) is of its
+            table, in moves seen; ``STRENGTHS`` if left out.
+    """
+    strengths = None
+    if strength is not None:
+        strengths = {**STRENGTHS, "reciprocal": strength, "nice": strength}
+        strengths["nasty"] = strength
+    if isinstance(env, CoinGame):
+        noise = max(env.noise, min_noise)
+        payoffs = behaviour_payoffs(env)
+        stage = MatrixGame(
+            payoffs=np.stack([payoffs, payoffs.T]), action_names=("cooperate", "defect")
+        )
+        behaviours = IteratedMatrixGame(stage, env.n_rounds, noise)
+        return Player(
+            name,
+            lambda: CoinReactiveAgent(
+                env,
+                behaviours,
+                noise=noise,
+                alpha=alpha,
+                hazard=hazard,
+                weights=weights,
+                strengths=strengths,
+            ),
+            note=f"told nothing; learns how behaviours answer, hazard {hazard:g}",
+        )
+    game = _two_action_matrix_game(env, "reactive")
+    assumed = IteratedMatrixGame(
+        game.stage, game.n_rounds, noise=max(game.noise, min_noise)
+    )
+    return Player(
+        name,
+        lambda: ReactiveAgent(
+            assumed, alpha=alpha, hazard=hazard, weights=weights, strengths=strengths
+        ),
+        note=f"told nothing; learns a memory-1 table, hazard {hazard:g}",
+    )
+
+
+def switcher_player(
+    name: str, env: Env, others: Mapping[str, Player], *, first: str, then: str, at: int
+) -> Player:
+    """Plays the player named ``first`` for ``at`` rounds, then the one named ``then``
+    (``sdi.agents.stress_opponents.Switcher``). Both must come earlier in the config."""
+    for other in (first, then):
+        if other not in others:
+            raise ValueError(f"{name}: no earlier player named {other}")
+    a, b = others[first], others[then]
+    return Player(
+        name,
+        lambda: Switcher(a.make(), b.make(), at),
+        note=f"{first} for {at} rounds, then {then}",
+    )
+
+
+def q_learner_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    lr: float,
+    gamma: float,
+    epsilon: float,
+    q0: float,
+) -> Player:
+    """Learns during the game by tabular Q-learning on the last round
+    (``sdi.agents.stress_opponents.QLearner``)."""
+    game = _two_action_matrix_game(env, "q_learner")
+    return Player(
+        name,
+        lambda: QLearner(game, lr=lr, gamma=gamma, epsilon=epsilon, q0=q0),
+        note=f"Q-learning in the game, lr {lr:g}, gamma {gamma:g}",
+    )
+
+
 PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "memory_one": memory_one_player,
     "extortion": extortion_player,
@@ -451,6 +639,9 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "history_planner": history_planner_player,
     "mixture_filter": mixture_filter_player,
     "trained": trained_player,
+    "reactive": reactive_player,
+    "switcher": switcher_player,
+    "q_learner": q_learner_player,
 }
 
 
