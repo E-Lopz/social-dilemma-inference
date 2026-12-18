@@ -216,6 +216,8 @@ def tree_backup(tree, own_payoffs, coop, noise, alpha, kappa) -> TreeBackup:
 
   computed stably: normalize w per row; with m the max of X over the support (w > 0),
   Q = m + (α/κ) · log1p(Σ w · expm1(κ (X - m) / α)); outcomes with w = 0 are masked.
+  Where the log1p argument is ≤ -½ (a tiny-weight best outcome, all else underflowing), use
+  log Σ w exp(κ (X - m) / α) instead (found by the validator: the log1p form gave -inf there).
 
   V_t(h) = α log ½ Σ_a exp(Q_t(h, a) / α),  π_t(a | h) = ½ exp((Q_t(h, a) - V_t(h)) / α),
   renormalized to remove round-off.
