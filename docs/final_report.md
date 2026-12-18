@@ -16,6 +16,15 @@ all designs against the opponents it had never seen.
 
 ![Final design](figures/design_final.svg)
 
+Each design against every opponent, opponent by opponent (outlined: the best design
+against that opponent):
+
+![IPD round robin](figures/round_robin_ipd.svg)
+
+![Coin Game round robin](figures/round_robin_coin_game.svg)
+
+Redraw with `scripts/plot_round_robin.py` (its docstring has the command).
+
 | IPD, new seeds, 31 opponents | No error | 0.025 | 0.1 |
 |---|---|---|---|
 | **A\*: A-h + EM prior + plan expects changes** | **1.439** ±0.005 | **1.274** ±0.007 | **1.122** ±0.009 |

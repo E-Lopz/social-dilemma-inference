@@ -23,6 +23,9 @@ A\* exploits the LOQA league (AC, AD, Random) more, 0.34 vs 0.19, but it coopera
 with reciprocators, and those are most of the score. **A learned prior is only as good as
 the games it learns from.** In the IPD A\* stays best (`final_report.md`).
 
+Every design against every opponent, both games: `docs/figures/round_robin_ipd.svg`
+and `docs/figures/round_robin_coin_game.svg`.
+
 ## 2. Weaknesses, and a fix to the graphical model
 
 Where A-h and A\* still lose most to the best design in each match-up (IPD final check):
