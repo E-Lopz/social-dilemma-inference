@@ -20,6 +20,8 @@ PAIRS = [
     ("shaping", "TFT"),
     ("adaptive", "TFT"),
     ("adaptive", "fixed_memory"),
+    ("adaptive", "no_memory"),
+    ("adaptive", "AllD"),
 ]
 LAST = 5
 
@@ -60,27 +62,35 @@ def tables(matches: dict, agents: list[str]) -> list[str]:
     lines = []
     for group in groups:
         n_games = len(next(iter(matches.values()))["return0"])
-        lines += [
-            f"### Learner: {group}",
-            "",
-            "Our payoff per game, mean ± SE over matches (n); learner's cooperation rate "
-            f"over the last {LAST} games.",
-            "",
-            f"| agent | n | all {n_games} games | last {LAST} games | learner coop, last {LAST} |",
-            "|---|---|---|---|---|",
-        ]
-        for a in agents:
-            rows = list(pick(a, group).values())
-            if not rows:
+        lines += [f"### Learner: {group}", ""]
+        shared = set(pick("shaping", group))
+        for title, keep in (
+            ("all matches", None),
+            ("only matches where shaping was run", shared),
+        ):
+            if keep is not None and not shared:
                 continue
-            allp = [np.mean(r["return0"]) for r in rows]
-            last = [np.mean(r["return0"][-LAST:]) for r in rows]
-            coop = [np.mean(r["coop1"][-LAST:]) for r in rows]
-            lines.append(
-                f"| {a} | {len(rows)} | {mean_se(allp)} | {mean_se(last)} | {mean_se(coop)} |"
-            )
+            lines += [
+                f"Our payoff per game, mean ± SE over matches (n), {title}; learner's "
+                f"cooperation rate over the last {LAST} games.",
+                "",
+                f"| agent | n | all {n_games} games | last {LAST} games | learner coop, last {LAST} |",
+                "|---|---|---|---|---|",
+            ]
+            for a in agents:
+                rows = [
+                    v for k, v in pick(a, group).items() if keep is None or k in keep
+                ]
+                if not rows:
+                    continue
+                allp = [np.mean(r["return0"]) for r in rows]
+                last = [np.mean(r["return0"][-LAST:]) for r in rows]
+                coop = [np.mean(r["coop1"][-LAST:]) for r in rows]
+                lines.append(
+                    f"| {a} | {len(rows)} | {mean_se(allp)} | {mean_se(last)} | {mean_se(coop)} |"
+                )
+            lines.append("")
         lines += [
-            "",
             "Paired differences in our payoff per game (A − B), same learner, start and seed:",
             "",
             f"| A − B | n pairs | all games | last {LAST} games |",
@@ -114,7 +124,7 @@ def main() -> None:
     for d in args.dir:
         matches = load(Path(d))
         lines = [f"# {d}", ""] + tables(matches, agents)
-        (Path(d) / "summary.md").write_text("\n".join(lines) + "\n")
+        (Path(d) / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
 
 
