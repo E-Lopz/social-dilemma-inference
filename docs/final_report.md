@@ -168,8 +168,8 @@ A\* only ties there.
 - **EM needs recorded games of the population.** We used the players A-h is already told about
   (the listed ones and ToM), each against Random, TFT and AllD.
 - **The planner change is principled but its effect is within noise.** It can stay or go.
-- **Coin Game:** EM isn't built there (it needs `update_soft`-style likelihoods). That's the
-  natural next step.
+- **Coin Game:** EM is built there too (board moves read as soft evidence), but its prior
+  leans on the stranger type and A\* does worse than A-h; see the Coin Game paragraph above.
 
 ## Reproduce
 
