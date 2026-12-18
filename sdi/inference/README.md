@@ -118,6 +118,11 @@ Two more parts of the filter:
   the prior over the planner's own types from recorded games; `pseudo_count` makes it MAP-EM, so
   types the games never show keep a share. With `hazard_in_plan`, the tree's beliefs also allow
   type changes. Together they are the best design so far: `docs/final_report.md`.
+- **Opponents that learn: `learner_types.py`.** A learner is a type whose memory is what it
+  has learned (Q-values, a model of us, policy logits) and whose memory update is its
+  learning rule. The filter infers how it learns; the tree sees how our moves change what it
+  learns, so it plans to shape it. `learners` in `history_planner_player` adds them to the
+  prior; player kind `learner` plays one as an opponent. Results: `docs/learning_opponents.md`.
 
 ## Soft Bellman backup
 
