@@ -161,6 +161,61 @@ class PolicyType:
         return np.stack([memory[:, 0] + 1, memory[:, 1] * self._joint + seen], axis=1)
 
 
+class UnknownTableType:
+    """Some memory-1 strategy we were not told about: a table whose five rows each have
+    an unknown probability of cooperating, with a Beta(1/2, 1/2) prior per row.
+
+    The table is integrated out, so the type's memory is the counts n[s, x] of what it
+    did after each state, and it predicts the posterior mean
+
+        p(x | s, n) = (n[s, x] + 1/2) / (n[s] + A / 2)
+
+    (``CountingLearner`` with memory one, indexed by our side of the state). Because the
+    counts are the memory, a planner sees that a move of ours tells it about a row it
+    has not seen yet: it can plan to probe (Bayes-adaptive).
+
+    With ``forget`` rho < 1 every count shrinks by rho each round, so an old table fades
+    after a change. rho = 1 - h is the usual approximation for a table that may change
+    with hazard h.
+    """
+
+    def __init__(self, env: IteratedMatrixGame, *, forget: float = 1.0) -> None:
+        if not 0 < forget <= 1:
+            raise ValueError(f"forget must be in (0, 1], got {forget}")
+        self.forget = forget
+        self._learner = CountingLearner(env, "one")
+        self._theirs = executed_moves(env)[1]
+
+    def start(self, batch_size: int) -> np.ndarray:
+        return self._learner.start(batch_size)
+
+    def predict(self, memory: np.ndarray, state: np.ndarray) -> np.ndarray:
+        return self._learner.predict(memory, state)
+
+    def update(
+        self, memory: np.ndarray, state: np.ndarray, next_state: np.ndarray
+    ) -> np.ndarray:
+        return self._learner.update(
+            self.forget * memory, state, self._theirs[next_state]
+        )
+
+    def update_soft(
+        self,
+        memory: np.ndarray,
+        state: np.ndarray,
+        next_state: np.ndarray,
+        evidence: np.ndarray,
+    ) -> np.ndarray:
+        """Count only clear evidence, as ``StrangerType.update_soft``."""
+        theirs = evidence[:, 1]
+        clear = theirs.max(axis=1) >= 2 * theirs.min(axis=1)
+        counted = self._learner.update(
+            self.forget * memory, state, theirs.argmax(axis=1)
+        )
+        clear = clear.reshape(-1, *[1] * (memory.ndim - 1))
+        return np.where(clear, counted, self.forget * memory)
+
+
 class StrangerType:
     """Someone we have no model of: it cooperates with some unknown probability,
     whatever we do.
