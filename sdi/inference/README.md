@@ -103,6 +103,22 @@ games only.
     uv run python scripts/compare_goals.py --config configs/compare_priors_ipd.yaml
     uv run python scripts/compare_goals.py --config configs/compare_levels_ipd.yaml
 
+Two more parts of the filter:
+
+- **Type changes: `hazard`.** With hazard h the opponent may become a new type each round,
+  drawn from the prior, so the filter is an HMM forward pass:
+  b'(k) = (1 - h) Bayes(b)(k) + h prior(k). `Planner.predictive` gives the filter's
+  next-move table, which `sdi/agents/filter_backup.py` hands to the plain soft backup.
+- **Max-ent types and an EM prior: `maxent_types.py`** (VM's draft). Each type is a
+  log-linear reaction rule over four features (nice, reciprocal, win-stay-lose-shift,
+  reputation), one per point of a grid. `em_prior` learns the prior over the grid from
+  recorded games, reusing the filter's likelihoods (`game_log_likelihoods`). The player kind
+  is `maxent_planner`. Results: `docs/design_comparison.md`.
+- **A learned prior: `learn_from` in `history_planner_player`.** The same `em_prior` learns
+  the prior over the planner's own types from recorded games; `pseudo_count` makes it MAP-EM, so
+  types the games never show keep a share. With `hazard_in_plan`, the tree's beliefs also allow
+  type changes. Together they are the best design so far: `docs/final_report.md`.
+
 ## Soft Bellman backup
 
 `soft_bellman.py` computes, for a fixed opponent, our policy by a backward pass over the

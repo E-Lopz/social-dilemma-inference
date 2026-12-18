@@ -117,6 +117,13 @@ nasty, unknown). `CoinReactiveAgent` is the same on the Coin Game's two behaviou
 contexts from each player's last revealed behaviour. In configs: `reactive`, with `alpha`,
 `hazard` and `min_noise`. `docs/planner_report.md` compares both designs.
 
+## Filter with a plain backup (`filter_backup.py`)
+
+`FilterBackupAgent` keeps the history planner's forward filter and plans with
+`soft_backup` against the filter's prediction of the next move. It shows how far the plain
+backup gets once the filter is good (`docs/design_comparison.md`): it misses that our move
+changes a reciprocator's memory, so it does much worse than the tree.
+
 ## Stress opponents (`stress_opponents.py`)
 
 Players that break our planners' assumptions on purpose. `Switcher` plays one agent for the

@@ -1,5 +1,8 @@
 # Which design is best, and why
 
+> Update (2026-12-18): the design is improved further in `docs/final_report.md` (A*: A-h with
+> a prior learned by MAP-EM), checked on new seeds and held-out opponents.
+
 FEL, 2026-12-17. Follows `docs/planner_report.md`. Five seeds per result, 95% intervals.
 
 ## The answer
@@ -128,3 +131,85 @@ within 0.03. B-h, B and ToM are then a little ahead of A-h (IPD 1.522, 1.516, 1.
   frozen runs that ended up defecting.
 - **The tree still assumes the type stays the same while it plans** (the next 4 rounds); only
   the filter knows about changes.
+
+## Does the filter work with a plain soft backup?
+
+The two halves of the agent can be split: the forward filter (who is the opponent?) and
+the backward planner. We kept the filter of A-h and swapped its planner for the plain soft
+Bellman backup (`sdi.inference.soft_bellman.soft_backup`). The filter passes one thing: its
+prediction of the opponent's next move from each state, p(x | s) = sum_k b(k) p(x | s, m_k, k)
+(`Planner.predictive`). The backup plans against that table and replans every round
+(`sdi/agents/filter_backup.py`, `plan_with: backup`). The backup plays for its own payoff, so
+we compare it with the tree planner that does too (care 0). IPD, 3 seeds, 100 games
+(`configs/compare_backup_ipd.yaml`):
+
+| Against everyone | No error | 0.025 | 0.1 |
+|---|---|---|---|
+| Filter + tree (care 0) | 1.276 ±0.017 | 1.225 ±0.019 | 1.113 ±0.024 |
+| Filter + soft backup | 0.778 ±0.020 | 0.847 ±0.007 | 0.901 ±0.012 |
+
+**It works, but it costs 0.2 to 0.5 per round, on every seed.** Most of the loss is against
+players who reason about us: ToM, the planners, Grim, and itself (the "candidates" group,
+1.34 vs 0.10 at no error).
+
+**Why.** The table describes how the opponent answers the last round, and the backup
+assumes it stays that way. After ten rounds of mutual cooperation, the filter predicts that
+the opponent still cooperates 60% of the time right after we defect (vs 96% if we don't).
+So the backup sees a defection as nearly free. But a reciprocator has a memory: one
+defection lowers its trust for many rounds. The tree sees this, because it carries each
+type's memory forward: "what will it think of me if I do this?". A table of next moves
+can't express that.
+
+**What this means for the split.** The filter can feed any planner. But the planner needs
+the types themselves (how each one predicts *and* how its memory changes), not only the
+filter's next-move table. In the tree, the backward pass is a soft Bellman backup over
+(history, belief), the belief MDP. The plain backup works on the state alone.
+
+## Vivaik's max-ent opponent model inside our filter
+
+VM's draft models the opponent as a max-ent (log-linear) reaction rule with four features:
+nice, reciprocal, win-stay-lose-shift, and reputation (its discounted count of our
+cooperation). The prior over the weights is learned by EM from recorded games. We built the
+opponent half (`sdi/inference/maxent_types.py`): one type per point of {-3, 0, 3}^4 (81
+types), with EM learning the prior from the seven listed strategies, each playing against a
+random partner. These types go into our own filter and tree planner (with hazard 0.02, no
+care), so only the opponent model changes. IPD, 3 seeds, 100 games
+(`configs/compare_maxent_ipd.yaml`):
+
+| Against everyone | No error | 0.025 | 0.1 |
+|---|---|---|---|
+| Our types, with care (A-h) | **1.376** ±0.023 | **1.265** ±0.026 | **1.149** ±0.012 |
+| Our types, selfish | 1.276 ±0.017 | 1.225 ±0.019 | 1.113 ±0.024 |
+| Max-ent types, EM prior | 1.116 ±0.008 | 1.071 ±0.019 | 0.971 ±0.031 |
+| Max-ent types, flat prior | 0.936 ±0.020 | 0.931 ±0.023 | 0.903 ±0.014 |
+
+Our types beat max-ent on every seed (selfish vs selfish: +0.14 to +0.16). EM beats the flat
+prior on every seed (+0.07 to +0.18).
+
+**Where max-ent is as good as ours: fixed strategies.** Against the listed strategies it
+scores 1.52–1.58 vs our selfish 1.54–1.59, and it is best of all at error 0.1 (1.41 vs 1.36).
+It was not told their tables: EM found them in the data. EM's prior is readable: TFT, AllC,
+WSLS, AllD, a generous TFT and an extortioner-like type, each about 10–15%.
+
+**Where it loses: partners who reason about us.** At error 0.025 it scores 0.19 vs 1.72
+against ToM, and 0.62 vs 1.73 against WaryToM. The reputation feature was meant to cover these
+players, but it fails for two reasons:
+- **EM can't learn its weight from these data.** Against a random partner our reputation stays
+  near 1/2, so every reputation weight explains the games equally well (EM's mass on it is
+  arbitrary).
+- **Even with the right weight, the shape is wrong.** ToM's trust is a Bayesian posterior over
+  types, not a discounted count of our cooperation.
+
+Our ToM type is the real model of that player, so it plans correctly against it.
+
+**What to take from it:**
+1. **EM for the prior.** It is worth a lot, and it fits in the filter (same likelihoods). Our
+   own prior (0.5 on ToM, the rest split evenly) is hand-set; EM could learn it from games.
+2. **Max-ent types as a catch-all next to ours**, in place of the "stranger" coin. They match
+   exact tables on fixed strategies without being told about them.
+3. **Keep our ToM type** for partners who reason about us. The reputation feature does not
+   replace it.
+4. **His planning half is ours already.** The "Bayes-adaptive soft backup over histories" in
+   the draft is the tree planner's backup (`history_planner.plan`). His trust knob κ (from
+   honest to Levine's exact inference) would be a change to that backup. That is his to try,
+   and it could reuse the tree.
