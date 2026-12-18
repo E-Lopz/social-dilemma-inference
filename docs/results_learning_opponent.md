@@ -72,104 +72,155 @@ representations, none of which uses the max-ent features. Our agents are unchang
 believe the opponent is a max-ent learner. Code: `sdi/agents/learners.py`; config:
 `configs/learning_match_unmodeled.yaml` (hyperparameters chosen before any result, not tuned);
 analysis: `scripts/learning_match_analysis.py` (`outputs/learning_match_unmodeled/summary.md`).
-Same game, noise (0.05), 6 rounds, 20 games per match and the same seven agents as before.
+Same game, noise (0.05), 6 rounds, 20 games per match and the same seven agents as before,
+plus a control, `TFT-D6` (TFT that always defects in round 6).
 
-All three play memory-1 states (start, CC, CD, DC, DD from their own view) and start from a
-disposition `P(cooperate)` per state: *cooperative* (0.8 everywhere), *defecting* (0.2
-everywhere) or *reciprocal* (0.8 after CC and DC, 0.2 after CD and DD, as tit-for-tat).
+All three learners play memory-1 states (start, CC, CD, DC, DD from their own view).
 
 | learner | how it learns | hyperparameters |
 |---|---|---|
-| `natural_gradient` | softmax table; after each game `logits[s, b] += eta * A_hat(s, b)` (the KL step, report.pdf Eq. 8 / Prop. 2); `A_hat` = return-to-go minus a running per-state average | eta 0.1, baseline rate 0.3, logits clipped to ±6 |
+| `reinforce_table` | softmax table; after each game `logits[s, b] += eta * sum over visits of (G_t - V[s])`, with `G_t` the return-to-go and `V[s]` a running per-state average. Tabular REINFORCE with a baseline; **not** the report's KL / natural-gradient learner (see below) | eta 0.1, baseline rate 0.3, logits clipped to ±6 |
 | `q_learning` | Q-learning on the last joint move, updated every round, terminal at the last round; softmax action choice | alpha_q 0.1, gamma 0.9, temperature 1.0 |
-| `fictitious_play` | counts our moves given its memory-1 state, plays a soft best response over the rest of the game (exact backward induction) | prior of 2 pseudo-counts per state, temperature 0.5, knows the noise |
+| `fictitious_play` | counts our executed moves given its memory-1 state, plays a soft best response over the rest of the game (exact backward induction) | prior of 2 pseudo-counts per state, temperature 0.5, knows its own move noise |
 
-Matches: 3 learners × 3 starts. Every agent except `shaping` has 10 matches per cell (30 per
-learner, 90 pooled); `shaping` has 3 per cell (9 per learner, 27 pooled), because one
-20-game match of it takes about 30 minutes on this shared, busy machine. Mean ± standard
-error over matches. "Paired" means the same learner, start and seed for both agents (their
-random streams share a seed but diverge once the agents act differently). We did not rerun
-`configs/learning_match.yaml` with more seeds (not enough time), so the table above (one seed,
-3 repetitions per cell) is the only modeled-learner result.
+**Starts.** A start is a table `P(cooperate)` over [start, CC, CD, DC, DD]. For the two
+policy learners it is their initial policy: *cooperative* (0.8 everywhere), *defecting* (0.2
+everywhere), *reciprocal* (0.8 after CC and DC, 0.2 after CD and DD, as tit-for-tat). For
+fictitious play the same table is a **prior over our moves**, so it is not a disposition and
+"reciprocal" is not tit-for-tat there. Checked with the code: all three give the same opening,
+`P(C) = 0.14` in round 1 (the learner expects us to defect in the last rounds and starts as a
+near-defector). We therefore **added after seeing the results** a fourth fictitious-play start,
+`reciprocity_prior` = [0.8, 0.8, 0.8, 0.2, 0.2] (it expects us to copy its last move; opening
+`P(C) = 0.81`).
 
-Our payoff per game, pooled over the three learners, over all matches of each agent:
+**Sample.** 3 starts per policy learner and 4 per fictitious play. Every agent except
+`shaping` has 10 matches per cell: 30 per policy learner, 40 for fictitious play, 60 pooled over
+the policy learners. `shaping` was run only on the policy learners with 3 matches per cell (9
+per learner, 18 pooled): one 20-game match takes about 30 minutes on this shared machine. It
+will be run on fictitious play (corrected version) later on a bigger machine. Its only
+fictitious-play result, 3.94 ± 0.41 (n = 9), is from an **older version of the learner that
+counted the noise twice**, and is not comparable to the table below. Mean ± standard error
+over matches; "paired" means the same learner, start and seed for both agents (random streams
+share a seed but diverge once the agents act differently). The original
+`configs/learning_match.yaml` was not rerun with more seeds.
 
-| agent | n | all 20 games | last 5 games | learner cooperates, last 5 games |
-|---|---|---|---|---|
-| TFT | 90 | 7.15 ± 0.29 | 7.87 ± 0.29 | 0.69 ± 0.02 |
-| shaping | 27 | 5.94 ± 0.60 | 5.63 ± 0.62 | 0.41 ± 0.05 |
-| adaptive | 90 | 5.82 ± 0.32 | 5.80 ± 0.28 | 0.41 ± 0.02 |
-| fixed_memory | 90 | 5.76 ± 0.31 | 5.97 ± 0.30 | 0.42 ± 0.02 |
-| AllD | 90 | 5.29 ± 0.28 | 5.03 ± 0.22 | 0.29 ± 0.01 |
-| no_memory | 90 | 4.91 ± 0.42 | 5.15 ± 0.41 | 0.49 ± 0.03 |
-| WSLS | 90 | 4.67 ± 0.45 | 4.98 ± 0.46 | 0.52 ± 0.03 |
+Two things changed after the first version of this section, both found in review: the
+fictitious-play learner counted execution noise twice (fixed, and its cells rerun for every
+agent but `shaping`), and the policy learner called "natural gradient" there is really
+tabular REINFORCE (renamed `reinforce_table`; its runs did not change).
 
-On exactly the 27 matches where shaping was run, the others score: adaptive 6.03 ± 0.58,
-fixed_memory 5.84 ± 0.58, TFT 7.24 ± 0.53, AllD 5.51 ± 0.57, no_memory 5.15 ± 0.73, WSLS
-4.47 ± 0.80 (`summary.md` has this for every learner).
+### Results
 
-Per learner, our payoff per game over all 20 games (n = 30 per agent, 9 for shaping):
+Our payoff per game over all 20 games, mean ± SE (n per cell as above, shaping 9 and
+fictitious play for shaping from the old version):
 
-| agent | natural_gradient | q_learning | fictitious_play |
+| agent | reinforce_table | q_learning | fictitious_play |
 |---|---|---|---|
-| TFT | 7.30 ± 0.56 | 6.81 ± 0.66 | 7.34 ± 0.15 |
-| shaping | 6.63 ± 1.25 | 7.25 ± 0.99 | 3.94 ± 0.41 |
-| adaptive | 6.77 ± 0.55 | 7.17 ± 0.55 | 3.52 ± 0.23 |
-| fixed_memory | 6.53 ± 0.56 | 7.22 ± 0.54 | 3.53 ± 0.21 |
-| AllD | 5.88 ± 0.65 | 6.29 ± 0.37 | 3.69 ± 0.17 |
-| no_memory | 6.10 ± 0.66 | 6.31 ± 0.84 | 2.31 ± 0.34 |
-| WSLS | 6.25 ± 0.80 | 5.54 ± 0.90 | 2.22 ± 0.27 |
+| TFT-D6 (control) | 7.86 ± 0.69 | 7.25 ± 0.74 | 7.97 ± 0.16 |
+| TFT | 7.30 ± 0.56 | 6.81 ± 0.66 | 7.95 ± 0.14 |
+| shaping | 6.63 ± 1.25 | 7.25 ± 0.99 | (3.94 ± 0.41, old version) |
+| adaptive | 6.77 ± 0.55 | 7.17 ± 0.55 | 4.40 ± 0.29 |
+| fixed_memory | 6.53 ± 0.56 | 7.22 ± 0.54 | 4.15 ± 0.24 |
+| AllD | 5.88 ± 0.65 | 6.29 ± 0.37 | 4.23 ± 0.20 |
+| no_memory | 6.10 ± 0.66 | 6.31 ± 0.84 | 3.93 ± 0.36 |
+| WSLS | 6.25 ± 0.80 | 5.54 ± 0.90 | 4.27 ± 0.42 |
 
-Paired differences in our payoff per game (A − B), mean ± SE over paired matches (n as
-given for the pooled column; the learner columns have a third of it):
+The per-learner `shaping` cells have 9 matches, 3 per start, and are not interpretable on
+their own (the −0.52 against `reinforce_table` below comes from one start). Compare `shaping`
+only pooled over the policy learners:
 
-| A − B | pooled, all games | pooled, last 5 | natural_gradient | q_learning | fictitious_play |
+| agent (policy learners pooled) | n | all 20 games | last 5 games | learner coop, last 5 | our coop, rounds 1-5, last 5 games |
 |---|---|---|---|---|---|
-| shaping − adaptive (27) | −0.08 ± 0.25 | −0.05 ± 0.40 | −0.52 ± 0.56 | 0.03 ± 0.11 | 0.24 ± 0.47 |
-| shaping − TFT (27) | −1.30 ± 0.47 | −2.35 ± 0.62 | −0.73 ± 0.83 | 0.51 ± 0.40 | −3.67 ± 0.36 |
-| adaptive − TFT (90) | −1.33 ± 0.24 | −2.07 ± 0.29 | −0.53 ± 0.29 | 0.36 ± 0.24 | −3.83 ± 0.26 |
-| adaptive − fixed_memory (90) | 0.05 ± 0.08 | −0.17 ± 0.15 | 0.23 ± 0.19 | −0.05 ± 0.10 | −0.01 ± 0.07 |
-| adaptive − no_memory (90) | 0.91 ± 0.18 | 0.65 ± 0.30 | 0.66 ± 0.32 | 0.86 ± 0.37 | 1.20 ± 0.27 |
-| adaptive − AllD (90) | 0.53 ± 0.20 | 0.77 ± 0.22 | 0.88 ± 0.43 | 0.88 ± 0.39 | −0.18 ± 0.15 |
+| TFT-D6 | 60 | 7.56 ± 0.50 | 8.15 ± 0.54 | 0.65 ± 0.04 | 0.70 ± 0.03 |
+| TFT | 60 | 7.05 ± 0.43 | 7.67 ± 0.41 | 0.66 ± 0.03 | 0.72 ± 0.03 |
+| adaptive | 60 | 6.97 ± 0.39 | 6.58 ± 0.36 | 0.48 ± 0.03 | 0.39 ± 0.05 |
+| shaping | 18 | 6.94 ± 0.78 | 6.33 ± 0.82 | 0.46 ± 0.06 | 0.38 ± 0.09 |
+| fixed_memory | 60 | 6.88 ± 0.39 | 6.77 ± 0.41 | 0.50 ± 0.03 | 0.42 ± 0.05 |
+| no_memory | 60 | 6.21 ± 0.53 | 6.10 ± 0.54 | 0.56 ± 0.04 | 0.77 ± 0.02 |
+| AllD | 60 | 6.08 ± 0.37 | 5.47 ± 0.30 | 0.32 ± 0.02 | 0.03 ± 0.01 |
+| WSLS | 60 | 5.89 ± 0.60 | 5.92 ± 0.64 | 0.57 ± 0.04 | 0.74 ± 0.02 |
+
+Fictitious play (n = 40 per agent, 4 starts):
+
+| agent | all 20 games | last 5 games | learner coop, last 5 | our coop, rounds 1-5, last 5 games |
+|---|---|---|---|---|
+| TFT-D6 | 7.97 ± 0.16 | 9.31 ± 0.21 | 0.76 ± 0.01 | 0.85 ± 0.01 |
+| TFT | 7.95 ± 0.14 | 8.45 ± 0.17 | 0.76 ± 0.01 | 0.89 ± 0.01 |
+| adaptive | 4.40 ± 0.29 | 4.72 ± 0.32 | 0.34 ± 0.03 | 0.26 ± 0.05 |
+| WSLS | 4.27 ± 0.42 | 4.63 ± 0.38 | 0.51 ± 0.03 | 0.76 ± 0.02 |
+| AllD | 4.23 ± 0.20 | 4.31 ± 0.19 | 0.25 ± 0.01 | 0.03 ± 0.01 |
+| fixed_memory | 4.15 ± 0.24 | 4.76 ± 0.24 | 0.31 ± 0.02 | 0.15 ± 0.03 |
+| no_memory | 3.93 ± 0.36 | 4.62 ± 0.40 | 0.45 ± 0.03 | 0.70 ± 0.02 |
+
+By start, fictitious play, all games (n = 10 each): adaptive 4.30 ± 0.40 (cooperative start),
+2.75 ± 0.29 (defecting), 4.97 ± 0.58 (reciprocal), 5.56 ± 0.61 (`reciprocity_prior`); TFT
+7.59 ± 0.17, 7.40 ± 0.32, 8.12 ± 0.19, 8.69 ± 0.21; WSLS 4.00 ± 0.42, 1.29 ± 0.37,
+4.59 ± 0.45, 7.22 ± 0.72.
+
+Paired differences in our payoff per game (A − B), mean ± SE; the first two columns are
+pooled over the policy learners (n = 60, shaping rows n = 18):
+
+| A − B | all games | last 5 | reinforce_table (30) | q_learning (30) | fictitious_play (40) |
+|---|---|---|---|---|---|
+| shaping − adaptive | −0.24 ± 0.29 | −0.28 ± 0.48 | (9) −0.52 ± 0.56 | (9) 0.03 ± 0.11 | not run |
+| shaping − TFT | −0.11 ± 0.47 | −1.51 ± 0.80 | (9) −0.73 ± 0.83 | (9) 0.51 ± 0.40 | not run |
+| adaptive − TFT | −0.09 ± 0.20 | −1.08 ± 0.34 | −0.53 ± 0.29 | 0.36 ± 0.24 | −3.55 ± 0.26 (last 5: −3.73 ± 0.32) |
+| adaptive − fixed_memory | 0.09 ± 0.11 | −0.19 ± 0.20 | 0.23 ± 0.19 | −0.05 ± 0.10 | 0.25 ± 0.19 |
+| adaptive − no_memory | 0.76 ± 0.24 | 0.49 ± 0.38 | 0.66 ± 0.32 | 0.86 ± 0.37 | 0.47 ± 0.28 |
+| adaptive − AllD | 0.89 ± 0.29 | 1.11 ± 0.30 | 0.88 ± 0.43 | 0.88 ± 0.39 | 0.17 ± 0.26 |
+| TFT − TFT-D6 | −0.50 ± 0.22 | −0.48 ± 0.32 | −0.56 ± 0.24 | −0.44 ± 0.37 | −0.02 ± 0.20 |
+
+Pooled over all three learners, non-shaping agents (n = 100): adaptive − TFT = −1.47 ± 0.23
+(last 5 games −2.14 ± 0.27). This headline is driven by fictitious play alone.
 
 ### Verdict
 
-The edge does not survive in the form it had. In plain words:
+Neither experiment shows a significant shaping gain, so we cannot attribute any change to the
+opponent model: shaping − adaptive was +0.41 ± 0.28 against the max-ent learner (with TFT
+already level with it: shaping − TFT = 0.10 ± 0.40, and adaptive below TFT) and is
+−0.24 ± 0.29 here, 18 matches, "no detectable difference".
 
-1. **Remembering the opponent still helps a bit, but being learning-aware adds nothing.**
-   adaptive beats no_memory by 0.91 ± 0.18 per game and AllD by 0.53 ± 0.20, so keeping a
-   belief across games is worth something. But adaptive − fixed_memory is 0.05 ± 0.08:
-   modeling that the opponent *learns* (the part we built) gives no gain when the learner's
-   rule is different. Against the max-ent learner that difference was small as well (4.11
-   against 4.05), so we cannot say the model ever helped much.
-2. **Shaping is no better than adaptive** here (−0.08 ± 0.25, 27 matches). The gain of
-   +0.41 ± 0.28 seen against the max-ent learner is gone. Shaping relies on predicting how
-   the opponent will change, and that prediction is wrong for these learners.
-3. **TFT beats our planners.** Pooled, adaptive − TFT = −1.33 ± 0.24 and shaping − TFT =
-   −1.30 ± 0.47; the gap is larger late in the match (−2.07 ± 0.29 for adaptive). Against
-   fictitious play it is huge (adaptive 3.52, TFT 7.34): this learner best-responds to our
-   play, so our agents' defection late in each game makes it defect, while TFT is read as a
-   cooperator and gets cooperation back (the learner cooperates 0.75 of the time against
-   TFT and 0.27 against adaptive in the last 5 games). Only against the Q-learner is adaptive
-   level with TFT (0.36 ± 0.24).
-4. **Did our agents teach the learner to cooperate?** No. At the end of the match the
-   learner cooperates 0.41 ± 0.02 of the time against adaptive and 0.41 ± 0.05 against
-   shaping, against 0.69 ± 0.02 against TFT and 0.29 ± 0.01 against AllD.
+1. **The gap to TFT is almost entirely fictitious play.** Against the two policy learners,
+   adaptive is level with TFT over the match (−0.09 ± 0.20; reinforce_table −0.53 ± 0.29,
+   q_learning +0.36 ± 0.24), and behind it late in the match (last 5 games −1.08 ± 0.34).
+   Against fictitious play adaptive is far worse (−3.55 ± 0.26, adaptive 4.40 against TFT 7.95)
+   and no better than always-defect (+0.17 ± 0.26).
+2. **Why fictitious play, and why TFT does well there: reciprocity, not the last round.**
+   Fictitious play opens as a near-defector (`P(C) = 0.14` in all three original starts) and
+   only starts to cooperate if its own cooperation is answered with cooperation. TFT does that
+   by construction (it cooperates exactly after the learner cooperates). Our planners
+   cooperate in rounds 1-5 without conditioning on the learner's move (0.26 for adaptive,
+   0.15 for fixed_memory, against 0.89 for TFT in the last 5 games), so the learner keeps
+   defecting and, correctly, our agents conclude it is a defector. The control supports this:
+   TFT-D6, which defects in round 6 like our planners, does as well as TFT against fictitious
+   play (7.97 against 7.95), and better than TFT against the policy learners (TFT − TFT-D6 =
+   −0.50 ± 0.22). So the last-round defection is **not** the cause of the gap. (We did not run
+   this control against the max-ent learner, so the earlier explanation in point 3 of
+   "What it says" is untested.)
+3. **Our planners do not show reciprocity in a form a learner they do not model can pick up;
+   TFT does by construction.** Even with a start that expects reciprocity
+   (`reciprocity_prior`) adaptive gets 5.56 ± 0.61, TFT 8.69 ± 0.21 and WSLS 7.22 ± 0.72.
+4. **Remembering helps a little, being learning-aware adds nothing detectable.** adaptive −
+   no_memory = 0.76 ± 0.24 and adaptive − AllD = 0.89 ± 0.29 against the policy learners;
+   adaptive − fixed_memory = 0.09 ± 0.11. Shaping − adaptive: no detectable difference.
+5. **Our agents did not teach the learner to cooperate** at the level TFT does. At the end of
+   the match the policy learners cooperate 0.48 ± 0.03 against adaptive and 0.46 ± 0.06
+   against shaping, against 0.66 ± 0.03 against TFT; fictitious play 0.34 ± 0.03 against
+   adaptive, 0.76 ± 0.01 against TFT.
 
-So: our agents are a little better than always-defect and than forgetting, but against a
-learner they do not model they are no better than simple tit-for-tat, and the learning-aware
-parts (belief over the learning rate, look-ahead) do not help. The earlier edge was mostly
-the agent knowing the learner's update rule.
+So: against the policy learners our agents are level with TFT over a match and slightly
+behind it at the end; against fictitious play they are far worse, because they do not
+reciprocate in a way that learner can use.
 
 ### Caveats
 
-- `shaping` has only 3 matches per cell, so its comparisons have wide error bars: it is
-  statistically indistinguishable from adaptive, not shown to be equal.
-- The learners' hyperparameters were fixed beforehand and not tuned; other settings (a
-  faster natural-gradient step, another Q-learning temperature) could change the numbers.
-  The three starts are the same for all learners.
-- Against fictitious play no agent of ours is better than AllD (adaptive − AllD =
-  −0.18 ± 0.15): that learner punishes the agents' last-round defection, a weakness already
-  seen against the max-ent learner (point 3 of "What it says").
+- `shaping` has only 3 matches per cell, was not run on the corrected fictitious play, and its
+  comparisons have wide error bars: indistinguishable from adaptive, not shown to be equal.
+- Hyperparameters were fixed beforehand and not tuned. `reciprocity_prior` and the TFT-D6
+  control were added after seeing the results.
+- The `reinforce_table` learner is not the report's KL / natural-gradient step: its estimate
+  has mean `d(s) pi(b|s) A(s,b)` (vanilla policy gradient on the logits, no `- pi` term) and
+  the baseline mixes rounds. The report's learner (an advantage `A(s, b)` from importance
+  weights and a per-round baseline) is left for the next run.
 - The modeled-learner table was not rerun with more seeds, so the modeled and unmodeled
   numbers are not from equally large samples.
