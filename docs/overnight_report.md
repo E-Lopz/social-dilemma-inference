@@ -78,9 +78,8 @@ seeds 10-14, 16 opponents (learners, held-out learners, familiar anchors):
 
 - `feat/forward-filtering`: everything up to the Coin Game A\* check and the
   unknown-table type, committed (9 more commits, ending at `aaf8c48`).
-- `feat/learning-opponents` (from there): the learner types, configs and reports (4
-  commits) plus this report.
-- **Nothing is pushed.** All tests pass (see below); ruff is clean.
+- `feat/learning-opponents` (from there): the learner types, configs and reports.
+- **Nothing is pushed.** All 998 tests pass; ruff is clean.
 
 ## Next steps, if you want them
 
