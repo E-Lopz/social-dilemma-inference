@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from sdi.agents.fixed import ALLD, TFT, WSLS
+from sdi.agents.learners import make_learner
 from sdi.agents.learning_aware import (
     LearningAwareAgent,
     LearningAwareConfig,
@@ -97,6 +98,38 @@ def _payoffs(cfg: dict) -> np.ndarray:
     return np.stack([own, own.T])
 
 
+def learner_cells(
+    cfg: dict, tree, phi, payoffs: np.ndarray
+) -> list[tuple[str, object]]:
+    """The opponents of a config as ``(key suffix, factory)``: the max-ent learners of
+    ``learner_starts`` x ``eta_grid`` (suffix ``start|eta=..``) and the unmodeled learners of
+    ``learners`` x ``unmodeled_starts`` (suffix ``start|learner=name``)."""
+    T, noise = cfg["game"]["n_rounds"], cfg["noise"]
+    cells: list[tuple[str, object]] = []
+    for start_name, start in cfg.get("learner_starts", {}).items():
+        lam0 = np.array([start[f] for f in FEATURES], dtype=float)
+        for eta in cfg["eta_grid"]:
+            cells.append(
+                (
+                    f"{start_name}|eta={float(eta):g}",
+                    lambda lam0=lam0, eta=eta: MaxEntLearner(
+                        tree, phi, payoffs, lam0, eta, cfg["clip"]
+                    ),
+                )
+            )
+    for name, spec in cfg.get("learners", {}).items():
+        for start_name, p0 in cfg["unmodeled_starts"].items():
+            cells.append(
+                (
+                    f"{start_name}|learner={name}",
+                    lambda spec=spec, p0=p0: make_learner(
+                        spec["kind"], spec, p0, payoffs, T, noise
+                    ),
+                )
+            )
+    return cells
+
+
 def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) -> dict:
     """Every agent (or those named) against every learner, ``cfg['n_seeds']`` matches each;
     writes ``results_<agents>.json``."""
@@ -115,50 +148,46 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
     names = list(cfg["agents"]) if agents is None else agents
     for a_name in names:
         a_cfg = cfg["agents"][a_name] or {}
-        for start_name, start in cfg["learner_starts"].items():
-            lam0 = np.array([start[f] for f in FEATURES], dtype=float)
-            for eta in eta_grid:
-                key = f"{a_name}|{start_name}|eta={eta:g}"
-                rows, eta_post = [], []
-                for s in range(cfg["n_seeds"]):
-                    rng = np.random.default_rng([seed, s])
-                    if a_name in FIXED:
-                        agent = MemoryOnePlayer(FIXED[a_name], seat=0)
-                    else:
-                        etas = (
-                            eta_grid if a_cfg.get("learning", True) else np.array([0.0])
-                        )
-                        prior = LearnerBelief.from_grid(grid, log_prior, etas)
-                        conf = LearningAwareConfig(
-                            alpha=cfg["alpha"],
-                            noise=noise,
-                            clip=cfg["clip"],
-                            beta=a_cfg.get("beta", 0.0),
-                            memory=a_cfg.get("memory", True),
-                            prune=cfg["prune"],
-                            top_m=cfg["top_m"],
-                            steps=cfg["steps"],
-                            lr=cfg["lr"],
-                        )
-                        agent = LearningAwareAgent(tree, phi, payoffs, prior, conf)
-                    learner = MaxEntLearner(tree, phi, payoffs, lam0, eta, cfg["clip"])
-                    joints = play_match(agent, learner, payoffs, T, K, noise, rng)
-                    rows.append(
-                        {k: v.tolist() for k, v in match_stats(joints, payoffs).items()}
+        for suffix, make in learner_cells(cfg, tree, phi, payoffs):
+            key = f"{a_name}|{suffix}"
+            rows, eta_post = [], []
+            for s in range(cfg["n_seeds"]):
+                rng = np.random.default_rng([seed, s])
+                if a_name in FIXED:
+                    agent = MemoryOnePlayer(FIXED[a_name], seat=0)
+                else:
+                    etas = eta_grid if a_cfg.get("learning", True) else np.array([0.0])
+                    prior = LearnerBelief.from_grid(grid, log_prior, etas)
+                    conf = LearningAwareConfig(
+                        alpha=cfg["alpha"],
+                        noise=noise,
+                        clip=cfg["clip"],
+                        beta=a_cfg.get("beta", 0.0),
+                        memory=a_cfg.get("memory", True),
+                        prune=cfg["prune"],
+                        top_m=cfg["top_m"],
+                        steps=cfg["steps"],
+                        lr=cfg["lr"],
                     )
-                    if isinstance(agent, LearningAwareAgent) and a_cfg.get(
-                        "learning", True
-                    ):
-                        eta_post.append(agent.belief.eta_posterior(eta_grid).tolist())
-                results["matches"][key] = {
-                    "seeds": rows,
-                    "eta_posterior_final": eta_post,
-                }
-                mean0 = np.mean([r["return0"] for r in rows])
-                print(
-                    f"{key:45s} ours {mean0:6.2f}  theirs {np.mean([r['return1'] for r in rows]):6.2f}",
-                    flush=True,
+                    agent = LearningAwareAgent(tree, phi, payoffs, prior, conf)
+                learner = make()
+                joints = play_match(agent, learner, payoffs, T, K, noise, rng)
+                rows.append(
+                    {k: v.tolist() for k, v in match_stats(joints, payoffs).items()}
                 )
+                if isinstance(agent, LearningAwareAgent) and a_cfg.get(
+                    "learning", True
+                ):
+                    eta_post.append(agent.belief.eta_posterior(eta_grid).tolist())
+            results["matches"][key] = {
+                "seeds": rows,
+                "eta_posterior_final": eta_post,
+            }
+            mean0 = np.mean([r["return0"] for r in rows])
+            print(
+                f"{key:45s} ours {mean0:6.2f}  theirs {np.mean([r['return1'] for r in rows]):6.2f}",
+                flush=True,
+            )
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"results_{'_'.join(names)}.json").write_text(json.dumps(results))
     return results
