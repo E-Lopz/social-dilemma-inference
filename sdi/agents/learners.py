@@ -31,7 +31,12 @@ def _sigmoid(x: float) -> float:
 
 
 class _Memory1Learner:
-    """Seat and view bookkeeping shared by the three learners."""
+    """Seat and view bookkeeping shared by the learners.
+
+    ``last_p`` is the intended P(cooperate) of the last ``act`` (for tests and filters).
+    """
+
+    last_p: float = float("nan")
 
     def __init__(self, payoffs: np.ndarray, seat: int = 1) -> None:
         self.payoffs, self.seat = np.asarray(payoffs, dtype=float), seat
@@ -93,7 +98,8 @@ class ReinforceTableLearner(_Memory1Learner):
         return _sigmoid(float(self.logits[s, C] - self.logits[s, D]))
 
     def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
-        return int(rng.random() >= self.p_coop(self._state(joints)))
+        self.last_p = self.p_coop(self._state(joints))
+        return int(rng.random() >= self.last_p)
 
     def end_game(self, joints: np.ndarray) -> None:
         T = len(joints)
@@ -156,8 +162,8 @@ class QLearner(_Memory1Learner):
         if t > 0:
             self._update(joints, t - 1, terminal=False)
         s = self._state(joints)
-        p = _sigmoid(float(self.q[s, C] - self.q[s, D]) / self.tau)
-        return int(rng.random() >= p)
+        self.last_p = _sigmoid(float(self.q[s, C] - self.q[s, D]) / self.tau)
+        return int(rng.random() >= self.last_p)
 
     def end_game(self, joints: np.ndarray) -> None:
         self._update(joints, len(joints) - 1, terminal=True)
@@ -221,11 +227,267 @@ class FictitiousPlayLearner(_Memory1Learner):
     def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
         h = self.n_rounds - len(joints)
         q = self.q_values(self._state(joints), h)
-        return int(rng.random() >= _sigmoid(float(q[C] - q[D]) / self.tau))
+        self.last_p = _sigmoid(float(q[C] - q[D]) / self.tau)
+        return int(rng.random() >= self.last_p)
 
     def end_game(self, joints: np.ndarray) -> None:
         for t in range(len(joints)):
             self.counts[self._state(joints, t), self._moves(int(joints[t]))[1]] += 1.0
+
+
+class KLNaturalLearner(_Memory1Learner):
+    """The report's KL / natural-gradient learner (report Sec. 4.3, Eq. 8, Prop. 2) on a
+    softmax table over the 5 memory-1 states.
+
+    Report Eq. 8: ``pi'(b | s) is proportional to pi(b | s) exp(eta A(s, b))``, i.e. in
+    logits ``logits[s, b] += eta * A(s, b)`` with the advantage ``A(s, b) = Q(s, b) - V(s)``
+    of its own return under the current joint play (Prop. 2 (v): this is a natural policy
+    gradient step, because ``(diag pi - pi pi^T) A = pi * A`` and sum_b pi A = 0).
+
+    The learner never sees ``A``; it estimates it from the one game it played. With
+    ``G_t`` the own return-to-go from round t, and ``b_t`` the own executed move,
+
+        1[b_t = b] G_t / pi(b | s_t)    has conditional mean  Q(s_t, b)   (importance weight)
+        G_t                             has conditional mean  V(s_t),
+
+    so ``(1[b_t = b] / pi(b | s_t) - 1) G_t`` has mean ``Q(s_t, b) - V(s_t) = A(s_t, b)``. A
+    baseline ``c_t`` that does not depend on ``b_t`` changes nothing in the mean, because
+    ``E[(1[b_t = b] / pi(b | s_t) - 1) c_t] = 0``, and it cuts the variance. We use a
+    PER-ROUND baseline ``c_t``: a running mean of ``G_t`` over the PAST games (``c_t += v_lr
+    (G_t - c_t)``, the first game sets it to ``G_t``, so game 1 uses ``c = 0``); return-to-go
+    falls by a payoff per round, so one baseline for all rounds would be wrong by a lot. The
+    estimate averages over the ``n_s`` visits of a state within the game::
+
+        A_hat(s, b) = (1 / n_s) sum_{t: s_t = s} (1[b_t = b] / max(pi(b | s_t), p_min) - 1)
+                                                 (G_t - c_t),     0 if n_s = 0.
+
+    Approximations: (i) ``1 / pi`` is capped at ``1 / p_min`` (bias against variance;
+    exact when all ``pi >= p_min``); (ii) the average over visits weights state s by ``1``
+    per game, not by its visit frequency, a per-state rescaling of the step; (iii) the
+    learner treats its EXECUTED move as its action (as the other learners here do), so with
+    execution noise its estimate is of the advantage of the move it saw itself make.
+    Logits are clipped to ``[-clip, clip]``.
+    """
+
+    def __init__(
+        self,
+        payoffs: np.ndarray,
+        p0: np.ndarray,
+        eta: float,
+        v_lr: float = 0.3,
+        clip: float = 6.0,
+        p_min: float = 0.02,
+        seat: int = 1,
+    ) -> None:
+        super().__init__(payoffs, seat)
+        self.eta, self.v_lr, self.clip = float(eta), float(v_lr), float(clip)
+        self.p_min = float(p_min)
+        half = _logit(p0) / 2
+        self.logits = np.stack([half, -half], axis=1)
+        self.base: np.ndarray | None = None  # per-round baseline, set after game 1
+
+    def p_coop(self, s: int) -> float:
+        return _sigmoid(float(self.logits[s, C] - self.logits[s, D]))
+
+    def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
+        self.last_p = self.p_coop(self._state(joints))
+        return int(rng.random() >= self.last_p)
+
+    def _returns(self, joints: np.ndarray) -> np.ndarray:
+        r = np.array([self._reward(int(j)) for j in joints])
+        return np.cumsum(r[::-1])[::-1]
+
+    def advantage_estimate(self, joints: np.ndarray) -> np.ndarray:
+        """``A_hat`` (5, 2) of one game (class docstring), with the current baseline."""
+        T = len(joints)
+        g = self._returns(joints)
+        c = np.zeros(T) if self.base is None else self.base
+        a_hat, n = np.zeros((N_STATES, 2)), np.zeros(N_STATES)
+        for t in range(T):
+            s = self._state(joints, t)
+            b = self._moves(int(joints[t]))[0]
+            p_c = self.p_coop(s)
+            pi = np.array([p_c, 1.0 - p_c])
+            w = -np.ones(2)
+            w[b] += 1.0 / max(pi[b], self.p_min)
+            a_hat[s] += w * (g[t] - c[t])
+            n[s] += 1
+        return a_hat / np.maximum(n, 1)[:, None]
+
+    def end_game(self, joints: np.ndarray) -> None:
+        a_hat = self.advantage_estimate(joints)
+        g = self._returns(joints)
+        self.logits = np.clip(self.logits + self.eta * a_hat, -self.clip, self.clip)
+        if self.base is None:
+            self.base = g.copy()
+        else:
+            self.base = self.base + self.v_lr * (g - self.base)
+
+
+# --- held-out learners (never in the hypothesis set of sdi.inference.rule_belief) -------
+
+
+class _Memory2Learner(_Memory1Learner):
+    """Learners on memory-2 states: ``s = 5 c_{t-2} + c_{t-1}``, with ``c = 0`` for a round
+    that has not happened and ``c = 1 + 2 own + partner`` otherwise (25 states). A start
+    ``p0[5]`` (memory-1 table) is read through the LAST round component, ``p0[s % 5]``."""
+
+    def _state2(self, joints: np.ndarray, t: int | None = None) -> int:
+        t = len(joints) if t is None else t
+        c = [0, 0]
+        for k, back in enumerate((2, 1)):
+            if t - back >= 0:
+                own, partner = self._moves(int(joints[t - back]))
+                c[k] = 1 + 2 * own + partner
+        return 5 * c[0] + c[1]
+
+
+class FictitiousPlayM2Learner(_Memory2Learner):
+    """Fictitious play over MEMORY-2 states (held-out learner).
+
+    As ``FictitiousPlayLearner`` but the model of the other player is a table over 25
+    memory-2 states, and backward induction runs over them (the next state of ``s`` after
+    executed moves ``(b_e, a_e)`` is ``5 (s % 5) + 1 + 2 b_e + a_e``). A hypothesis set of
+    memory-1 learners cannot represent its model of us.
+    """
+
+    def __init__(
+        self,
+        payoffs: np.ndarray,
+        p0: np.ndarray,
+        kappa: float,
+        tau: float,
+        noise: float,
+        n_rounds: int,
+        seat: int = 1,
+    ) -> None:
+        super().__init__(payoffs, seat)
+        self.tau, self.noise, self.n_rounds = float(tau), float(noise), int(n_rounds)
+        p = np.asarray(p0, dtype=float)[np.arange(25) % 5]
+        self.counts = kappa * np.stack([p, 1 - p], axis=1)
+        self.r = self.payoffs[seat] if seat == 0 else self.payoffs[seat].T
+        s = np.arange(25)
+        self.nxt = np.stack(  # nxt[s, b_e, a_e]
+            [
+                np.stack([5 * (s % 5) + 1 + 2 * be + ae for ae in (0, 1)], axis=1)
+                for be in (0, 1)
+            ],
+            axis=1,
+        )
+
+    def q_values(self, s: int, h: int) -> np.ndarray:
+        e = self.noise
+        q_c = self.counts[:, C] / self.counts.sum(axis=1)
+        pa = np.stack([q_c, 1 - q_c], 1)
+        pb = np.array([[1 - e, e], [e, 1 - e]])
+        v = np.zeros(25)
+        q = np.zeros((25, 2))
+        for _ in range(h):
+            val = self.r[None] + v[self.nxt]  # (25, b_e, a_e)
+            q = np.einsum("bx,sa,sxa->sb", pb, pa, val)
+            v = q.max(axis=1)
+        return q[s]
+
+    def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
+        q = self.q_values(self._state2(joints), self.n_rounds - len(joints))
+        self.last_p = _sigmoid(float(q[C] - q[D]) / self.tau)
+        return int(rng.random() >= self.last_p)
+
+    def end_game(self, joints: np.ndarray) -> None:
+        for t in range(len(joints)):
+            self.counts[self._state2(joints, t), self._moves(int(joints[t]))[1]] += 1.0
+
+
+class QEpsilonM2Learner(_Memory2Learner):
+    """Q-learning with epsilon-greedy action choice on memory-2 states (held-out learner).
+
+    Same update as ``QLearner`` (``Q[s,b] += alpha (r + gamma max Q[s'] - Q[s,b])``) but on 25
+    states, and it plays ``argmax_b Q[s, b]`` with probability ``1 - eps`` and a fair coin
+    otherwise, so ``P(C | s) = (1 - eps) 1[Q_C > Q_D] + eps / 2`` (ties: 1/2). Start:
+    ``Q[s, C] = -Q[s, D] = p0[s % 5] - 1/2``.
+    """
+
+    def __init__(
+        self,
+        payoffs: np.ndarray,
+        p0: np.ndarray,
+        alpha_q: float,
+        gamma: float,
+        eps: float,
+        seat: int = 1,
+    ) -> None:
+        super().__init__(payoffs, seat)
+        self.alpha_q, self.gamma, self.eps = float(alpha_q), float(gamma), float(eps)
+        half = np.asarray(p0, dtype=float)[np.arange(25) % 5] - 0.5
+        self.q = np.stack([half, -half], axis=1)
+
+    def _update(self, joints: np.ndarray, t: int, terminal: bool) -> None:
+        s, s2 = self._state2(joints, t), self._state2(joints, t + 1)
+        b = self._moves(int(joints[t]))[0]
+        target = self._reward(int(joints[t])) + (
+            0.0 if terminal else self.gamma * float(self.q[s2].max())
+        )
+        self.q[s, b] += self.alpha_q * (target - self.q[s, b])
+
+    def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
+        t = len(joints)
+        if t > 0:
+            self._update(joints, t - 1, terminal=False)
+        q = self.q[self._state2(joints)]
+        greedy = 0.5 if q[C] == q[D] else float(q[C] > q[D])
+        self.last_p = (1 - self.eps) * greedy + self.eps / 2
+        return int(rng.random() >= self.last_p)
+
+    def end_game(self, joints: np.ndarray) -> None:
+        self._update(joints, len(joints) - 1, terminal=True)
+
+
+class BushMostellerLearner(_Memory1Learner):
+    """Aspiration learner (Bush-Mosteller; Macy & Flache 2002), per memory-1 state
+    (held-out learner). It does not estimate any value: after each round it moves
+    ``P(own move | s)`` by a stimulus
+
+        sigma = tanh(beta (r - A)),   A the aspiration level,
+
+    ``p <- p + lr sigma (1 - p)`` if ``sigma > 0`` and ``p <- p + lr sigma p`` if ``sigma < 0``,
+    where ``p`` is the probability of the move it just made (the other move gets the
+    complement). Probabilities are kept in ``[p_floor, 1 - p_floor]``. It reinforces what
+    beat its aspiration, whatever the alternative would have paid: a learning rule outside
+    the value, policy-gradient and best-response families.
+    """
+
+    def __init__(
+        self,
+        payoffs: np.ndarray,
+        p0: np.ndarray,
+        lr: float,
+        beta: float,
+        aspiration: float,
+        p_floor: float = 0.01,
+        seat: int = 1,
+    ) -> None:
+        super().__init__(payoffs, seat)
+        self.lr, self.beta, self.asp, self.floor = lr, beta, aspiration, p_floor
+        self.p = np.clip(np.asarray(p0, dtype=float).copy(), p_floor, 1 - p_floor)
+
+    def _update(self, joints: np.ndarray, t: int) -> None:
+        s = self._state(joints, t)
+        b = self._moves(int(joints[t]))[0]
+        sig = float(np.tanh(self.beta * (self._reward(int(joints[t])) - self.asp)))
+        pb = self.p[s] if b == C else 1.0 - self.p[s]
+        pb += self.lr * sig * ((1.0 - pb) if sig > 0 else pb)
+        pb = min(max(pb, self.floor), 1.0 - self.floor)
+        self.p[s] = pb if b == C else 1.0 - pb
+
+    def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
+        t = len(joints)
+        if t > 0:
+            self._update(joints, t - 1)
+        self.last_p = float(self.p[self._state(joints)])
+        return int(rng.random() >= self.last_p)
+
+    def end_game(self, joints: np.ndarray) -> None:
+        self._update(joints, len(joints) - 1)
 
 
 def make_learner(
@@ -238,7 +500,8 @@ def make_learner(
     seat: int = 1,
 ):
     """Build a learner from a config entry: ``kind`` is reinforce_table, q_learning or
-    fictitious_play; ``spec`` holds its hyperparameters."""
+    fictitious_play, kl_natural (families of ``sdi.inference.rule_belief``) or the held-out
+    fictitious_play_m2, q_epsilon_m2, bush_mosteller; ``spec`` holds its hyperparameters."""
     p0 = np.asarray(p0, dtype=float)
     if kind == "reinforce_table":
         return ReinforceTableLearner(
@@ -249,5 +512,27 @@ def make_learner(
     if kind == "fictitious_play":
         return FictitiousPlayLearner(
             payoffs, p0, spec["kappa"], spec["tau"], noise, n_rounds, seat
+        )
+    if kind == "kl_natural":
+        return KLNaturalLearner(
+            payoffs,
+            p0,
+            spec["eta"],
+            spec.get("v_lr", 0.3),
+            spec.get("clip", 6.0),
+            spec.get("p_min", 0.02),
+            seat,
+        )
+    if kind == "fictitious_play_m2":
+        return FictitiousPlayM2Learner(
+            payoffs, p0, spec["kappa"], spec["tau"], noise, n_rounds, seat
+        )
+    if kind == "q_epsilon_m2":
+        return QEpsilonM2Learner(
+            payoffs, p0, spec["alpha_q"], spec["gamma"], spec["eps"], seat
+        )
+    if kind == "bush_mosteller":
+        return BushMostellerLearner(
+            payoffs, p0, spec["lr"], spec["beta"], spec["aspiration"], seat=seat
         )
     raise ValueError(f"unknown learner {kind!r}")

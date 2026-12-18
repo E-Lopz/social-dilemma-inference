@@ -8,6 +8,7 @@ seat-1 learner. Players implement ``begin_game()``, ``act(joints, rng) -> 0/1`` 
 """
 
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,7 @@ from sdi.agents.learning_aware import (
     MaxEntLearner,
 )
 from sdi.agents.maxent_reputation import load_prior
+from sdi.agents.teaching import TeachingAgent
 from sdi.inference.history_tree import HistoryTree
 from sdi.inference.learning_opponent import LearnerBelief
 from sdi.inference.maxent_opponent import (
@@ -28,6 +30,8 @@ from sdi.inference.maxent_opponent import (
     feature_table,
     make_grid,
 )
+from sdi.inference.rule_belief import build_rule_belief, make_game
+from sdi.inference.teaching import TeachingConfig
 
 FIXED = {"TFT": TFT, "WSLS": WSLS, "AllD": ALLD, "TFT-D6": TFT}
 LAST_ROUND_DEFECT = {"TFT-D6"}  # plays its table, but defects in the last round
@@ -87,6 +91,20 @@ def play_match(
     return out
 
 
+def legibility_counts(joints: np.ndarray) -> dict:
+    """Per game, how often we cooperated in rounds 2..T after the other's executed C / D in
+    the round before: ``coop_after_c / n_after_c`` and ``coop_after_d / n_after_d``. The
+    legibility of our play to the learner is ``P(C | they C) - P(C | they D)`` from these."""
+    a0, a1 = joints >> 1, joints & 1
+    ours_c, after_c = a0[:, 1:] == 0, a1[:, :-1] == 0
+    return {
+        "n_after_c": after_c.sum(axis=1).astype(float),
+        "coop_after_c": (ours_c & after_c).sum(axis=1).astype(float),
+        "n_after_d": (~after_c).sum(axis=1).astype(float),
+        "coop_after_d": (ours_c & ~after_c).sum(axis=1).astype(float),
+    }
+
+
 def match_stats(joints: np.ndarray, payoffs: np.ndarray) -> dict:
     """Per-game returns of both seats and cooperation rates, shape (K,) each."""
     a0, a1 = joints >> 1, joints & 1
@@ -96,6 +114,7 @@ def match_stats(joints: np.ndarray, payoffs: np.ndarray) -> dict:
         "coop0": (a0 == 0).mean(axis=1),
         "coop1": (a1 == 0).mean(axis=1),
         "coop0_last_round": (a0[:, -1] == 0).astype(float),
+        **legibility_counts(joints),
     }
 
 
@@ -125,7 +144,21 @@ def learner_cells(
                 )
             )
     for name, spec in cfg.get("learners", {}).items():
+        if spec["kind"] == "maxent":  # starts are max-ent weight vectors, not tables
+            for start_name, start in spec["lam_starts"].items():
+                lam0 = np.array([start[f] for f in FEATURES], dtype=float)
+                cells.append(
+                    (
+                        f"{start_name}|learner={name}",
+                        lambda lam0=lam0, spec=spec: MaxEntLearner(
+                            tree, phi, payoffs, lam0, spec["eta"], cfg["clip"]
+                        ),
+                    )
+                )
+            continue
         starts = {**cfg["unmodeled_starts"], **spec.get("extra_starts", {})}
+        if "starts" in spec:  # a subset of the shared starts
+            starts = {k: v for k, v in starts.items() if k in spec["starts"]}
         for start_name, p0 in starts.items():
             cells.append(
                 (
@@ -136,6 +169,15 @@ def learner_cells(
                 )
             )
     return cells
+
+
+def make_teaching_agent(cfg, a_cfg, tree, phi, payoffs, seed) -> TeachingAgent:
+    """A ``TeachingAgent`` with the config's ``rule_belief`` and ``teaching`` settings and
+    the agent's own ``horizon``."""
+    game = make_game(cfg, payoffs, phi)
+    belief = build_rule_belief(cfg, game)
+    conf = TeachingConfig(**{**cfg.get("teaching", {}), "horizon": a_cfg["horizon"]})
+    return TeachingAgent(belief, conf, cfg["n_games"], tree, phi, payoffs, seed=seed)
 
 
 def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) -> dict:
@@ -158,10 +200,14 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
         a_cfg = cfg["agents"][a_name] or {}
         for suffix, make in learner_cells(cfg, tree, phi, payoffs):
             key = f"{a_name}|{suffix}"
-            rows, eta_post = [], []
+            rows, eta_post, fam_post, secs = [], [], [], []
             for s in range(cfg["n_seeds"]):
                 rng = np.random.default_rng([seed, s])
-                if a_name in FIXED:
+                if a_cfg.get("kind") == "teaching":
+                    agent = make_teaching_agent(
+                        cfg, a_cfg, tree, phi, payoffs, [seed, s, 7]
+                    )
+                elif a_name in FIXED:
                     agent = MemoryOnePlayer(
                         FIXED[a_name],
                         seat=0,
@@ -183,10 +229,14 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
                     )
                     agent = LearningAwareAgent(tree, phi, payoffs, prior, conf)
                 learner = make()
+                t0 = time.perf_counter()
                 joints = play_match(agent, learner, payoffs, T, K, noise, rng)
+                secs.append(time.perf_counter() - t0)
                 rows.append(
                     {k: v.tolist() for k, v in match_stats(joints, payoffs).items()}
                 )
+                if isinstance(agent, TeachingAgent):
+                    fam_post.append(agent.belief.family_posterior())
                 if isinstance(agent, LearningAwareAgent) and a_cfg.get(
                     "learning", True
                 ):
@@ -194,6 +244,8 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
             results["matches"][key] = {
                 "seeds": rows,
                 "eta_posterior_final": eta_post,
+                "family_posterior_final": fam_post,
+                "seconds": secs,
             }
             mean0 = np.mean([r["return0"] for r in rows])
             print(

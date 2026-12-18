@@ -1,0 +1,136 @@
+# Teaching agent (belief over learning rules + multi-game look-ahead) against learners
+# (docs/plan_learning_rules.md). Same game, noise and match length as learning_match_unmodeled.yaml.
+# One process per (agent, learner, seed): scripts/run_learning_rules_gx10.sh.
+#   uv run python scripts/learning_match.py --config configs/learning_match_rules.yaml \
+#     --seed S --agents A --learners L --out outputs/learning_match_rules
+# n_seeds is matches per cell PER PROCESS; the GX10 script runs seeds 0..9 with n_seeds 1.
+#
+# THE SPLIT BELOW WAS FIXED BEFORE ANY RESULT. `learners` lists the opponents; `holdout`
+# names those that are NOT in the hypothesis set of the teaching agent (`rule_belief`).
+# Every learner's hyperparameters are fixed here, with a reason, and are not tuned.
+
+game:
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 6
+noise: 0.05
+n_games: 20
+n_seeds: 1
+# settings of the old `adaptive` agent (max-ent learner belief, Bayes-adaptive planner)
+alpha: 0.1
+rho: 1.0
+aspiration: 0.0
+grid:
+  opening: [-3, 0, 3]
+  nice: [-3, -2, -1, 0, 1, 2, 3]
+  reciprocal: [0, 1, 2, 3]
+  wsls: [0, 1, 2, 3]
+  reputation: [0, 1, 2, 3]
+prior: null
+eta_grid: [0.0, 0.03, 0.1, 0.3]
+clip: 6.0
+prune: 25.0
+top_m: 20
+steps: 200
+lr: 0.2
+
+# P(cooperate) in [start, CC, CD, DC, DD] (own view); for fictitious play and its memory-2
+# variant it is a PRIOR OVER OUR MOVES (their model of us), for the others the initial policy.
+unmodeled_starts:
+  cooperative: [0.8, 0.8, 0.8, 0.8, 0.8]
+  defecting: [0.2, 0.2, 0.2, 0.2, 0.2]
+  reciprocal: [0.8, 0.8, 0.2, 0.8, 0.2]
+
+# ---- (1) IN-FAMILY learners: members of the hypothesis families, on the hypothesis grid ----
+learners:
+  reinforce_table:
+    kind: reinforce_table
+    eta: 0.1      # as in the unmodeled run: logits move ~0.1-0.5 per game
+    v_lr: 0.3
+    clip: 6.0
+  q_learning:
+    kind: q_learning
+    alpha_q: 0.1  # as in the unmodeled run
+    gamma: 0.9
+    tau: 1.0
+  fictitious_play:
+    kind: fictitious_play
+    extra_starts:
+      reciprocity_prior: [0.8, 0.8, 0.8, 0.2, 0.2]   # expects us to copy its last move
+    kappa: 2.0
+    tau: 0.5
+  kl_natural:
+    kind: kl_natural   # the report's KL / natural-gradient learner (Eq. 8)
+    eta: 0.1      # an advantage estimate is ~1-10 payoff units, so logits move ~0.1-1 per game
+    v_lr: 0.3     # per-round baseline forgets in about 3 games
+    clip: 6.0
+    p_min: 0.02   # cap on the importance weight 1 / pi
+  maxent:
+    kind: maxent   # the max-ent REINFORCE learner of learning_opponent.py, eta in the belief grid
+    eta: 0.1
+    lam_starts:    # grid points of the belief's maxent grid
+      defector: {opening: -3, nice: -2, reciprocal: 0, wsls: 0, reputation: 0}
+      reciprocator: {opening: 3, nice: -2, reciprocal: 2, wsls: 0, reputation: 0}
+
+  # ---- (2) HELD-OUT learners: never in the hypothesis set. Two starts each (the two that
+  # open as a defector / as tit-for-tat), because the cooperative start needs no teaching. ----
+  fictitious_play_m2:
+    kind: fictitious_play_m2   # FP with a model of us over the last TWO rounds (25 states)
+    starts: [defecting, reciprocal]
+    kappa: 2.0    # same as memory-1 FP: only the state representation differs
+    tau: 0.5
+  q_epsilon_m2:
+    kind: q_epsilon_m2         # Q-learning, epsilon-greedy, memory-2 states
+    starts: [defecting, reciprocal]
+    alpha_q: 0.3  # 25 states and only 120 updates per match: a faster step than memory-1 Q
+    gamma: 0.9
+    eps: 0.1      # a standard epsilon; the family in the belief is softmax, not epsilon-greedy
+  bush_mosteller:
+    kind: bush_mosteller       # aspiration learning: reinforce what beat A, no value estimate
+    starts: [defecting, reciprocal]
+    lr: 0.2       # about 10-30% change of a probability per round, 120 rounds per match
+    beta: 1.0     # stimulus tanh(beta (r - A)): payoffs 2 and 3 pull, -1 and 0 push
+    aspiration: 1.0   # between P = 0 and R = 2: a different payoff aspiration from "maximise"
+
+holdout: [fictitious_play_m2, q_epsilon_m2, bush_mosteller]
+
+# ---- belief of the teaching agent: hypotheses (rule family, parameters, start) ------------
+rule_belief:
+  starts:
+    cooperative: [0.8, 0.8, 0.8, 0.8, 0.8]
+    defecting: [0.2, 0.2, 0.2, 0.2, 0.2]
+    reciprocal: [0.8, 0.8, 0.2, 0.8, 0.2]
+    reciprocity_prior: [0.8, 0.8, 0.8, 0.2, 0.2]
+    neutral: [0.5, 0.5, 0.5, 0.5, 0.5]
+  fictitious_play: {kappa: [1.0, 2.0, 4.0], tau: [0.25, 0.5, 1.0]}          # 5 x 9  = 45
+  reinforce_table: {eta: [0.03, 0.1, 0.3], v_lr: 0.3, clip: 6.0}            # 5 x 3  = 15
+  kl_natural: {eta: [0.03, 0.1, 0.3, 1.0], v_lr: 0.3, clip: 6.0, p_min: 0.02}  # 5 x 4 = 20
+  q_learning: {alpha_q: [0.05, 0.1, 0.3], tau: [0.5, 1.0, 2.0], gamma: 0.9}  # 5 x 9  = 45
+  maxent:                                                                     # 72 x 3 = 216
+    grid:
+      opening: [-3, 0, 3]
+      nice: [-2, 0, 2]
+      reciprocal: [0, 2]
+      wsls: [0, 2]
+      reputation: [0, 2]
+    eta: [0.03, 0.1, 0.3]
+    clip: 6.0
+
+teaching:   # planner settings shared by the teaching agents (TeachingConfig)
+  top_m: 40
+  n_samples: 16
+  levels: 6
+  max_sweeps: 5
+  select: sample
+  use_tree: true
+  alpha: 0.1
+  prune: 25.0
+
+agents:
+  teaching_H1: {kind: teaching, horizon: 1}
+  teaching_H3: {kind: teaching, horizon: 3}
+  teaching_H5: {kind: teaching, horizon: 5}
+  adaptive: {}
+  TFT:
+  TFT-D6:               # TFT that defects in round 6 (control)
+  WSLS:
+  AllD:
