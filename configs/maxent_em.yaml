@@ -1,0 +1,50 @@
+# Experiment 1: learn the prior over opponent types by EM (plan §8.1).
+# Run: uv run python scripts/maxent_em.py --config configs/maxent_em.yaml --seed 0
+# Writes outputs/maxent_reputation/em/maxent_em/seed0/{results.json, prior_em.npz,
+# prior_ablation.npz, prior_loo_<opponent>.npz}; experiments 2 and 3 read those priors.
+
+game:                       # plan §0.4: 6-round donation game, benefit 3 cost 1 (as tournament_ipd.yaml)
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 6
+noise: 0.05                 # plan §8.1: the data's error rate; the EM likelihood assumes it too.
+                            # Experiments 2-3 also use this prior at noise 0 (ours): the prior is
+                            # over opponent types (intended moves), the noise is modelled apart
+rho: 1.0                    # plan §0.7: reputation forgetting, 1 = none
+aspiration: 0.0             # plan §0.7: WSLS "win" threshold (right for the donation game)
+
+grid:                       # plan §0.7: 3*7*4*4*4 = 1,344 types
+  opening: [-3, 0, 3]
+  nice: [-3, -2, -1, 0, 1, 2, 3]
+  reciprocal: [0, 1, 2, 3]
+  wsls: [0, 1, 2, 3]
+  reputation: [0, 1, 2, 3]  # the ablation prior is fitted on reputation [0] (plan §8.1)
+
+em:
+  n_iterations: 2000        # ours: the cap on EM steps. tol is absolute and the field objective is
+                            # ~1e5, so this cap usually stops the field fits; results.json records
+                            # steps, last objective rise and hit_cap per fit
+  tol: 1.0e-9               # ours: absolute rise of the EM objective below which EM stops
+
+probe: [0.5, 0.5, 0.5, 0.5, 0.5]   # plan §8.1: the Random probe, as a memory-1 table
+
+planted:                    # plan §8.1(a)
+  n_games: 400
+  n_heldout: 200
+  mixture: {TFT: 0.5, AllD: 0.3, WSLS: 0.2}
+  pseudocount: 0.0          # plan §8.1(a): c = 0
+
+field_data:                 # plan §8.1(b)
+  n_per_pair: 200           # games per ordered pair, self-pairs included, both views recorded
+  n_probe: 200              # games of the Random probe against each field strategy
+  pseudocount: null         # null = 1/J (plan §0.7)
+
+field:                      # the memory-1 field of configs/tournament_ipd.yaml (without ToM and the learners)
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}

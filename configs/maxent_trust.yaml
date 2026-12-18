@@ -1,0 +1,40 @@
+# Experiment 3: trust sweep over kappa (plan §8.3).
+# Run order: maxent_em.py first (it writes the priors below), then this.
+# Run: uv run python scripts/maxent_trust.py --config configs/maxent_trust.yaml --seed 0
+
+game:                       # plan §0.4
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 6
+noise: [0.0, 0.05]          # plan §8.2/8.3: epsilon in {0, 0.05}; the agent assumes the game's rate
+alpha: 0.1                  # plan §0.7
+rho: 1.0                    # plan §0.7
+aspiration: 0.0             # plan §0.7
+
+grid:                       # plan §0.7, same as configs/maxent_em.yaml (the priors are tied to it)
+  opening: [-3, 0, 3]
+  nice: [-3, -2, -1, 0, 1, 2, 3]
+  reciprocal: [0, 1, 2, 3]
+  wsls: [0, 1, 2, 3]
+  reputation: [0, 1, 2, 3]
+
+# Priors written by scripts/maxent_em.py with --seed 0 (change seed0 if you ran another seed).
+# They were fitted at noise 0.05, also used at noise 0 (ours: the prior is about opponents).
+priors:
+  em: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
+  loo: outputs/maxent_reputation/em/maxent_em/seed0/prior_loo_{opponent}.npz   # one per field strategy
+
+priors_used: [em, uniform]        # plan §8.3: EM prior, uniform as a second row
+kappas: [0, 0.003, 0.01, 0.03, 0.1, 0.3, 1]   # plan §8.3
+tune: {noise: 0.05, prior: em}    # plan §8.3: kappa* = best field average at epsilon 0.05 (label: tuned)
+field_weights: null               # null = uniform mix over the field
+
+field:                            # plan §8: the memory-1 field of configs/tournament_ipd.yaml
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
