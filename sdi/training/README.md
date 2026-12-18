@@ -135,3 +135,10 @@ learner, so defecting pays against all of them.
   self-play nor the critic is the main cause. A small difference in cooperation may only mean that
   training hasn't finished, so train for longer before you explain it. These runs also used the
   critic before 2026-12-02. The details are in `docs/decisions.md`.
+
+## Training against a fixed partner
+
+`against_agent.py` has `train_against`, which trains only the learner (seat 0) against a partner
+that never changes: a fixed strategy, a ToM agent or a frozen policy. It is `loop.train` with one
+learner, in the same order as AdAlign's Algorithm 1. We use it to ask whether a learner can
+exploit or be exploited by the max-ent reputation agent (`scripts/maxent_vs_learners.py`).

@@ -186,3 +186,20 @@ It lives in `loqa.py`, with its own learner instead of a weights function for `A
 a Q-critic, the opponent's Q-values for every action, the opponent's rewards and actions, and its
 own update order. The training loop is in `sdi/training/loqa.py`. `docs/decisions.md` lists what we
 copy from their code, including a bug that `copy_their_bug` reproduces.
+
+## Max-ent reputation agent (`maxent_reputation.py`)
+
+An agent that models the other player as one of a grid of max-ent types, learns which one from
+the moves it sees, and plans against that belief over the whole history. Design:
+`docs/idea_maxent_reputation.md`; the math is in `sdi/inference/` (see its README).
+
+| Name | What it is |
+|---|---|
+| `MaxEntReputationConfig` | The settings: the grid of types, the trust knob kappa, the temperature, the prior. |
+| `MaxEntReputationPlanner` | Filters the belief and runs the backup over every history of the game once, to give the policy. |
+| `MaxEntReputationAgent` | Plays that policy in a seat, following the agent interface above. |
+| `save_prior`, `load_prior` | Save and load a prior over the grid, such as one fitted by EM (`sdi/inference/em_prior.py`). The loader checks that the prior was fitted on the same grid. |
+
+With kappa = 1 it is exact inference in the graphical model, so it is exact on 6-round games.
+With kappa = 0 it is the variational version. It enters tournaments with
+`kind: maxent_reputation` (`sdi/evaluation/players.py`).

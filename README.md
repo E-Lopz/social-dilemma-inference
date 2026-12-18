@@ -15,10 +15,10 @@ Working with an AI coding assistant: [`CLAUDE.md`](CLAUDE.md).
 | # | Step | Package | Status |
 |---|---|---|---|
 | 1 | Games: iterated Prisoner's Dilemma and Stag Hunt, Coin Game, Melting Pot adapter | `sdi/envs/` | in progress: IPD, Stag Hunt and Coin Game done |
-| 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | not started |
-| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | in progress: AdAlign (tabular and GRU, IPD and Coin Game) and a naive baseline, being compared with the paper; the ToM agent matches the reference code on the IPD (scope in `docs/bayesian_tom.md`) and is extended by us to the Stag Hunt and the Coin Game |
-| 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | not started |
-| 5 | Tournaments, metrics, figures | `sdi/evaluation/` | in progress: cooperation rates and round-robin tournaments on the IPD, Stag Hunt and Coin Game; no figures yet |
+| 2 | Exact inference: forward filtering, soft Bellman backup, checked against brute force | `sdi/inference/` | done: soft Bellman backup against fixed opponents, and over histories against a belief about the opponent with a trust knob, both checked against brute force; forward filtering of the opponent's type |
+| 3 | Reproduce AdAlign and the Bayesian ToM agent | `sdi/agents/` | AdAlign (tabular and GRU, IPD and Coin Game), a naive baseline, LOQA (the authors' code reproduces the paper; our PyTorch port only has the loaded DiCE so far) and the ToM agent, which matches the reference code on the IPD (scope in `docs/bayesian_tom.md`) and is extended by us to the Stag Hunt and the Coin Game |
+| 4 | Control-as-inference agent, exact and variational, against RL baselines | `sdi/agents/`, `sdi/inference/` | the max-ent reputation agent, exact on 6-round games; its variational version is the same backup with the trust knob at 0 (a plain expectation over the opponent) |
+| 5 | Tournaments, metrics, figures | `sdi/evaluation/` | cooperation rates and round-robin tournaments on the IPD, Stag Hunt and Coin Game, a 6-round IPD tournament with the max-ent reputation agent, and figures for its experiments |
 
 ## Setup
 

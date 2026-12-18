@@ -8,6 +8,9 @@ a best response), and figures. Figures and run outputs go under `outputs/`.
 | `cooperation.py` | How often each player cooperates after each observation, in two-action matrix games. `scripts/show_cooperation.py` prints it for a saved run. |
 | `tournament.py` | `tournament(env, players, seed=..., n_games=...)` plays every pair of players, and each against a copy of itself, and gives the table of average payoffs per round. Two fixed strategies are scored exactly, the rest are sampled. |
 | `players.py` | Builds the players and one tournament per action-error rate from a config. `scripts/tournament.py` runs it. |
+| `tree_eval.py` | Exact matches between two policies that look at the whole history, on the history tree of `sdi/inference/history_tree.py`: returns, how often each history occurs, how often a break in cooperation is repaired. Also samples histories exactly. |
+| `maxent_experiments.py` | Experiments 1 to 3 of the max-ent reputation plan: learn the prior by EM, play against each fixed strategy (uniform, EM and leave-one-out priors), and sweep the trust knob kappa. |
+| `maxent_dynamics.py` | Experiments 4 and 5: recovery after a slip in self-play, and learners trained against the agent. Exact, except the learners' training curves. |
 
 ## Tournaments
 
@@ -41,3 +44,27 @@ sampled.
 Each pair plays once and fills both of its cells, which assumes a symmetric game. A match's
 random numbers depend only on the seed and the two names, so adding a player changes no other
 cell.
+
+## Max-ent reputation experiments
+
+The plan is `docs/plan_maxent_reputation.md`, Sec. 8. Each step uses the saved output of the
+earlier ones, so run them in this order (each script takes `--config` and `--seed`):
+
+```
+uv run python scripts/maxent_em.py --config configs/maxent_em.yaml --seed 0
+uv run python scripts/maxent_trust.py --config configs/maxent_trust.yaml --seed 0
+uv run python scripts/maxent_vs_fixed.py --config configs/maxent_vs_fixed.yaml --seed 0
+uv run python scripts/maxent_self_play.py --config configs/maxent_self_play.yaml --seed 0
+uv run python scripts/maxent_vs_learners.py --config configs/maxent_vs_learners.yaml --seed 0
+uv run python scripts/tournament.py --config configs/tournament_ipd_6rounds.yaml --seed 0
+uv run python scripts/maxent_figures.py
+```
+
+1. `maxent_em.py` fits the prior over opponent types, and the later steps read it.
+2. `maxent_trust.py` picks the trust knob kappa.
+3. `maxent_vs_fixed.py`, `maxent_self_play.py` and `maxent_vs_learners.py` are the other
+   experiments. The last trains learners, so it is the slow one.
+4. The 6-round tournament enters the agent with `kind: maxent_reputation` (a builder in
+   `PLAYER_KINDS`). The trained AdAlign and naive players it needs come from the
+   `configs/*_6rounds.yaml` training configs, so train them first.
+5. `maxent_figures.py` draws the figures from the saved outputs, so it comes last.
