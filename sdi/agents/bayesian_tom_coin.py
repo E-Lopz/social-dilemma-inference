@@ -68,6 +68,45 @@ TYPE_NAMES = ("reciprocator", "always_cooperate", "always_defect")
 _PAYOFFS: dict[tuple, np.ndarray] = {}
 
 
+def reciprocator_q(
+    payoffs: np.ndarray, log_prior: np.ndarray, log_lik: np.ndarray
+) -> np.ndarray:
+    """``q[game, player]``: the probability that a reciprocator in each seat plays
+    Always Cooperate, by the rule of the module docstring.
+
+    Args:
+        payoffs: ``A[own, other]``, as ``behaviour_payoffs``.
+        log_prior: ``log P(type)``, in the order of ``TYPE_NAMES``.
+        log_lik: ``[game, player, type]``, the evidence about each player.
+    """
+    log_post = log_prior + log_lik
+    post = np.exp(log_post - log_post.max(axis=-1, keepdims=True))
+    beliefs = post / post.sum(axis=-1, keepdims=True)
+    # For player k, about its partner o = 1 - k: the belief that o is a reciprocator,
+    # and what o plays if it is one of the two fixed types.
+    weight = beliefs[:, ::-1, RECIPROCATOR]
+    fixed = beliefs[:, ::-1, 1:]
+    # No error on the choice of behaviour: move errors are in the table.
+    eu = reciprocator_expected_utilities(payoffs, weight, fixed, noise=0.0)
+    return reciprocator_equilibrium(eu)
+
+
+def read_moves(game: CoinGame, before: np.ndarray, after: np.ndarray) -> np.ndarray:
+    """``moves[game, player]``: the executed moves that took the players from the
+    states ``before`` to ``after`` (one player's view of both). Needs a board of at
+    least 3 x 3, where the four moves lead to four different cells."""
+    row, col = np.divmod(np.arange(game.n_cells), game.width)
+    next_cell = ((row[:, None] + MOVES[:, 0]) % game.height) * game.width + (
+        (col[:, None] + MOVES[:, 1]) % game.width
+    )
+    cells_before = np.stack(game.unpack(before)[:2], axis=1)
+    cells_after = np.stack(game.unpack(after)[:2], axis=1)
+    match = next_cell[cells_before] == cells_after[..., None]
+    if not match.any(axis=-1).all():
+        raise ValueError("observations are not one step apart; call reset first")
+    return match.argmax(axis=-1)
+
+
 def behaviour_payoffs(game: CoinGame) -> np.ndarray:
     """``A[own, other]``: the exact per-step payoff of playing Always Cooperate (0) or
     Always Defect (1) for a whole episode against a partner that plays one of them.
@@ -151,12 +190,6 @@ class CoinGameReciprocator:
         self._defect = always_defect(game)
         self._log_prior = np.log(np.array([prior, (1 - prior) / 2, (1 - prior) / 2]))
 
-        # next_cell[cell, a]: where move a leads.
-        row, col = np.divmod(np.arange(game.n_cells), game.width)
-        self._next_cell = ((row[:, None] + MOVES[:, 0]) % game.height) * game.width + (
-            (col[:, None] + MOVES[:, 1]) % game.width
-        )
-
         self._log_lik: np.ndarray | None = None  # [game, player, type]
         self._last_obs: np.ndarray | None = None
 
@@ -179,14 +212,9 @@ class CoinGameReciprocator:
     def equilibrium(self) -> np.ndarray:
         """``q[game, player]``: the probability that a reciprocator in each seat plays
         Always Cooperate, by the rule of the module docstring. Player 0 is the agent."""
-        beliefs = self.beliefs
-        # For player k, about its partner o = 1 - k: the belief that o is a
-        # reciprocator, and what o plays if it is one of the two fixed types.
-        weight = beliefs[:, ::-1, RECIPROCATOR]
-        fixed = beliefs[:, ::-1, 1:]
-        # No error on the choice of behaviour: move errors are in the table.
-        eu = reciprocator_expected_utilities(self.payoffs, weight, fixed, noise=0.0)
-        return reciprocator_equilibrium(eu)
+        if self._log_lik is None:
+            raise RuntimeError("call reset first")
+        return reciprocator_q(self.payoffs, self._log_prior, self._log_lik)
 
     def _type_policies(self, player: int, obs: np.ndarray) -> np.ndarray:
         """What each type in seat ``player`` intends in the agent's view ``obs``, as
@@ -198,12 +226,7 @@ class CoinGameReciprocator:
 
     def _executed_moves(self, before: np.ndarray, after: np.ndarray) -> np.ndarray:
         """``moves[game, player]``: the moves that changed the positions."""
-        cells_before = np.stack(self.game.unpack(before)[:2], axis=1)
-        cells_after = np.stack(self.game.unpack(after)[:2], axis=1)
-        match = self._next_cell[cells_before] == cells_after[..., None]
-        if not match.any(axis=-1).all():
-            raise ValueError("observations are not one step apart; call reset first")
-        return match.argmax(axis=-1)
+        return read_moves(self.game, before, after)
 
     def observe(self, obs: np.ndarray) -> None:
         """Update the beliefs with the step that led to ``obs``, the agent's column of
