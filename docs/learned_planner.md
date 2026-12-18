@@ -174,8 +174,8 @@ A-h's model, error 0.025, one training seed each.
 8. **One thing that did not matter:** the network trained at error 0.025 and played at
    0.1 scores 1.068, the same as the one trained at 0.1 (1.060).
 
-Not done: the Coin Game from the board, Melting Pot, more than two players, more seeds
-for the ablations, and any tuning of the network or optimiser.
+Not done: Melting Pot, more than two players, more seeds for the ablations, and any
+tuning of the network or optimiser. The Coin Game from the board is section 9.
 
 ## 7. What this says for Melting Pot
 
@@ -207,3 +207,95 @@ uv run python scripts/train_learned_planner.py --config configs/learned_short_ip
 
 On Windows this branch installs the CUDA build of PyTorch (`pyproject.toml`); see
 `docs/decisions.md`.
+
+## 9. The Coin Game from the board
+
+Same method, but the network reads the board instead of a matrix-game state, and nothing
+is abstracted into two behaviours. Numbers are from one training seed per network.
+
+**What changed.**
+
+- *The simulator* (`sdi/inference/board_world.py`). The hidden variable is still the
+  partner's type, but a type is now an agent that plays the board: Always Cooperate,
+  Always Defect, Random, TFT, GTFT, Opportunist, Grim and ToM, equal weights, with a 0.02
+  chance per step of a change of partner (`configs/learned_coin_game.yaml`). The pool is
+  the prior. The exact filter is still available, because every member gives its
+  distribution over moves, so the learned belief can be checked.
+- *The reward* is our own payoff. No type-dependent goal, no privileged reward.
+- *The input* is the board seen from our own cell (three 3x3 grids: the other player, our
+  coin, their coin). With absolute positions a short run reached 0.013 per step in the
+  pool; from our own cell the same run reached 0.163. "This move reaches the coin" is one
+  pattern from our own cell and nine patterns otherwise.
+- *The targets.* The multi-step target of sections 1 to 8 failed here: with replayed
+  games and a sharp policy (alpha 0.02) it trusts moves the current policy would not
+  make, and the agent stayed at the level of random play (-0.03 against 0.21). It is
+  replaced by the tree backup, which weights each sampled step by the policy's own
+  probability of that move (`sdi/training/learned_planner.py`). On the IPD the two give
+  the same result within noise (1.340 against 1.364, standard error 0.012), so the IPD
+  configs keep the old one and their reported numbers stand.
+
+**It works.** Against the 21 opponents of `configs/final_coin_game.yaml`, seeds 10 to 14,
+100 games each, average payoff per step (the other columns are the team's saved results):
+
+| Action error | ToM | Reactive-h | Robust-coin-h | Robust-coin-h+plan | Astar-coin | Learned |
+|---|---|---|---|---|---|---|
+| 0 | 0.196 | 0.231 | 0.211 | 0.212 | 0.191 | 0.228 |
+| 0.1 | 0.152 | 0.169 | 0.171 | 0.173 | 0.172 | 0.163 |
+
+So it is above ToM at both error rates, second of six without errors, and fifth of six at
+0.1, about 0.01 under our exact designs. Twelve of the 21 opponents are not in its pool.
+Each network took about 12 minutes on the GPU.
+
+**The filter.** In its own games the learned belief is 0.14 nats from the exact one, and
+its top type is the true one 52.8% of the time against 56.7% for the exact filter. Types
+are hard to tell apart on the board (TFT, GTFT, Grim and ToM all start the same), so the
+exact filter is not sure either. Without memory the belief is useless (0.89 nats, 19.8%).
+
+**Its behaviour** (error 0.1, share of steps where we take the partner's coin):
+
+| Partner | First 10 steps | Last 10 steps | Our payoff | Theirs |
+|---|---|---|---|---|
+| Always Cooperate | 0.08 | 0.23 | 0.47 | -0.10 |
+| TFT | 0.08 | 0.20 | 0.23 | 0.11 |
+| Grim | 0.08 | 0.28 | 0.06 | 0.08 |
+| ToM | 0.09 | 0.27 | 0.12 | 0.06 |
+| Always Defect | 0.16 | 0.28 | -0.03 | 0.05 |
+
+It starts by leaving the partner's coins, turns on a defector within ten steps, and
+defects more as the end of the game gets near, which is what a planner with a known last
+round should do. Nobody told it what cooperating means on the board.
+
+**What each part buys** (error 0.1):
+
+| Network | In the pool | Field | vs ToM | vs TFT | vs Always Cooperate |
+|---|---|---|---|---|---|
+| Learned | 0.212 | 0.163 | 0.125 | 0.224 | 0.481 |
+| gamma 0.9 | 0.217 | 0.160 | 0.029 | 0.140 | 0.548 |
+| no memory | 0.215 | 0.158 | 0.026 | 0.137 | 0.546 |
+| trained on the LOQA league only | - | 0.139 | -0.002 | 0.137 | 0.535 |
+
+The short horizon and the memoryless network both take every coin: they are Always
+Defect. Reciprocity needs the long horizon and the memory together. And a pool with no
+partner that answers back (the LOQA league) teaches nothing but defection, as on the IPD.
+
+**Limits.**
+
+- In the pool, defecting pays almost as much as reciprocating (three rows above are
+  within 0.005, and Always Defect itself gets 0.208, Grim 0.223, Reactive-h 0.214). The
+  pool barely rewards cooperation, so the cooperation learned is partial: against ToM it
+  gets 0.125 where Robust-coin-h gets 0.306. A pool with more weight on reciprocators,
+  or an EM prior as on the IPD, is the next thing to try.
+- At error 0 the short-horizon network drops to 0.182 in the field, so the horizon
+  matters more there. Its ranking is not stable across error rates.
+- There is no exact planner on the board to compare the policy with. Only the filter is
+  checked against exact; the policy is checked by its scores.
+- One training seed per network, and two design choices (the view from our own cell, the
+  tree backup) were found by trying on this same pool.
+
+To run it:
+
+```
+uv run python scripts/train_learned_planner.py --config configs/learned_coin_game.yaml --noise 0.1 --seed 0 --device cuda
+uv run python scripts/evaluate_learned_planner.py --config configs/learned_coin_game.yaml --noise 0.1 --seeds 0 --references ToM Grim Reactive-h
+uv run python scripts/compare_designs.py --config configs/learned_field_coin_game.yaml --noise 0.1 --candidate Learned
+```
