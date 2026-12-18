@@ -1,0 +1,66 @@
+# Learners our agents do not model (docs/results_learning_opponent.md, "Learners our agent
+# does not model"). Same game, noise, agents and hypothesis grid as learning_match.yaml.
+# Run one process per (agent, seed):
+#   uv run python scripts/learning_match.py --config configs/learning_match_unmodeled.yaml \
+#     --seed S --agents A --out outputs/learning_match_unmodeled
+# n_seeds is matches per cell PER PROCESS; seeds S = 0..4 give 10 matches per cell.
+# Learner hyperparameters were fixed before any result was seen and are not tuned.
+
+game:
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 6
+noise: 0.05
+n_games: 20
+n_seeds: 2
+alpha: 0.1
+rho: 1.0
+aspiration: 0.0
+grid:
+  opening: [-3, 0, 3]
+  nice: [-3, -2, -1, 0, 1, 2, 3]
+  reciprocal: [0, 1, 2, 3]
+  wsls: [0, 1, 2, 3]
+  reputation: [0, 1, 2, 3]
+prior: null
+eta_grid: [0.0, 0.03, 0.1, 0.3]   # the agents' hypotheses (no learner here uses it)
+clip: 6.0
+prune: 25.0
+top_m: 20
+steps: 200
+lr: 0.2
+
+# Starts: P(cooperate) in the states [start, CC, CD, DC, DD] (own view). For reinforce_table and
+# q_learning this is the initial policy. For fictitious_play it is a PRIOR OVER OUR MOVES (its
+# model of the other player), so "reciprocal" is tit-for-tat only for the policy learners.
+unmodeled_starts:
+  cooperative: [0.8, 0.8, 0.8, 0.8, 0.8]   # starts nice
+  defecting: [0.2, 0.2, 0.2, 0.2, 0.2]     # starts mean
+  reciprocal: [0.8, 0.8, 0.2, 0.8, 0.2]    # starts as tit-for-tat
+
+learners:
+  reinforce_table:
+    kind: reinforce_table
+    eta: 0.1      # a game's advantages are ~1-5, so logits move ~0.1-0.5 per game: visible, not abrupt, over 20 games
+    v_lr: 0.3     # the value baseline forgets in about 3 games
+    clip: 6.0     # same logit bound as the max-ent learner
+  q_learning:
+    kind: q_learning
+    alpha_q: 0.1  # standard small step; 120 updates per match
+    gamma: 0.9    # the game is 6 rounds, so the future matters almost fully; 0.9 is the AdAlign / LOQA value
+    tau: 1.0      # payoff gaps are 1-3, so tau = 1 gives clearly random play early
+  fictitious_play:
+    kind: fictitious_play
+    extra_starts:  # ADDED AFTER SEEING RESULTS (the three starts above all open as a near-defector)
+      reciprocity_prior: [0.8, 0.8, 0.8, 0.2, 0.2]   # it expects us to copy its last move: C after its C
+    kappa: 2.0    # prior worth 2 observations per state: moves after a game or two, not after a round
+    tau: 0.5      # near-greedy best response with a little exploration
+
+agents:
+  no_memory: {memory: false, learning: false}
+  fixed_memory: {learning: false}
+  adaptive: {}
+  shaping: {beta: 1.0}
+  TFT:
+  WSLS:
+  AllD:
+  TFT-D6:               # control: TFT that always defects in round 6 (added after seeing results)
