@@ -1,0 +1,18 @@
+# Mean +- standard error over seeds of the max-ent reputation experiments.
+# Run, after every seed has been run (commands in sdi/evaluation/README.md):
+#   uv run python scripts/maxent_seeds_summary.py --config configs/maxent_seeds_summary.yaml
+# Seeds that are missing are skipped, and the tables say how many seeds each used.
+
+seeds: [0, 1, 2, 3, 4]
+
+# Files of one seed; {seed} is replaced by it.
+files:
+  em: outputs/maxent_reputation/em/maxent_em/seed{seed}/results.json
+  trust: outputs/maxent_reputation/trust/maxent_trust/seed{seed}/results.json
+  vs_fixed: outputs/maxent_reputation/vs_fixed/maxent_vs_fixed/seed{seed}/results.json
+  tournament: outputs/tournament/tournament_ipd_6rounds/seed{seed}/results.json
+
+recovery: [TFT, AllD, WSLS]           # strategies planted in the EM data
+trust: {noise: 0.05, priors: [em, uniform]}
+ours: [Ours-uniform, Ours-LOO, Ours-EM-insample, Ours-optimistic-insample]   # our entries in the tournament
+in_sample: [Ours-EM-insample, Ours-optimistic-insample]   # their prior was fitted on the field they play

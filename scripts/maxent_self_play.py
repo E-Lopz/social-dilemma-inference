@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 from sdi.evaluation.maxent_dynamics import save_json, save_rows, self_play_table
+from sdi.evaluation.seeds import with_seed
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -26,7 +27,9 @@ def main():
     )
     args = parser.parse_args()
 
-    config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    config = with_seed(
+        yaml.safe_load(args.config.read_text(encoding="utf-8")), args.seed
+    )  # {seed} in a path
     rows = self_play_table(config)
     out = args.out / "self_play" / args.config.stem / f"seed{args.seed}"
     out.mkdir(parents=True, exist_ok=True)

@@ -68,3 +68,26 @@ uv run python scripts/maxent_figures.py
    `PLAYER_KINDS`). The trained AdAlign and naive players it needs come from the
    `configs/*_6rounds.yaml` training configs, so train them first.
 5. `maxent_figures.py` draws the figures from the saved outputs, so it comes last.
+
+### Several seeds
+
+`{seed}` in a path of a config (a prior, a trained run) is replaced by the `--seed` of the run
+(`sdi/evaluation/seeds.py`), so the same configs run for any seed; a literal `seed0` still works.
+What a seed changes: in the EM, trust and fixed-opponent experiments (scored exactly on the
+history tree) only the EM training games; in the tournament also the sampled matches and the two
+learners' training. For seed `S`, in this order:
+
+```
+uv run python scripts/maxent_em.py --config configs/maxent_em.yaml --seed S
+uv run python scripts/maxent_trust.py --config configs/maxent_trust.yaml --seed S
+uv run python scripts/maxent_vs_fixed.py --config configs/maxent_vs_fixed.yaml --seed S
+uv run python scripts/train_adalign_tabular.py --config configs/adalign_tabular_donation_game_6rounds.yaml --seed S
+uv run python scripts/train_naive_tabular.py --config configs/naive_tabular_donation_game_6rounds.yaml --seed S
+uv run python scripts/tournament.py --config configs/tournament_ipd_6rounds.yaml --seed S
+uv run python scripts/maxent_seeds_summary.py --config configs/maxent_seeds_summary.yaml   # once, after all seeds
+```
+
+The tournament has three versions of our agent: `Ours-uniform` (no data), `Ours-LOO` (an EM prior
+that never saw the opponent it faces: `Player.make_against` gives the builder the opponent's
+name) and `Ours-EM-insample` (a prior fitted on the games of the field it plays; not a fair
+headline).

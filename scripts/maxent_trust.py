@@ -17,6 +17,7 @@ from sdi.evaluation.maxent_experiments import (
     run_trust,
     summarize_trust,
 )
+from sdi.evaluation.seeds import with_seed
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -30,7 +31,9 @@ def main():
     )
     args = parser.parse_args()
 
-    config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    config = with_seed(
+        yaml.safe_load(args.config.read_text(encoding="utf-8")), args.seed
+    )  # {seed} in a path
     out = args.out / "trust" / args.config.stem / f"seed{args.seed}"
     result = run_trust(config, args.seed, out)
     copy_config(args.config, out)

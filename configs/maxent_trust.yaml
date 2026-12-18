@@ -17,11 +17,11 @@ grid:                       # plan §0.7, same as configs/maxent_em.yaml (the pr
   wsls: [0, 1, 2, 3]
   reputation: [0, 1, 2, 3]
 
-# Priors written by scripts/maxent_em.py with --seed 0 (change seed0 if you ran another seed).
+# Priors written by scripts/maxent_em.py with the same --seed ({seed} is replaced by it).
 # They were fitted at noise 0.05, also used at noise 0 (ours: the prior is about opponents).
 priors:
-  em: outputs/maxent_reputation/em/maxent_em/seed0/prior_em.npz
-  loo: outputs/maxent_reputation/em/maxent_em/seed0/prior_loo_{opponent}.npz   # one per field strategy
+  em: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_em.npz
+  loo: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_loo_{opponent}.npz   # one per field strategy
 
 priors_used: [em, uniform]        # plan §8.3: EM prior, uniform as a second row
 kappas: [0, 0.003, 0.01, 0.03, 0.1, 0.3, 1]   # plan §8.3
