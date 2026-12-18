@@ -25,6 +25,11 @@ from sdi.agents import extortion, memory_one
 from sdi.agents.bayesian_tom import BayesianReciprocator, SymmetricGameBeliefs
 from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
 from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
+from sdi.agents.maxent_reputation import (
+    MaxEntReputationAgent,
+    MaxEntReputationConfig,
+    MaxEntReputationPlanner,
+)
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame
 from sdi.evaluation.tournament import (
@@ -145,6 +150,55 @@ def bayesian_tom_player(
     return Player(name, make, note=f"told its opponent may be {', '.join(knows)}")
 
 
+def maxent_reputation_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    alpha: float,
+    kappa: float,
+    grid: Mapping[str, list[float]],
+    rho: float = 1.0,
+    aspiration: float = 0.0,
+    noise: float | None = None,
+    prior: str | None = None,
+) -> Player:
+    """The max-ent reputation agent (``sdi.agents.maxent_reputation``).
+
+    It plans exactly over a grid of opponent types, so the game must be short (the
+    planner refuses large ones). The planner is built once here and shared by the agents
+    the player makes.
+
+    Args:
+        alpha, kappa: temperature and trust in the opponent model (0 expectation, 1 exact).
+        grid: values of each feature weight; the types are their product.
+        rho, aspiration: reputation forgetting rate and WSLS aspiration.
+        noise: the error rate it assumes; ``None`` means the game's.
+        prior: an EM prior saved by ``save_prior``, relative to the repository, or
+            ``None`` for the uniform prior.
+    """
+    game = _two_action_matrix_game(env, "maxent_reputation")
+    if not np.array_equal(game.stage.payoffs[1], game.stage.payoffs[0].T):
+        raise ValueError(f"{name}: maxent_reputation needs a symmetric game")
+    path = None
+    if prior is not None:
+        path = REPO / prior
+        if not path.exists():
+            raise ValueError(f"{name}: prior {prior} does not exist")
+    config = MaxEntReputationConfig(
+        alpha=alpha,
+        kappa=kappa,
+        grid=grid,
+        rho=rho,
+        aspiration=aspiration,
+        noise=noise,
+        prior=None if path is None else str(path),
+    )
+    planner = MaxEntReputationPlanner(game, config)
+    note = f"kappa {kappa}, " + (f"prior {prior}" if prior else "uniform prior")
+    return Player(name, lambda: MaxEntReputationAgent(planner), note=note)
+
+
 def _rules(env: Env) -> tuple:
     """What makes two games the same, apart from their action errors."""
     if isinstance(env, IteratedMatrixGame):
@@ -204,6 +258,7 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "coin_baseline": coin_baseline_player,
     "bayesian_tom": bayesian_tom_player,
     "trained": trained_player,
+    "maxent_reputation": maxent_reputation_player,
 }
 
 
