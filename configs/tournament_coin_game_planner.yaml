@@ -1,0 +1,50 @@
+# The history planner on the Coin Game, through two behaviours (sdi/agents/coin_planner.py),
+# against the LOQA league, opponents of ours it is not told about, the ToM agent, and
+# AdAlign and naive learners once they are trained. Same game as
+# configs/tournament_coin_game.yaml.
+
+env:
+  game: coin_game
+  height: 3           # LOQA's board (docs/decisions.md, 2026-11-25)
+  width: 3
+  n_rounds: 50        # LOQA's config, as in configs/tournament_coin_game.yaml
+  penalty: 2          # LOQA's value
+
+noise: [0.0, 0.025, 0.1]
+
+n_games: 500          # per sampled match; matches between two fixed strategies are exact
+
+players:
+  # The hand-coded players of the LOQA league (sdi/agents/coin_baselines.py).
+  Always Cooperate: {kind: coin_baseline, strategy: always_cooperate}
+  Always Defect: {kind: coin_baseline, strategy: always_defect}
+  Random: {kind: coin_baseline, strategy: uniform_random}
+  # Ours, made of the same two walks; no agent below is told about them.
+  TFT: {kind: coin_baseline, strategy: tit_for_tat}
+  GTFT: {kind: coin_baseline, strategy: generous_tit_for_tat}
+  Opportunist: {kind: coin_baseline, strategy: opportunist}
+  Grim: {kind: coin_baseline, strategy: grim}
+  # Our extension of the Bayesian Reciprocator (sdi/agents/bayesian_tom_coin.py), as in
+  # configs/tournament_coin_game.yaml, and a version that starts with less trust.
+  ToM: &tom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025}
+  WaryToM: {<<: *tom, prior: 0.2}
+  # The planner with ToM's model of who it may face. alpha is in payoff units: a step
+  # here pays about a tenth of an IPD round, so 0.02 here is about 0.1 there.
+  Caring: &planner
+    <<: *tom
+    kind: history_planner
+    alpha: 0.02
+    care: 1
+    depth: 4
+  # The three changes of configs/tournament_ipd_planner_robust.yaml.
+  Robust: {<<: *planner, partner_priors: [0.5, 0.2], stranger: 0.01, if_returned: true}
+  # alpha as in the IPD, not scaled to the payoffs.
+  Caring-a0.1: {<<: *planner, alpha: 0.1}
+  # Round two (docs/decisions.md): Robust without the wary ToM guess, which the Coin Game
+  # cannot tell from Always Defect.
+  Robust-coin: {<<: *planner, stranger: 0.01, if_returned: true}
+  # Our second design (sdi/agents/reactive_agent.py), told nothing about the field.
+  # "Flat": four archetypes equally likely. "Informed": most partners reciprocate.
+  Reactive-flat: {kind: reactive, alpha: 0.02, hazard: 0.0, min_noise: 0.025}
+  Reactive: &reactive {kind: reactive, alpha: 0.02, hazard: 0.0, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+  Reactive-h: {<<: *reactive, hazard: 0.02}

@@ -1,0 +1,33 @@
+# Our Coin Game agents against learners trained by gradient: AdAlign (Duque et al., 2024)
+# and a naive learner, both from our own runs (seed 0, configs/adalign_rnn_coin_game_*.yaml
+# and configs/naive_rnn_coin_game_self_play.yaml). A smaller field than
+# configs/tournament_coin_game_planner.yaml, with the same settings for every agent.
+
+env:
+  game: coin_game
+  height: 3
+  width: 3
+  n_rounds: 50
+  penalty: 2
+
+noise: [0.0, 0.1]
+
+n_games: 500
+
+players:
+  Always Cooperate: {kind: coin_baseline, strategy: always_cooperate}
+  Always Defect: {kind: coin_baseline, strategy: always_defect}
+  TFT: {kind: coin_baseline, strategy: tit_for_tat}
+  Opportunist: {kind: coin_baseline, strategy: opportunist}
+  ToM: {kind: bayesian_tom, prior: 0.5, min_noise: 0.025}
+  Caring: &planner
+    kind: history_planner
+    prior: 0.5
+    min_noise: 0.025
+    alpha: 0.02
+    care: 1
+    depth: 4
+  Robust-coin: {<<: *planner, stranger: 0.01, if_returned: true}
+  Reactive: {kind: reactive, alpha: 0.02, hazard: 0.0, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+  AdAlign: {kind: trained, run: outputs/adalign_rnn/adalign_rnn_coin_game_self_play/seed0}
+  Naive: {kind: trained, run: outputs/naive_rnn/naive_rnn_coin_game_self_play/seed0}
