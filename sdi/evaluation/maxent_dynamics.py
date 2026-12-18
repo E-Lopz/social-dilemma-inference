@@ -46,6 +46,7 @@ from sdi.agents.maxent_reputation import (
 )
 from sdi.agents.networks import NETWORKS
 from sdi.envs import IteratedMatrixGame
+from sdi.evaluation.seeds import with_seed
 from sdi.evaluation.tree_eval import (
     MatchStats,
     evaluate_match,
@@ -333,6 +334,7 @@ def learner_table(config: Mapping, seed: int = 0) -> list[dict]:
     runs). The seed of a run is ``seed + s`` for each ``s`` in ``seeds``. Each planner is
     built once. Returns one dict per run with the arrays of ``LearnerRun``.
     """
+    config = with_seed(config, seed)  # {seed} in a prior path
     game = matrix_game(**copy.deepcopy(dict(config["env"])))
     planners: dict[str, MaxEntReputationPlanner] = {}
     kappa = float(config.get("kappa", 0.0))

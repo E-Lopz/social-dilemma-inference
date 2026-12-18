@@ -35,7 +35,7 @@ agent:
     wsls: [0.0, 1.0, 2.0, 3.0]
     reputation: [0.0, 1.0, 2.0, 3.0]
   # Written by scripts/maxent_em.py (experiment 1b, run_em in
-  # sdi/evaluation/maxent_experiments.py) with configs/maxent_em.yaml and --seed 0.
+  # sdi/evaluation/maxent_experiments.py) with configs/maxent_em.yaml and the same --seed.
   prior: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_em.npz
 
 ablation_prior: outputs/maxent_reputation/em/maxent_em/seed{seed}/prior_ablation.npz

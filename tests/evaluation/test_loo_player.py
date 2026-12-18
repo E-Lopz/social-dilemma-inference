@@ -101,3 +101,29 @@ def test_with_seed_fills_only_the_seed():
         "b": ["4", 3],
         "c": {"d": 1.5},
     }
+
+
+def test_tournament_tells_each_player_its_opponent_name():
+    """A spy records ``make_against`` calls: each seat gets the other player's name,
+    and the self-match gets the player's own name twice."""
+    from sdi.agents import FixedAgent
+    from sdi.agents.fixed import ALLC
+    from sdi.evaluation.tournament import Player, fixed_player, tournament
+
+    calls = []
+
+    def spy(name):
+        def make_against(opponent):
+            calls.append((name, opponent))
+            return FixedAgent(ALLC)
+
+        return Player(name, lambda: FixedAgent(ALLC), make_against=make_against)
+
+    game = env()
+    players = [spy("A"), spy("B"), fixed_player("T", ALLC)]
+    tournament(game, players, seed=0, n_games=4)
+    # A (seat 0) meets B, T, and itself; B (seat 1 against A) meets A, T and itself.
+    assert ("A", "B") in calls and ("B", "A") in calls
+    assert ("A", "T") in calls and ("B", "T") in calls
+    assert calls.count(("A", "A")) == 2 and calls.count(("B", "B")) == 2
+    assert {c for c in calls if c[1] not in ("A", "B", "T")} == set()

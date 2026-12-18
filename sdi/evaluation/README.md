@@ -87,7 +87,8 @@ uv run python scripts/tournament.py --config configs/tournament_ipd_6rounds.yaml
 uv run python scripts/maxent_seeds_summary.py --config configs/maxent_seeds_summary.yaml   # once, after all seeds
 ```
 
-The tournament has three versions of our agent: `Ours-uniform` (no data), `Ours-LOO` (an EM prior
+The tournament has four versions of our agent: `Ours-uniform` (no data), `Ours-LOO` (an EM prior
 that never saw the opponent it faces: `Player.make_against` gives the builder the opponent's
-name) and `Ours-EM-insample` (a prior fitted on the games of the field it plays; not a fair
-headline).
+name), `Ours-EM-insample` (a prior fitted on the games of the field it plays; not a fair
+headline) and `Ours-optimistic-insample` (kappa 0.1, same in-sample prior). The fair headline
+is the "field + one of ours" table of `maxent_seeds_summary.py`.

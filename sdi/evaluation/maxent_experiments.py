@@ -51,6 +51,7 @@ from sdi.agents.maxent_reputation import (
     save_prior,
 )
 from sdi.envs import IteratedMatrixGame, prisoners_dilemma
+from sdi.evaluation.seeds import with_seed
 from sdi.evaluation.tree_eval import (
     evaluate_match,
     memory_one_to_tree,
@@ -617,6 +618,8 @@ def run_vs_fixed(cfg: Mapping, seed: int, out_dir: Path) -> dict:
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    cfg = with_seed(cfg, seed)  # {seed} in a prior path
+    write_json(out_dir / "config_resolved.json", cfg)
     rng = np.random.default_rng(seed)
     params = _agent_params(cfg) | {"kappa": cfg["kappa"]}
     n_traj = int(cfg["n_belief_games"])
@@ -740,6 +743,8 @@ def run_trust(cfg: Mapping, seed: int, out_dir: Path) -> dict:
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    cfg = with_seed(cfg, seed)  # {seed} in a prior path
+    write_json(out_dir / "config_resolved.json", cfg)
     params = _agent_params(cfg)
     rows = []
     for noise in cfg["noise"]:

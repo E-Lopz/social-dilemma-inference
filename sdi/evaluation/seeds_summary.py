@@ -72,7 +72,11 @@ def em_tables(runs: Mapping[int, dict], names: list[str]) -> str:
 def vs_fixed_table(runs: Mapping[int, dict]) -> str:
     """Field average per game, exact, for each noise and prior (uniform, loo, em)."""
     keys = {(s["noise"], s["prior"]) for r in runs.values() for s in r["summary"]}
-    priors = sorted({p for _, p in keys}, key=["uniform", "loo", "em"].index)
+    known = ["uniform", "loo", "em"]
+    unknown = {p for _, p in keys} - set(known)
+    if unknown:
+        raise ValueError(f"unknown prior names {sorted(unknown)}; expected {known}")
+    priors = sorted({p for _, p in keys}, key=known.index)
     rows = []
     for noise in sorted({n for n, _ in keys}):
         row = [f"{noise}"]
@@ -119,19 +123,81 @@ def trust_table(runs: Mapping[int, dict], noise: float, priors: list[str]) -> st
     return "\n\n".join(out)
 
 
+def _tables_by_seed(
+    runs: Mapping[int, dict], noise: str
+) -> tuple[list[str], np.ndarray]:
+    """Player names and payoff matrices ``[seed, row, column]`` of one error rate."""
+    first = next(iter(runs.values()))["tables"][noise]["names"]
+    for seed, r in runs.items():
+        if r["tables"][noise]["names"] != first:
+            raise ValueError(f"seed {seed} has other players than the first seed")
+    return first, np.array([r["tables"][noise]["payoffs"] for r in runs.values()])
+
+
+def field_plus_one_table(
+    runs: Mapping[int, dict], ours: list[str], in_sample: list[str]
+) -> str:
+    """The fair comparison: the players that are not ours, plus one of ours at a time.
+
+    A player's average over the full field also counts its matches against our other
+    variants, which differ between players (an optimistic variant is easy to exploit,
+    for one). Here each variant of ours is ranked in the field of the non-ours players
+    and itself only, taken from the same matrices (a match depends only on the seed and
+    the two names, so these cells are the ones that a smaller tournament would play).
+    ``margin`` is its average minus the best non-ours player's, seed by seed.
+    """
+    out = []
+    for noise in next(iter(runs.values()))["tables"]:
+        names, pay = _tables_by_seed(runs, noise)
+        others = [i for i, n in enumerate(names) if n not in ours]
+        rows = []
+        for name in ours:
+            if name not in names:
+                continue
+            v = names.index(name)
+            members = [*others, v]
+            avg = pay[:, :, :][:, members][:, :, members].mean(axis=2)  # [seed, player]
+            mean = avg.mean(axis=0)
+            rank = 1 + int((mean[:-1] > mean[-1]).sum())
+            best = avg[:, :-1].max(axis=1)
+            best_name = names[others[int(mean[:-1].argmax())]]
+            label = name + (" (in-sample)" if name in in_sample else "")
+            rows.append(
+                [
+                    label,
+                    f"{rank} of {len(members)}",
+                    fmt(avg[:, -1]),
+                    fmt(avg[:, -1] - best),
+                    best_name,
+                ]
+            )
+        header = [
+            "variant",
+            "rank",
+            "average per round",
+            "margin over best other",
+            "best other",
+        ]
+        out.append(f"error rate {noise}\n\n" + _table(header, rows))
+    return "\n\n".join(out)
+
+
 def tournament_tables(
     runs: Mapping[int, dict], ours: list[str], in_sample: list[str]
 ) -> str:
-    """Average payoff per round against the field, per player and error rate.
+    """Average payoff per round against the whole 16-player field, per player and error rate.
 
     ``rank`` is the rank of the mean; ``first`` the number of seeds in which the player
     has the highest average. Below each table, for each of our entries, its average
-    minus the best player that is not ours, seed by seed.
+    minus the best player that is not ours, seed by seed. Secondary to
+    ``field_plus_one_table``, because the full field includes our other variants.
     """
-    noises = list(next(iter(runs.values()))["tables"])
     out = []
-    for noise in noises:
+    for noise in next(iter(runs.values()))["tables"]:
         names = next(iter(runs.values()))["tables"][noise]["names"]
+        for seed, r in runs.items():
+            if r["tables"][noise]["names"] != names:
+                raise ValueError(f"seed {seed} has other players than the first seed")
         avg = np.array([r["tables"][noise]["averages"] for r in runs.values()])
         n = len(avg)
         firsts = np.bincount(avg.argmax(axis=1), minlength=len(names))
@@ -165,7 +231,12 @@ def summarize(config: Mapping, root: Path) -> str:
         sections.append(f"{head}\n\n{build(runs)}")
 
     add(
-        "Tournament",
+        "Tournament, field plus one of ours (headline)",
+        "tournament",
+        lambda r: field_plus_one_table(r, config["ours"], config["in_sample"]),
+    )
+    add(
+        "Tournament, all 16 players (secondary)",
         "tournament",
         lambda r: tournament_tables(r, config["ours"], config["in_sample"]),
     )
