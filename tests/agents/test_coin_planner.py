@@ -7,7 +7,7 @@ import pytest
 from sdi.agents import ALLC, ALLD, FixedAgent
 from sdi.agents.bayesian_tom_coin import CoinGameReciprocator, behaviour_payoffs
 from sdi.agents.coin_baselines import always_defect, uniform_random
-from sdi.agents.coin_planner import CoinPlannerAgent
+from sdi.agents.coin_planner import CoinPlannerAgent, read_behaviours
 from sdi.agents.tom_type import CoinReciprocatorType
 from sdi.envs import START, CoinGame, IteratedMatrixGame, MatrixGame
 from sdi.evaluation.players import make_players
@@ -163,3 +163,41 @@ def test_coin_planner_player_is_built_from_the_config():
     )
     with pytest.raises(ValueError, match="no knows"):
         make_players(game, {"Bad": {**planner_settings, "knows": ["AllC"]}})
+
+
+def test_reading_a_recorded_game_matches_the_agent():
+    game = board(noise=0.05)
+    agent = CoinPlannerAgent(game, planner(game), noise=NOISE)
+    rollout = play(
+        game,
+        [FixedAgent(uniform_random(game)), FixedAgent(always_defect(game))],
+        4,
+        np.random.default_rng(0),
+    )
+    obs = rollout.obs[:, :, 0]
+    states, evidence = read_behaviours(game, NOISE, obs)
+    for t in range(obs.shape[1] - 1):
+        assert np.allclose(evidence[:, t], agent.evidence(obs[:, t], obs[:, t + 1]))
+    assert np.all(states[:, 0] == START)
+
+
+def test_em_learns_the_coin_prior_from_recorded_games():
+    game = board(n_rounds=30)
+    config = {
+        "Always Cooperate": {"kind": "coin_baseline", "strategy": "always_cooperate"},
+        "Always Defect": {"kind": "coin_baseline", "strategy": "always_defect"},
+        "Me": {
+            "kind": "history_planner",
+            "prior": 0.5,
+            "min_noise": NOISE,
+            "alpha": 0.02,
+            "care": 1,
+            "depth": 2,
+            "stranger": 0.01,
+            "learn_from": ["Always Cooperate", "Always Defect"],
+            "n_games": 20,
+        },
+    }
+    me = make_players(game, config)[-1].make()
+    prior = me.planner.belief(me.planner.start(1))[0]  # [ToM, AllC, AllD, stranger]
+    assert prior[1] > 0.35 and prior[2] > 0.35 and prior[0] < 0.15
