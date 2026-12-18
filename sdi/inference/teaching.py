@@ -20,8 +20,9 @@ Approximations (each is a choice; none is hidden)
 
 1. Policy class. Candidates are (a) memory-1 reactive tables ``pi(C | s)``, 5 numbers
    (start, CC, CD, DC, DD; own view), searched by steepest coordinate ascent on a grid of
-   ``levels`` values per coordinate from the best of a small library (AllC, AllD, TFT,
-   WSLS, Grim); and (b) optionally a full history-tree policy (the Bayes-adaptive
+   ``levels`` values per coordinate from the best of all 32 deterministic tables and the
+   uniform one (no named strategy), moving only for gains above ``se_mult`` MC standard
+   errors; and (b) optionally a full history-tree policy (the Bayes-adaptive
    ``tree_backup`` against the max-ent part of the belief), compared by the same value.
 2. Open loop and receding horizon. The same policy is assumed in all ``H`` simulated games
    (no replanning inside the simulated horizon), and we replan before every real game.
@@ -35,6 +36,7 @@ Approximations (each is a choice; none is hidden)
    by default systematic resampling of the posterior, ``top`` = the M highest weights).
 """
 
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
@@ -54,6 +56,8 @@ class TeachingConfig:
         n_samples: Monte Carlo games ``N`` per hypothesis.
         levels: grid points per probability of a reactive table (>= 2).
         max_sweeps: coordinate-ascent sweeps.
+        se_mult: a coordinate move is accepted only if it improves the value by more than
+            ``se_mult`` Monte Carlo standard errors of the (paired) difference.
         select: ``sample`` or ``top`` (``RuleBelief.select``).
         use_tree: also consider the Bayes-adaptive tree policy.
         alpha: temperature of that tree policy.
@@ -64,20 +68,28 @@ class TeachingConfig:
     top_m: int = 40
     n_samples: int = 16
     levels: int = 6
-    max_sweeps: int = 5
+    max_sweeps: int = 20
+    se_mult: float = 1.0
     select: str = "sample"
     use_tree: bool = True
     alpha: float = 0.1
     prune: float = 25.0
 
 
-LIBRARY = {  # P(C) in [start, CC, CD, DC, DD]
+NAMED = {  # P(C) in [start, CC, CD, DC, DD]: for tests and read-outs, NOT used by the search
     "AllC": [1, 1, 1, 1, 1],
     "AllD": [0, 0, 0, 0, 0],
     "TFT": [1, 1, 0, 1, 0],
     "WSLS": [1, 1, 0, 0, 1],
     "Grim": [1, 1, 0, 0, 0],
 }
+
+
+def start_tables() -> np.ndarray:
+    """Starting points of the search: all 32 deterministic memory-1 tables and the uniform
+    0.5 table, shape (33, 5). No hand-picked named strategy."""
+    det = np.array(list(itertools.product((0.0, 1.0), repeat=5)))
+    return np.vstack([det, np.full((1, 5), 0.5)])
 
 
 class ReactivePolicies:
@@ -112,9 +124,10 @@ def simulate_family(
     policy,
     horizon: int,
     u: np.ndarray,
+    per_sample: bool = False,
 ) -> np.ndarray:
     """Our mean return over ``horizon`` games against each hypothesis of ``fam``, for each
-    candidate policy: shape (K, n).
+    candidate policy: shape (K, n) (``per_sample``: (K, n, N), not averaged over samples).
 
     ``st`` is the family's state restricted to the selected hypotheses (leading axis n);
     ``u`` (horizon, T, 2, N) uniforms: ``u[g, t, 0]`` decides our executed move and
@@ -150,18 +163,25 @@ def simulate_family(
             s_o = 1 + 2 * a + x
             hidx = 4 * hidx + j
         fam.end_game(state, joints)
-    return total.mean(axis=2)
+    return total if per_sample else total.mean(axis=2)
 
 
 def policy_values(
-    belief: RuleBelief, selection, policy, horizon: int, u: np.ndarray
+    belief: RuleBelief,
+    selection,
+    policy,
+    horizon: int,
+    u: np.ndarray,
+    per_sample: bool = False,
 ) -> np.ndarray:
-    """``J(pi)`` for each of the ``K`` candidate policies, shape (K,)."""
-    out = np.zeros(policy.k)
+    """``J(pi)`` for each of the ``K`` candidate policies, shape (K,); with ``per_sample`` the
+    value of each of the ``N`` common-random-number samples, shape (K, N) (their mean is J)."""
+    out = np.zeros((policy.k, u.shape[-1]) if per_sample else policy.k)
     for fi, idx, w in selection:
         fam = belief.families[fi]
         st = {k: v[idx] for k, v in belief.states[fi].items()}
-        out += simulate_family(fam, st, policy, horizon, u) @ w
+        sim = simulate_family(fam, st, policy, horizon, u, per_sample)
+        out += np.einsum("kn...,n->k...", sim, w)
     return out
 
 
@@ -179,18 +199,23 @@ class Plan:
 
 
 def search_reactive(
-    value_fn, levels: int, max_sweeps: int
+    value_fn, levels: int, max_sweeps: int, se_mult: float = 1.0
 ) -> tuple[np.ndarray, float, int]:
-    """Steepest coordinate ascent over reactive tables. ``value_fn(tables (K, 5)) -> (K,)``.
+    """Steepest coordinate ascent over reactive tables.
 
-    Starts from the best of ``LIBRARY``; each sweep scores every single-coordinate change
-    on the grid ``linspace(0, 1, levels)`` in one batch and moves to the best one, stopping
-    when none improves by more than 1e-9. Returns (table, value, evaluations).
+    ``value_fn(tables (K, 5)) -> (K, N)``: the value of each table on each of ``N`` common
+    random numbers. Starts from the best of ``start_tables()`` (33 tables); each sweep scores
+    every single-coordinate change on the grid ``linspace(0, 1, levels)`` in one batch and
+    takes the best one, but only if it beats the current table by more than ``se_mult``
+    standard errors of the paired difference (over the ``N`` samples), so the search does not
+    chase Monte Carlo noise. Stops then, or after ``max_sweeps``. Returns (table, mean
+    value, evaluations).
     """
-    lib = np.array(list(LIBRARY.values()), dtype=float)
-    vals = value_fn(lib)
-    n_eval = len(lib)
-    best, cur = lib[int(np.argmax(vals))].copy(), float(vals.max())
+    start = start_tables()
+    vals = value_fn(start)
+    n_eval = len(start)
+    k = int(np.argmax(vals.mean(axis=1)))
+    best, cur = start[k].copy(), vals[k]
     grid = np.linspace(0.0, 1.0, levels)
     for _ in range(max_sweeps):
         cand = np.repeat(best[None], 5 * levels, axis=0)
@@ -198,11 +223,13 @@ def search_reactive(
             cand[i * levels : (i + 1) * levels, i] = grid
         vals = value_fn(cand)
         n_eval += len(cand)
-        j = int(np.argmax(vals))
-        if vals[j] <= cur + 1e-9:
+        j = int(np.argmax(vals.mean(axis=1)))
+        diff = vals[j] - cur
+        se = diff.std(ddof=1) / np.sqrt(len(diff)) if len(diff) > 1 else 0.0
+        if diff.mean() <= max(1e-9, se_mult * se):
             break
-        best, cur = cand[j].copy(), float(vals[j])
-    return best, cur, n_eval
+        best, cur = cand[j].copy(), vals[j]
+    return best, float(cur.mean()), n_eval
 
 
 def plan(
@@ -218,9 +245,13 @@ def plan(
     u = rng.random((horizon, game.n_rounds, 2, cfg.n_samples))
 
     def value_fn(tables: np.ndarray) -> np.ndarray:
-        return policy_values(belief, selection, ReactivePolicies(tables), horizon, u)
+        return policy_values(
+            belief, selection, ReactivePolicies(tables), horizon, u, per_sample=True
+        )
 
-    table, v_reactive, n_eval = search_reactive(value_fn, cfg.levels, cfg.max_sweeps)
+    table, v_reactive, n_eval = search_reactive(
+        value_fn, cfg.levels, cfg.max_sweeps, cfg.se_mult
+    )
     if tree_policy is not None:
         v_tree = float(
             policy_values(belief, selection, TreePolicy(tree_policy), horizon, u)[0]

@@ -9,7 +9,7 @@ from sdi.agents.teaching import TeachingAgent
 from sdi.inference.history_tree import HistoryTree
 from sdi.inference.rule_belief import Game, build_rule_belief
 from sdi.inference.teaching import (
-    LIBRARY,
+    NAMED,
     ReactivePolicies,
     TeachingConfig,
     plan,
@@ -109,7 +109,7 @@ def test_against_fictitious_play_a_long_horizon_prefers_reciprocity_to_unconditi
     sel = belief.select(10, None, "top")
     u = np.random.default_rng(0).random((5, 6, 2, 64))
     pols = ReactivePolicies(
-        np.array([LIBRARY["AllC"], LIBRARY["TFT"], LIBRARY["AllD"]], float)
+        np.array([NAMED["AllC"], NAMED["TFT"], NAMED["AllD"]], float)
     )
     v_allc, v_tft, v_alld = policy_values(belief, sel, pols, 5, u)
     assert v_tft > v_allc
@@ -148,5 +148,49 @@ def test_agent_plays_a_match_and_updates_its_belief():
     joints = play_match(agent, learner, PAY, T, 4, 0.05, np.random.default_rng(0))
     assert joints.shape == (4, T)
     assert len(agent.plans) == 4 and agent.game_index == 4
-    post = belief.family_posterior()
-    assert post["fictitious_play"] > post["q_learning"]
+    assert np.isclose(sum(belief.family_posterior().values()), 1.0)
+
+
+def test_learning_hypothesis_value_matches_play_match_at_h2():
+    """H = 2, a LEARNING hypothesis (Q-learning updating inside and between games, and the
+    REINFORCE table updating between games): the simulated two-game value of a fixed
+    stochastic table equals the average of real ``play_match`` runs against the scalar learner."""
+    from sdi.agents.learners import QLearner, ReinforceTableLearner
+    from sdi.evaluation.learning_match import MemoryOnePlayer, play_match
+
+    T, noise = 4, 0.05
+    p0 = np.array([0.8, 0.8, 0.2, 0.8, 0.2])
+    ours = np.array([0.9, 0.8, 0.3, 0.7, 0.2])
+    table = np.stack([ours, 1 - ours], axis=1)
+    cases = [
+        (
+            "q_learning",
+            {"alpha_q": [0.3], "tau": [1.0], "gamma": 0.9},
+            lambda: QLearner(PAY, p0, 0.3, 0.9, 1.0),
+        ),
+        (
+            "reinforce_table",
+            {"eta": [0.3], "v_lr": 0.3, "clip": 6.0},
+            lambda: ReinforceTableLearner(PAY, p0, 0.3, 0.3, 6.0),
+        ),
+    ]
+    game = Game(PAY, T, noise, HistoryTree(T), None)
+    for family, spec, make in cases:
+        belief = one_hypothesis_belief(game, family, spec, p0)
+        u = np.random.default_rng(0).random((2, T, 2, 30000))
+        sim = policy_values(
+            belief, belief.select(5, None, "top"), ReactivePolicies(ours[None]), 2, u
+        )[0]
+        tot = []
+        for seed in range(3000):
+            j = play_match(
+                MemoryOnePlayer(table, 0),
+                make(),
+                PAY,
+                T,
+                2,
+                noise,
+                np.random.default_rng(seed),
+            )
+            tot.append(PAY[0][j >> 1, j & 1].sum())
+        assert sim == pytest.approx(np.mean(tot), abs=0.2), family

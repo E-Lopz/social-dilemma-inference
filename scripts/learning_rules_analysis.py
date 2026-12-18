@@ -49,8 +49,14 @@ def legibility(row: dict, last: int | None = None) -> float:
 
 
 def mean_se_nan(x) -> str:
-    x = np.asarray([v for v in x if np.isfinite(v)], dtype=float)
-    return mean_se(x) if len(x) else "-"
+    """Mean ± SE of the finite values; says how many matches were undefined (no round after
+    their C or none after their D)."""
+    x = np.asarray(x, dtype=float)
+    ok = x[np.isfinite(x)]
+    if not len(ok):
+        return f"- ({len(x)} undefined)"
+    drop = f" ({len(x) - len(ok)} undefined)" if len(ok) < len(x) else ""
+    return mean_se(ok) + drop
 
 
 def group_tables(
@@ -106,23 +112,59 @@ def group_tables(
     return lines
 
 
-def tables(matches: dict, cfg: dict) -> list[str]:
+def completeness(
+    matches: dict, agents: list[str], expected: int
+) -> tuple[list[str], dict]:
+    """Expected vs found matches per (agent, learner, start), and the matches restricted to
+    those (learner, start, seed dir, repetition) that EVERY agent in the data completed (so
+    unpaired tables compare the same matches)."""
+    present = sorted({k[0] for k in matches} & set(agents), key=agents.index)
+    found: dict = {}
+    for k in matches:
+        found[k[0], k[1], k[2]] = found.get((k[0], k[1], k[2]), 0) + 1
+    cells = sorted({(k[1], k[2]) for k in matches})
+    lines = [
+        f"### Completeness (expected {expected} matches per agent, learner, start)",
+        "",
+        "| learner | start | " + " | ".join(present) + " |",
+        "|---|---|" + "---|" * len(present),
+    ]
+    short = 0
+    for lr, st in cells:
+        counts = [found.get((a, lr, st), 0) for a in present]
+        short += sum(c != expected for c in counts)
+        cols = [str(c) if c == expected else f"**{c}**" for c in counts]
+        lines.append(f"| {lr} | {st} | " + " | ".join(cols) + " |")
+    lines.append("")
+    keys = {a: {k[1:] for k in matches if k[0] == a} for a in present}
+    common = set.intersection(*keys.values()) if keys else set()
+    kept = {k: v for k, v in matches.items() if k[1:] in common}
+    lines += [
+        f"{short} (agent, learner, start) cells are short of {expected}. Tables below use the "
+        f"{len(common)} (learner, start, seed, repetition) matches that every agent completed "
+        f"({len(matches) - len(kept)} of {len(matches)} agent-matches left out).",
+        "",
+    ]
+    return lines, kept
+
+
+def tables(matches: dict, cfg: dict, expected: int) -> list[str]:
     agents, n_rounds = list(cfg["agents"]), cfg["game"]["n_rounds"]
     held = set(cfg.get("holdout", []))
+    lines, matches = completeness(matches, agents, expected)
     learners = sorted({k[1] for k in matches})
+    for name in learners:  # per-learner tables are the primary result
+        tag = "held-out" if name in held else "in-family"
+        sub = {k: v for k, v in matches.items() if k[1] == name}
+        lines += group_tables(f"Learner {name} ({tag})", sub, agents, n_rounds)
     groups = {
-        "IN-FAMILY learners (pooled)": [x for x in learners if x not in held],
-        "HELD-OUT learners (pooled)": [x for x in learners if x in held],
+        "SECONDARY: IN-FAMILY learners pooled": [x for x in learners if x not in held],
+        "SECONDARY: HELD-OUT learners pooled": [x for x in learners if x in held],
     }
-    lines: list[str] = []
     for title, names in groups.items():
         sub = {k: v for k, v in matches.items() if k[1] in names}
         if sub:
             lines += group_tables(f"{title}: {', '.join(names)}", sub, agents, n_rounds)
-    for name in learners:
-        tag = "held-out" if name in held else "in-family"
-        sub = {k: v for k, v in matches.items() if k[1] == name}
-        lines += group_tables(f"Learner {name} ({tag})", sub, agents, n_rounds)
     return lines
 
 
@@ -130,6 +172,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--dir", action="append", required=True)
+    parser.add_argument(
+        "--expected",
+        type=int,
+        default=None,
+        help="matches per cell (default: seed dirs)",
+    )
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     cfg = yaml.safe_load(Path(args.config).read_text())
@@ -137,7 +185,8 @@ def main() -> None:
         raw = load(Path(d))
         # key: (agent, learner, start, suffix, seed dir, repetition) -> (agent, learner, start, seed dir, rep)
         matches = {(k[0], k[1], k[2], k[4], k[5]): v for k, v in raw.items()}
-        lines = [f"# {d}", ""] + tables(matches, cfg)
+        expected = args.expected or len(list(Path(d).glob("seed*")))
+        lines = [f"# {d}", ""] + tables(matches, cfg, expected)
         (Path(d) / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
 

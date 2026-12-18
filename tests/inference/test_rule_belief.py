@@ -59,8 +59,8 @@ def scalar_cases():
         ),
         (
             "kl_natural",
-            {"eta": 0.3, "v_lr": 0.3, "clip": 6.0, "p_min": 0.02},
-            lambda: KLNaturalLearner(PAY, np.array(P0), 0.3, 0.3, 6.0, 0.02),
+            {"eta": 0.3, "v_lr": 0.3, "clip": 6.0},
+            lambda: KLNaturalLearner(PAY, np.array(P0), 0.3, 0.3, 6.0, NOISE),
             ("logits", "logits"),
         ),
         (
@@ -154,7 +154,7 @@ def test_posterior_concentrates_on_the_true_family():
             "starts": {"d": [0.2] * 5, "r": P0, "c": [0.8] * 5},
             "fictitious_play": {"kappa": [2.0], "tau": [0.5]},
             "reinforce_table": {"eta": [0.1], "v_lr": 0.3, "clip": 6.0},
-            "kl_natural": {"eta": [0.3], "v_lr": 0.3, "clip": 6.0, "p_min": 0.02},
+            "kl_natural": {"eta": [0.3], "v_lr": 0.3, "clip": 6.0},
             "q_learning": {"alpha_q": [0.1], "tau": [1.0], "gamma": 0.9},
         }
     }
@@ -166,7 +166,7 @@ def test_posterior_concentrates_on_the_true_family():
             PAY, np.array(P0), 2.0, 0.5, NOISE, T
         ),
         "q_learning": lambda: QLearner(PAY, np.array(P0), 0.1, 0.9, 1.0),
-        "kl_natural": lambda: KLNaturalLearner(PAY, np.array(P0), 0.3, 0.3, 6.0),
+        "kl_natural": lambda: KLNaturalLearner(PAY, np.array(P0), 0.3, 0.3, 6.0, NOISE),
     }
     for name, make in truth.items():
         belief = build_rule_belief(cfg, GAME)

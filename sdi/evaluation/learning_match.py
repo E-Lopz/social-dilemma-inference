@@ -157,8 +157,9 @@ def learner_cells(
                 )
             continue
         starts = {**cfg["unmodeled_starts"], **spec.get("extra_starts", {})}
-        if "starts" in spec:  # a subset of the shared starts
-            starts = {k: v for k, v in starts.items() if k in spec["starts"]}
+        if "starts" in spec:  # a subset of the shared and held-out starts
+            pool = {**starts, **cfg.get("heldout_starts", {})}
+            starts = {k: pool[k] for k in spec["starts"]}
         for start_name, p0 in starts.items():
             cells.append(
                 (
@@ -200,7 +201,7 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
         a_cfg = cfg["agents"][a_name] or {}
         for suffix, make in learner_cells(cfg, tree, phi, payoffs):
             key = f"{a_name}|{suffix}"
-            rows, eta_post, fam_post, secs = [], [], [], []
+            rows, eta_post, fam_post, secs, plan_log = [], [], [], [], []
             for s in range(cfg["n_seeds"]):
                 rng = np.random.default_rng([seed, s])
                 if a_cfg.get("kind") == "teaching":
@@ -237,6 +238,17 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
                 )
                 if isinstance(agent, TeachingAgent):
                     fam_post.append(agent.belief.family_posterior())
+                    plan_log.append(
+                        [
+                            {
+                                "table": "tree"
+                                if p.table is None
+                                else [float(x) for x in p.table],
+                                "value": p.value,
+                            }
+                            for p in agent.plans
+                        ]
+                    )
                 if isinstance(agent, LearningAwareAgent) and a_cfg.get(
                     "learning", True
                 ):
@@ -245,6 +257,7 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
                 "seeds": rows,
                 "eta_posterior_final": eta_post,
                 "family_posterior_final": fam_post,
+                "plans": plan_log,  # per match, per game: chosen table (or "tree") and value
                 "seconds": secs,
             }
             mean0 = np.mean([r["return0"] for r in rows])
@@ -253,7 +266,8 @@ def run(cfg: dict, seed: int, out_dir: Path, agents: list[str] | None = None) ->
                 flush=True,
             )
     out_dir.mkdir(parents=True, exist_ok=True)
-    (
-        out_dir / f"results_{'_'.join(names)}{cfg.get('results_suffix', '')}.json"
-    ).write_text(json.dumps(results))
+    final = out_dir / f"results_{'_'.join(names)}{cfg.get('results_suffix', '')}.json"
+    tmp = final.with_name(final.name + ".tmp")
+    tmp.write_text(json.dumps(results))
+    tmp.replace(final)  # atomic: a finished cell always has a complete file
     return results

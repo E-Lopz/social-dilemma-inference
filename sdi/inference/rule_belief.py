@@ -259,14 +259,9 @@ class KLNaturalFamily(Family):
 
     name = "kl_natural"
 
-    def __init__(self, game, params, starts, p0, v_lr, clip, p_min):
+    def __init__(self, game, params, starts, p0, v_lr, clip):
         super().__init__(game, params, starts)
-        self.p0, self.v_lr, self.clip, self.p_min = (
-            np.asarray(p0, float),
-            v_lr,
-            clip,
-            p_min,
-        )
+        self.p0, self.v_lr, self.clip = np.asarray(p0, float), v_lr, clip
 
     def initial(self):
         n, T = self.n, self.game.n_rounds
@@ -287,14 +282,13 @@ class KLNaturalFamily(Family):
         lg = st["logits"]
         gap = np.einsum("...ts,...s->...t", oh_s, lg[..., C] - lg[..., D])
         p_c = _sigmoid(gap)  # (*B, T)
-        pi = np.stack([p_c, 1 - p_c], -1)  # (*B, T, 2)
+        p_e = self.game.executed_coop(p_c)  # P(executed C)
+        pi = np.stack([p_e, 1 - p_e], -1)  # (*B, T, 2), executed-move probabilities
         oh_b = _onehot(a["own"], 2)
-        weight = oh_b / np.maximum(pi, self.p_min) - 1.0
+        weight = oh_b / pi - 1.0
         c = st["base"] * st["has"][..., None]
         resid = a["g"] - c
-        n_s = oh_s.sum(-2)  # visits per state
         adv = np.einsum("...ts,...tb,...t->...sb", oh_s, weight, resid)
-        adv = adv / np.maximum(n_s, 1.0)[..., None]
         st["logits"] = np.clip(
             lg + st["eta"][..., None, None] * adv, -self.clip, self.clip
         )
@@ -585,7 +579,6 @@ def build_rule_belief(
                 p0,
                 sp.get("v_lr", 0.3),
                 sp.get("clip", shared["clip"]),
-                sp.get("p_min", 0.02),
             )
         )
     if "q_learning" in rb:

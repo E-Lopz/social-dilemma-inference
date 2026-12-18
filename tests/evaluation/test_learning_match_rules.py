@@ -45,7 +45,7 @@ def test_every_learner_of_the_config_plays_a_game():
 
 
 def test_legibility_counts():
-    # we C after their C, D after their D (TFT-like): legibility 1
+    # we C once after their C (1 of 3) and once after their D (1 of 1): legibility 1/3 - 1 = -2/3
     joints = np.array(
         [[0, 0, 2, 3, 1]]
     )  # codes 2 * ours + theirs; rounds: CC CC DC DD CD

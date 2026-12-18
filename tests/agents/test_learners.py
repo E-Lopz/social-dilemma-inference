@@ -174,7 +174,7 @@ def test_kl_learner_update_by_hand():
     """Two games, advantages by hand (pi = 1/2 gives importance weights +-1, then
     pi = sigmoid(+-1) gives 1/pi - 1 = e^{-1} and e)."""
     e = np.e
-    lr = KLNaturalLearner(PAY, HALF, eta=0.5, v_lr=0.5, clip=6.0)
+    lr = KLNaturalLearner(PAY, HALF, eta=0.5, v_lr=0.5, clip=100.0)
     # Game 1 (seat 1 rewards 2, -1, 0; G = [1, -1, 0]); no baseline yet (c = 0), pi = 1/2.
     # s0: own C -> A(C) = 1, A(D) = -1. s1 (CC): own C, G = -1 -> A(C) = -1, A(D) = 1.
     # s2 (own C, partner D): own D, G = 0 -> 0.
@@ -190,64 +190,76 @@ def test_kl_learner_update_by_hand():
     # s0 (one visit, own C): A(C) = (1/pi - 1) 6 = 6/e, A(D) = -6
     assert np.allclose(lr.logits[0] - before[0], 0.5 * np.array([6 / e, -6.0]))
     # s1 (two visits: own C with G - c = 6, own D with G - c = 3):
-    #   A(C) = ((1/pi_C - 1) 6 - 3) / 2 = (6e - 3) / 2,  A(D) = (-6 + (1/pi_D - 1) 3) / 2
+    #   A(C) = (1/pi_C - 1) 6 - 3 = 6e - 3,  A(D) = -6 + (1/pi_D - 1) 3   (summed, not averaged)
     #   with pi_D(s1) = sigmoid(1): 1/pi_D - 1 = 1/e
-    want = 0.5 * np.array([(6 * e - 3) / 2, (-6 + 3 / e) / 2])
+    want = 0.5 * np.array([6 * e - 3, -6 + 3 / e])
     # visits of s1 are rounds 2 and 3 of game 2 (state after CC): both have G - c = 6 and 3
     assert np.allclose(lr.logits[1] - before[1], want)
     assert np.allclose(lr.base, [1.0 + 0.5 * 6, -1.0 + 0.5 * 6, 0.0 + 0.5 * 3])
 
 
-def _true_advantages_two_rounds(p_learner, q_ours):
-    """Exact A(s, b) = Q(s, b) - V(s) of the learner (seat 1) for T = 2, noise 0: our move
-    is C w.p. ``q_ours`` in every state, the learner's is C w.p. ``p_learner[s]``."""
+def _expected_advantage_sums(p_learner, q_ours, n_rounds, noise=0.0):
+    """``sum_t P(s_t = s) A_t(s, b)`` by backward induction (Q_t, V_t) and a forward pass,
+    for the learner (seat 1) against our move C w.p. ``q_ours`` in every state. ``A`` is the
+    advantage of EXECUTED moves; the learner's intended P(C | s) is ``p_learner[s]``."""
 
-    def r(b, a):  # a = ours, b = the learner's
+    def r(b, a):  # b = the learner's executed move, a = ours
         return PAY[1][a, b]
 
     pa = np.array([q_ours, 1 - q_ours])
+    pe = (1 - noise) * p_learner + noise * (1 - p_learner)
+    pi = np.stack([pe, 1 - pe], axis=1)  # executed, (5, 2)
+    v_next = np.zeros(N_STATES)
+    adv = []
+    for _ in range(n_rounds):  # backward: round T-1 first
+        q = np.zeros((N_STATES, 2))
+        for s in range(N_STATES):
+            for b in (0, 1):
+                q[s, b] = sum(pa[a] * (r(b, a) + v_next[1 + 2 * b + a]) for a in (0, 1))
+        v = (pi * q).sum(1)
+        adv.append(q - v[:, None])
+        v_next = v
+    adv = adv[::-1]  # adv[t][s, b]
+    p_s = np.zeros(N_STATES)
+    p_s[0] = 1.0
+    total = np.zeros((N_STATES, 2))
+    for t in range(n_rounds):
+        total += p_s[:, None] * adv[t]
+        nxt = np.zeros(N_STATES)
+        for s in range(N_STATES):
+            for b in (0, 1):
+                for a in (0, 1):
+                    nxt[1 + 2 * b + a] += p_s[s] * pi[s, b] * pa[a]
+        p_s = nxt
+    return total
 
-    def v1(s):  # value of the last round
-        pb = np.array([p_learner[s], 1 - p_learner[s]])
-        return sum(pb[b] * pa[a] * r(b, a) for b in (0, 1) for a in (0, 1))
 
-    q0 = np.array(
-        [sum(pa[a] * (r(b, a) + v1(1 + 2 * b + a)) for a in (0, 1)) for b in (0, 1)]
-    )
-    pb0 = np.array([p_learner[0], 1 - p_learner[0]])
-    adv0 = q0 - pb0 @ q0
-    adv1 = {}
-    for s in range(1, 5):
-        q1 = np.array([sum(pa[a] * r(b, a) for a in (0, 1)) for b in (0, 1)])
-        pb = np.array([p_learner[s], 1 - p_learner[s]])
-        adv1[s] = q1 - pb @ q1
-    return adv0, adv1
-
-
-def test_kl_advantage_estimate_is_unbiased_by_enumeration():
-    """E[A_hat(s0, b)] = A(s0, b) and E[A_hat(s, b) 1(s visited in round 2)] = P(s) A(s, b)
-    for T = 2 and no noise, with a baseline that does not read the learner's move."""
-    p_l, q_o = np.random.default_rng(0).uniform(0.15, 0.85, N_STATES), 0.35
-    lr = KLNaturalLearner(PAY, np.full(5, 0.5), eta=0.1, p_min=1e-9)
+@pytest.mark.parametrize("noise", [0.0, 0.1])
+def test_kl_advantage_estimate_is_unbiased_by_enumeration(noise):
+    """T = 3, states visited twice: E[A_hat(s, b)] = sum_t P(s_t = s) A_t(s, b), the SAME for
+    two different baselines (a baseline that does not read the learner's move must not move
+    the mean), with and without execution noise. Averaging over visits would fail this."""
+    T = 3
+    rng = np.random.default_rng(0)
+    p_l, q_o = rng.uniform(0.15, 0.85, N_STATES), 0.35
+    want = _expected_advantage_sums(p_l, q_o, T, noise)
     g = np.log(p_l / (1 - p_l)) / 2
-    lr.logits = np.stack([g, -g], axis=1)
-    lr.base = np.array([3.7, -2.1])  # any numbers: they must not move the mean
-    adv0, adv1 = _true_advantages_two_rounds(p_l, q_o)
-    mean0, mean1, p_visit = np.zeros(2), np.zeros((N_STATES, 2)), np.zeros(N_STATES)
-    for b0, a0, b1, a1 in itertools.product((0, 1), repeat=4):
-        pb0 = p_l[0] if b0 == 0 else 1 - p_l[0]
-        pa0 = q_o if a0 == 0 else 1 - q_o
-        s1 = 1 + 2 * b0 + a0
-        pb1 = p_l[s1] if b1 == 0 else 1 - p_l[s1]
-        pa1 = q_o if a1 == 0 else 1 - q_o
-        prob = pb0 * pa0 * pb1 * pa1
-        a_hat = lr.advantage_estimate(np.array([j(a0, b0), j(a1, b1)]))
-        mean0 += prob * a_hat[0]
-        mean1[s1] += prob * a_hat[s1]
-        p_visit[s1] += prob
-    assert np.allclose(mean0, adv0)
-    for s in range(1, 5):
-        assert np.allclose(mean1[s], p_visit[s] * adv1[s])
+    pe = (1 - noise) * p_l + noise * (1 - p_l)
+    for base in (None, np.array([5.0, 5.0, 5.0])):
+        lr = KLNaturalLearner(PAY, np.full(5, 0.5), eta=0.1, noise=noise)
+        lr.logits = np.stack([g, -g], axis=1)
+        lr.base = base
+        mean = np.zeros((N_STATES, 2))
+        for js in itertools.product(
+            range(4), repeat=T
+        ):  # executed joint codes (ours, theirs)
+            prob, s = 1.0, 0
+            for j in js:
+                a, b = j >> 1, j & 1
+                prob *= (q_o if a == 0 else 1 - q_o) * (pe[s] if b == 0 else 1 - pe[s])
+                s = 1 + 2 * b + a
+            mean += prob * lr.advantage_estimate(np.array(js))
+        assert np.allclose(mean, want, atol=1e-9), (noise, base)
 
 
 def test_held_out_learners_run_and_are_deterministic_given_the_rng():
@@ -256,6 +268,7 @@ def test_held_out_learners_run_and_are_deterministic_given_the_rng():
         ("q_epsilon_m2", {"alpha_q": 0.3, "gamma": 0.9, "eps": 0.1}),
         ("bush_mosteller", {"lr": 0.2, "beta": 1.0, "aspiration": 1.0}),
         ("kl_natural", {"eta": 0.1}),
+        ("hedge_memory1", {"eta": 0.1}),
     ]
     for kind, spec in specs:
         out = []
@@ -289,3 +302,16 @@ def test_bush_mosteller_update_by_hand():
     lr = fresh()
     lr.end_game(np.array([j(1, 1)]))
     assert lr.p[0] == pytest.approx(1 - (0.5 + 0.5 * np.tanh(-1.0) * 0.5))
+
+
+def test_hedge_scores_every_strategy_against_the_played_game():
+    from sdi.agents.learners import HedgeMemory1Learner
+
+    lr = HedgeMemory1Learner(PAY, np.full(5, 0.5), eta=0.1)
+    assert len(lr.tables) == 32 and np.allclose(lr.weights(), 1 / 32)
+    # partner (seat 0) defects in all 3 rounds: always-D scores 0, always-C scores -3
+    lr.end_game(np.array([j(1, 0), j(1, 1), j(1, 1)]))
+    all_c = int(np.flatnonzero((lr.tables == 1).all(axis=1))[0])
+    all_d = int(np.flatnonzero((lr.tables == 0).all(axis=1))[0])
+    assert lr.logw[all_d] - lr.logw[all_c] == pytest.approx(0.1 * 3.0)
+    assert lr.weights()[all_d] > lr.weights()[all_c]

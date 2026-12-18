@@ -15,6 +15,8 @@ A "start" is a table ``p0[5]`` of cooperation probabilities per state. Each lear
 into its own initial state (logits, Q-values or a prior over the other player's play).
 """
 
+import itertools
+
 import numpy as np
 
 N_STATES = 5
@@ -245,27 +247,31 @@ class KLNaturalLearner(_Memory1Learner):
     gradient step, because ``(diag pi - pi pi^T) A = pi * A`` and sum_b pi A = 0).
 
     The learner never sees ``A``; it estimates it from the one game it played. With
-    ``G_t`` the own return-to-go from round t, and ``b_t`` the own executed move,
+    ``G_t`` the own return-to-go from round t, ``b_t`` the own EXECUTED move and
+    ``pi_e(b | s) = (1 - eps) pi(b | s) + eps (1 - pi(b | s))`` the probability that it is
+    EXECUTED (``eps`` the known execution noise; the learner treats its executed move as its
+    action, so its advantage is that of executed moves),
 
-        1[b_t = b] G_t / pi(b | s_t)    has conditional mean  Q(s_t, b)   (importance weight)
-        G_t                             has conditional mean  V(s_t),
+        1[b_t = b] G_t / pi_e(b | s_t)    has conditional mean  Q(s_t, b)  (importance weight)
+        G_t                               has conditional mean  V(s_t),
 
-    so ``(1[b_t = b] / pi(b | s_t) - 1) G_t`` has mean ``Q(s_t, b) - V(s_t) = A(s_t, b)``. A
+    so ``(1[b_t = b] / pi_e(b | s_t) - 1) G_t`` has mean ``Q(s_t, b) - V(s_t) = A(s_t, b)``. A
     baseline ``c_t`` that does not depend on ``b_t`` changes nothing in the mean, because
-    ``E[(1[b_t = b] / pi(b | s_t) - 1) c_t] = 0``, and it cuts the variance. We use a
+    ``E[(1[b_t = b] / pi_e(b | s_t) - 1) c_t] = 0``, and it cuts the variance. We use a
     PER-ROUND baseline ``c_t``: a running mean of ``G_t`` over the PAST games (``c_t += v_lr
     (G_t - c_t)``, the first game sets it to ``G_t``, so game 1 uses ``c = 0``); return-to-go
     falls by a payoff per round, so one baseline for all rounds would be wrong by a lot. The
-    estimate averages over the ``n_s`` visits of a state within the game::
+    estimate SUMS over the visits of a state within the game::
 
-        A_hat(s, b) = (1 / n_s) sum_{t: s_t = s} (1[b_t = b] / max(pi(b | s_t), p_min) - 1)
-                                                 (G_t - c_t),     0 if n_s = 0.
+        A_hat(s, b) = sum_{t: s_t = s} (1[b_t = b] / pi_e(b | s_t) - 1) (G_t - c_t).
 
-    Approximations: (i) ``1 / pi`` is capped at ``1 / p_min`` (bias against variance;
-    exact when all ``pi >= p_min``); (ii) the average over visits weights state s by ``1``
-    per game, not by its visit frequency, a per-state rescaling of the step; (iii) the
-    learner treats its EXECUTED move as its action (as the other learners here do), so with
-    execution noise its estimate is of the advantage of the move it saw itself make.
+    Its mean is ``sum_t P(s_t = s) A_t(s, b)``: unbiased for the advantage, weighted by how
+    often the state is visited in each round. (Averaging over the ``n_s`` visits instead would
+    be biased, because ``n_s`` depends on ``b_t`` through the later states.) Memory-1 states
+    ALIAS histories with different rounds left: ``A_t(s, b)`` differs from round to round, so
+    the learner's table converges to a visit-weighted mixture of them. ``pi_e >= eps``, so
+    the importance weight is at most ``1 / eps`` and no cap is needed (``eps = 0``: weights
+    can be large when ``pi`` is near 0; logits are clipped).
     Logits are clipped to ``[-clip, clip]``.
     """
 
@@ -276,12 +282,12 @@ class KLNaturalLearner(_Memory1Learner):
         eta: float,
         v_lr: float = 0.3,
         clip: float = 6.0,
-        p_min: float = 0.02,
+        noise: float = 0.0,
         seat: int = 1,
     ) -> None:
         super().__init__(payoffs, seat)
         self.eta, self.v_lr, self.clip = float(eta), float(v_lr), float(clip)
-        self.p_min = float(p_min)
+        self.noise = float(noise)
         half = _logit(p0) / 2
         self.logits = np.stack([half, -half], axis=1)
         self.base: np.ndarray | None = None  # per-round baseline, set after game 1
@@ -302,17 +308,16 @@ class KLNaturalLearner(_Memory1Learner):
         T = len(joints)
         g = self._returns(joints)
         c = np.zeros(T) if self.base is None else self.base
-        a_hat, n = np.zeros((N_STATES, 2)), np.zeros(N_STATES)
+        a_hat = np.zeros((N_STATES, 2))
         for t in range(T):
             s = self._state(joints, t)
             b = self._moves(int(joints[t]))[0]
-            p_c = self.p_coop(s)
-            pi = np.array([p_c, 1.0 - p_c])
+            p_c = (1 - self.noise) * self.p_coop(s) + self.noise * (1 - self.p_coop(s))
+            pi_e = np.array([p_c, 1.0 - p_c])
             w = -np.ones(2)
-            w[b] += 1.0 / max(pi[b], self.p_min)
+            w[b] += 1.0 / pi_e[b]
             a_hat[s] += w * (g[t] - c[t])
-            n[s] += 1
-        return a_hat / np.maximum(n, 1)[:, None]
+        return a_hat
 
     def end_game(self, joints: np.ndarray) -> None:
         a_hat = self.advantage_estimate(joints)
@@ -490,6 +495,64 @@ class BushMostellerLearner(_Memory1Learner):
         self._update(joints, len(joints) - 1)
 
 
+class HedgeMemory1Learner(_Memory1Learner):
+    """Hedge (multiplicative weights; Freund & Schapire 1997) over the 32 DETERMINISTIC
+    memory-1 strategies (held-out learner; the distant one: no state values, no policy
+    table, no model of us).
+
+    Each game it samples ONE strategy ``sigma`` from ``w`` and follows it (intended moves
+    ``sigma[s]``, state ``s`` as in the other learners). After the game it scores EVERY
+    strategy on the game just played: its counterfactual return when it replays ``sigma``
+    deterministically against OUR executed moves of that game (our moves are held fixed; our
+    reaction to its counterfactual moves is ignored, as in any regret-style learner), and
+
+        log w[sigma] += eta * R_sigma.
+
+    The start table ``p0`` is a prior: ``log w[sigma] = sum_s log P_p0(sigma[s] | s)``.
+    """
+
+    def __init__(
+        self,
+        payoffs: np.ndarray,
+        p0: np.ndarray,
+        eta: float,
+        seat: int = 1,
+    ) -> None:
+        super().__init__(payoffs, seat)
+        self.eta = float(eta)
+        p0 = np.clip(np.asarray(p0, dtype=float), 1e-3, 1 - 1e-3)
+        self.tables = np.array(
+            list(itertools.product((0, 1), repeat=N_STATES))
+        )  # 1 = C
+        self.logw = np.where(self.tables == 1, np.log(p0), np.log(1 - p0)).sum(axis=1)
+        self.current = 0
+
+    def weights(self) -> np.ndarray:
+        w = np.exp(self.logw - self.logw.max())
+        return w / w.sum()
+
+    def act(self, joints: np.ndarray, rng: np.random.Generator) -> int:
+        if len(joints) == 0:
+            self.current = int(rng.choice(len(self.tables), p=self.weights()))
+        self.last_p = float(self.tables[self.current][self._state(joints)])
+        return int(rng.random() >= self.last_p)
+
+    def end_game(self, joints: np.ndarray) -> None:
+        partner = np.array([self._moves(int(j))[1] for j in joints])
+        gain = np.zeros(len(self.tables))
+        for k, tab in enumerate(self.tables):
+            s = 0
+            for a in partner:
+                own = 0 if tab[s] == 1 else 1
+                gain[k] += (
+                    self.payoffs[self.seat][a, own]
+                    if self.seat == 1
+                    else self.payoffs[self.seat][own, a]
+                )
+                s = 1 + 2 * own + int(a)
+        self.logw = self.logw + self.eta * gain
+
+
 def make_learner(
     kind: str,
     spec: dict,
@@ -501,7 +564,7 @@ def make_learner(
 ):
     """Build a learner from a config entry: ``kind`` is reinforce_table, q_learning or
     fictitious_play, kl_natural (families of ``sdi.inference.rule_belief``) or the held-out
-    fictitious_play_m2, q_epsilon_m2, bush_mosteller; ``spec`` holds its hyperparameters."""
+    fictitious_play_m2, q_epsilon_m2, bush_mosteller, hedge_memory1; ``spec`` holds its hyperparameters."""
     p0 = np.asarray(p0, dtype=float)
     if kind == "reinforce_table":
         return ReinforceTableLearner(
@@ -520,7 +583,7 @@ def make_learner(
             spec["eta"],
             spec.get("v_lr", 0.3),
             spec.get("clip", 6.0),
-            spec.get("p_min", 0.02),
+            noise,
             seat,
         )
     if kind == "fictitious_play_m2":
@@ -531,6 +594,8 @@ def make_learner(
         return QEpsilonM2Learner(
             payoffs, p0, spec["alpha_q"], spec["gamma"], spec["eps"], seat
         )
+    if kind == "hedge_memory1":
+        return HedgeMemory1Learner(payoffs, p0, spec["eta"], seat)
     if kind == "bush_mosteller":
         return BushMostellerLearner(
             payoffs, p0, spec["lr"], spec["beta"], spec["aspiration"], seat=seat
