@@ -18,17 +18,25 @@ start the state is known exactly (replay the update).
 Report Eq. 8 and Prop. 2 (v): `pi'(b|s) ∝ pi(b|s) exp(eta A(s,b))`, i.e. logits += `eta A(s,b)`
 with `A(s,b) = Q(s,b) - V(s)` the learner's own advantage under the current joint play; it is a
 natural policy gradient step. The learner has to ESTIMATE `A` from the one game it played.
-With `G_t` its return-to-go and `b_t` its executed move,
+With `G_t` its return-to-go, `b_t` its executed move and `pi_e(b|s) = (1-eps) pi(b|s) + eps (1-pi(b|s))`
+the probability that a move is EXECUTED (eps the known noise; the learner takes its executed move as
+its action, so `A` is the advantage of executed moves),
 
-    E[ 1[b_t=b] G_t / pi(b|s_t) | s_t ] = Q(s_t,b),   E[G_t | s_t] = V(s_t),
-    so  (1[b_t=b]/pi(b|s_t) - 1) (G_t - c_t)  has mean  A(s_t,b)
+    E[ 1[b_t=b] G_t / pi_e(b|s_t) | s_t ] = Q(s_t,b),   E[G_t | s_t] = V(s_t),
+    so  (1[b_t=b]/pi_e(b|s_t) - 1) (G_t - c_t)  has mean  A(s_t,b)
 
-for any baseline `c_t` independent of `b_t` (`E[(1[b_t=b]/pi - 1) c_t] = 0`). We use a per-ROUND
+for any baseline `c_t` independent of `b_t` (`E[(1[b_t=b]/pi_e - 1) c_t] = 0`). We use a per-ROUND
 baseline: a running mean over past games of `G_t` (`c_t += v_lr (G_t - c_t)`, `c = 0` in game 1);
-return-to-go differs a lot between rounds. The estimate averages the visits of each state within
-the game. Approximations: the weight `1/pi` is capped at `1/p_min` (0.02); the visit average
-weights each visited state equally; with execution noise it treats its executed move as its
-action. Tests: a hand-computed two-game example, and `E[A_hat] = A` by exact enumeration (T = 2).
+return-to-go differs a lot between rounds. The estimate SUMS over the visits of a state within the
+game: `A_hat(s,b) = sum_{t: s_t=s} (1[b_t=b]/pi_e(b|s_t) - 1)(G_t - c_t)`, whose mean is
+`sum_t P(s_t=s) A_t(s,b)`. (The first version averaged over the `n_s` visits; that is biased,
+because `n_s` depends on `b_t` through the later states. Review found it with an exact T = 3
+enumeration. Fixed.) Memory-1 states ALIAS histories with different rounds left, so `A_t(s,b)`
+differs by round and the learner's table converges to a visit-weighted mixture of them: it is the
+report's learner on a tabular, round-blind state, not on the full history. No weight cap is needed:
+`pi_e >= eps`, so weights are at most `1/eps = 20`; logits are clipped to +-6.
+Tests: a hand-computed two-game example, and `E[A_hat] = sum_t P(s_t=s) A_t(s,b)` by exact
+enumeration for T = 3 with and without noise, identical for two different baselines.
 
 ### B. Belief over rule families (`sdi/inference/rule_belief.py`)
 
@@ -69,13 +77,16 @@ policy wins only when the simulated learners respond to it. Approximations, all 
 the module docstring:
 
 1. **Policy class**: memory-1 reactive tables (5 probabilities), steepest coordinate ascent on a
-   grid of `levels` (6) values per coordinate from the best of {AllC, AllD, TFT, WSLS, Grim};
+   grid of `levels` (6) values per coordinate, started from the best of ALL 32 deterministic
+   tables and the uniform 0.5 table (no hand-picked named strategy); a move is accepted only if it
+   gains more than one Monte Carlo standard error of the paired difference (up to 20 sweeps);
    plus (option `use_tree`) the Bayes-adaptive tree policy against the max-ent part of the belief,
    compared by the same value.
 2. **Open loop, receding horizon**: the same policy in all H games, replan every game.
 3. **Nothing after the horizon** (no tail term); H is cut to the games left.
 4. **Monte Carlo** with common random numbers: N = 16 sampled games per hypothesis, the same
-   uniforms for every candidate and hypothesis. MC error is not removed; the search can chase it.
+   uniforms for every candidate and hypothesis. MC error is not removed; the SE rule above limits
+   how far the search chases it. The simulator is checked against real `play_match` runs.
 5. **M = 40 hypotheses per plan**: systematic resampling of the posterior (deviation from "top-M":
    at game 1 the top 40 by weight would be all the small families; `select: top` is available).
 
@@ -87,22 +98,28 @@ AllC and the planner's choice answers the learner's move (behavioural sanity, no
 ## Evaluation protocol (fixed before any result)
 
 Game and matches as before: 6 rounds, R,S,T,P = 2,-1,3,0, noise 0.05, 20 games; 10 seeds per cell
-(one process per agent, learner, seed). Agents: `teaching_H1/H3/H5`, `adaptive` (old), TFT, TFT-D6,
-WSLS, AllD. `configs/learning_match_rules.yaml` holds every learner parameter with its reason.
+(one process per agent, learner, seed). Agents: `teaching_H1/H3/H5/H20` (H20 = the whole remaining
+match, so truncation is not what limits teaching), `adaptive` (old), TFT, TFT-D6, WSLS, AllD. `configs/learning_match_rules.yaml` holds every learner parameter with its reason.
 
 **In-family** (members of the hypothesis families, on the grid): REINFORCE table (3 starts),
 Q-learning (3), fictitious play (3 + reciprocity_prior), KL learner (3), max-ent REINFORCE (2).
 
 **Held out** (never in the hypothesis set, chosen now):
-1. *Fictitious play over memory-2 states*: models us by our last TWO rounds (25 states). The belief
-   can only represent a memory-1 model; the representation differs, the response rule does not.
+1. *Fictitious play over memory-2 states*: models us by our last TWO rounds (25 states). This is a
+   **near-family control**, not a distant learner: against memory-1 play it converges to memory-1
+   FP, and kappa 2, tau 0.5 are on the belief grid. It tests the state representation only.
 2. *Q-learning, epsilon-greedy, memory-2 states*: (alpha .3, gamma .9, eps .1). Different state
    representation AND action rule (epsilon-greedy, not softmax).
 3. *Bush-Mosteller aspiration learner* (lr .2, beta 1, aspiration 1): reinforces what beat an
    aspiration level; no value estimate, no best response. A different payoff criterion.
+4. *Hedge over the 32 deterministic memory-1 strategies* (eta 0.1): the distant one. It samples one
+   strategy per game from multiplicative weights and scores all 32 on every game against our
+   executed moves. No state values, no policy table, no model of us.
 
-Held-out learners run with two starts each (defecting, reciprocal), since a cooperative start needs
-no teaching. Metrics, as in the existing analysis: payoff per game (all 20 / last 5), learner
+Held-out learners run with three starts each: defecting, reciprocal, and an OFF-GRID start
+`[0.35, 0.6, 0.3, 0.55, 0.25]` that is none of the belief's start tables (fixed now; the
+others' starts coincide with the belief's tables). A cooperative start needs no teaching.
+Metrics, as in the existing analysis: payoff per game (all 20 / last 5), learner
 cooperation last 5, our cooperation in rounds 1-5 last 5, paired differences against TFT and against
 `adaptive`; plus **legibility**: `P(we C in round t | they C in t-1) - P(we C | they D)` from executed
 moves (`scripts/learning_rules_analysis.py`). In-family and held-out are reported separately; a
@@ -118,4 +135,9 @@ Smoke (here): one match per cell for a few cells. Full grid on GX10:
 - Planner and belief have not been tuned; smoke runs (1-2 matches) say nothing about quality.
 - The reactive class cannot express policies that depend on more than the last round; the tree
   candidate only sees the max-ent part of the belief.
-- Planning cost grows with H, M, N; H = 5 is about 6 times slower than H = 1 (see timings).
+- Planning cost grows with the horizon and the number of candidates: reviewer's per-plan timings
+  were 0.09 s (H = 1) and 0.74 s (H = 5); per-match timings from the smoke run are in the
+  coordinator's report (H20 is about 60 s per match).
+- Anecdote, not a result: in one reviewer match against in-family FP (defecting start), H5 collapsed
+  to AllD by game 8 (3.2 per game) while TFT got 8.5 and H20 10.4, so truncation may be the main
+  thing that undervalues teaching. That is why H20 is in the grid.
