@@ -74,6 +74,17 @@ N_OBS = 5  # START, CC, CD, DC, DD
 # --- shared ------------------------------------------------------------------------------
 
 
+def matrix_game(**env) -> IteratedMatrixGame:
+    """``make_env`` for the config's ``env``, checked to be an iterated matrix game.
+
+    The exact tree evaluation and the planner only handle iterated matrix games.
+    """
+    game = make_env(**env)
+    if not isinstance(game, IteratedMatrixGame):
+        raise ValueError(f"these experiments need an iterated matrix game, got {env}")
+    return game
+
+
 def make_planner(
     game: IteratedMatrixGame,
     agent: Mapping,
@@ -168,7 +179,7 @@ def self_play_table(config: Mapping) -> list[dict]:
         kappas.append(("tuned", float(config["kappa_tuned"])))
     rows = []
     for noise in config["noise"]:
-        game = make_env(**config["env"], noise=float(noise))
+        game = matrix_game(**config["env"], noise=float(noise))
         tree = HistoryTree(game.n_rounds)
 
         def add(pair, label, kappa, p0, p1, noise=noise, tree=tree, game=game):
@@ -263,7 +274,7 @@ def train_learner_against(
     ``sdi.training.experiment.run``.
     """
     torch.use_deterministic_algorithms(True, warn_only=True)
-    env = make_env(**copy.deepcopy(dict(learner_config["env"])))
+    env = matrix_game(**copy.deepcopy(dict(learner_config["env"])))
     train_config = TrainConfig(**learner_config["train"])
     n_players = 2 if kind == "adalign" else 1
     players = make_players(
@@ -322,7 +333,7 @@ def learner_table(config: Mapping, seed: int = 0) -> list[dict]:
     runs). The seed of a run is ``seed + s`` for each ``s`` in ``seeds``. Each planner is
     built once. Returns one dict per run with the arrays of ``LearnerRun``.
     """
-    game = make_env(**copy.deepcopy(dict(config["env"])))
+    game = matrix_game(**copy.deepcopy(dict(config["env"])))
     planners: dict[str, MaxEntReputationPlanner] = {}
     kappa = float(config.get("kappa", 0.0))
     for name in config["partners"]:

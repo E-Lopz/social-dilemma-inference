@@ -70,11 +70,13 @@ blockers and should-fixes are in).
 ```python
 @dataclass(frozen=True)
 class FeatureConfig:
-    rho: float = 1.0         # reputation forgetting, in (0, 1]
+    rho: float = 1.0  # reputation forgetting, in (0, 1]
     aspiration: float = 0.0  # WSLS "win" iff the other's last payoff > aspiration
 
-def feature_table(tree: HistoryTree, payoffs: np.ndarray, config: FeatureConfig
-                  ) -> list[np.ndarray]:
+
+def feature_table(
+    tree: HistoryTree, payoffs: np.ndarray, config: FeatureConfig
+) -> list[np.ndarray]:
     """phi[t][i, b, f], shape (4^t, 2, F), for t = 0 .. tree.n_rounds - 1 (T entries)."""
 ```
 
@@ -108,23 +110,31 @@ The opponent model is Jaynes' max-ent distribution with these features, a log-li
 def coop_probability(phi_t: np.ndarray, lambdas: np.ndarray) -> np.ndarray:
     """P(intended b = C | h; λ) = σ(z), shape (N, J), for phi_t of shape (N, 2, F)."""
 
-def log_observed_probs(phi_t: np.ndarray, lambdas: np.ndarray, noise: float) -> np.ndarray:
+
+def log_observed_probs(
+    phi_t: np.ndarray, lambdas: np.ndarray, noise: float
+) -> np.ndarray:
     """(N, 2, J): log ℓ_λ(b̃ | h), the log probability that the EXECUTED move is b̃, in log space:
     log ℓ(C) = logaddexp(log(1-ε) + log σ(z), log ε + log σ(-z)), log ℓ(D) the same with -z,
     log σ(z) = -logaddexp(0, -z); log(0) terms (ε = 0 or 1) handled as -inf without warnings.
     Every entry is finite for finite λ and ε in [0, 1)."""
 
+
 def observed_coop(p: np.ndarray, noise: float) -> np.ndarray:
     """(1 - ε) p + ε (1 - p): probability that the executed move is C."""
 
-def memory_one_tables(lambdas: np.ndarray, payoffs: np.ndarray, config: FeatureConfig
-                      ) -> np.ndarray:
+
+def memory_one_tables(
+    lambdas: np.ndarray, payoffs: np.ndarray, config: FeatureConfig
+) -> np.ndarray:
     """(J, 5, 2): each type as a memory-1 table pi[obs, a] in the OTHER player's own view (the
     convention of sdi/agents/fixed.py: obs 0 START, 1 + 2*own + other), with the reputation
     feature set to 0 (mu = 1/2). For comparing types with fixed strategies."""
 
-def type_tree_policy(tree: HistoryTree, phi: list[np.ndarray], lam: np.ndarray
-                     ) -> list[np.ndarray]:
+
+def type_tree_policy(
+    tree: HistoryTree, phi: list[np.ndarray], lam: np.ndarray
+) -> list[np.ndarray]:
     """The opponent of type lam (shape (F,)) as a tree policy in ITS OWN view: entry k of level
     t is its intended (P(C), P(D)) at our-view history swap(t)[k]. Full features, reputation
     included."""

@@ -637,6 +637,8 @@ def run_vs_fixed(cfg: Mapping, seed: int, out_dir: Path) -> dict:
                     planner = _planner(game, prior=path, **params)
                     full = evaluate_planner(planner, field)
                 else:
+                    # Built above for every prior but "loo".
+                    assert shared is not None and shared_eval is not None
                     planner, full = shared, shared_eval
                 res = full[opp]
                 js = {n: r["soft_return"] for n, r in full.items()}
