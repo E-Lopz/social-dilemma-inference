@@ -56,5 +56,5 @@ the candidates' matches over `seeds`, groups the opponents (`groups` in the conf
 each candidate's mean per group with a 95% t-interval over seeds. It also reports the paired
 difference between every two candidates over all opponents, and on how many seeds the first one
 was ahead. Pairing by seed removes the luck that two candidates share, so a difference can be
-clear even when the two intervals overlap. `--noise` runs one error rate, so several can run in
-parallel.
+clear even when the two intervals overlap. `--noise` runs one error rate and `--candidate` one
+candidate, so several can run in parallel; `--report` then prints them together.
