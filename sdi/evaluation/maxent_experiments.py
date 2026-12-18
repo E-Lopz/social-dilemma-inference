@@ -22,9 +22,17 @@ with w the field's mix: it is 0 when the prior describes the field and the agent
 about its own payoff is right (at kappa = 0, ``V_0 = sum_lam p(lam) J(pi vs lam)``; the gap
 measures how far the grid's types are from the real strategies).
 
-A strategy "has mass" in a prior where the prior puts its weight on grid types whose full
-tree policy (reputation included) is within L-infinity 0.15 of the strategy's, over every
-history (``mass_near``).
+How much prior weight a strategy gets is read off three ways. ``mass_near`` sums the weight
+of the grid types whose full tree policy (reputation included) is within L-infinity
+``tol`` of the strategy's over every history, for tol = 0.15 and 0.3. ``mass_nearest``
+(the main readout) gives each type to the strategy nearest to it, if that one is within
+0.3. The 0.15 readout is unstable: with weights capped at +-3 a corner only cooperates
+with sigma(3) = 0.953, and EM sharpens tit-for-tat with the reputation feature, which
+moves its weight to types 0.15-0.3 away (found in validation; on planted data
+``mass_nearest`` recovers the planted proportions to within 0.01 at 400 and 2,000 games,
+and the 0.15 readout does not). ``prior_mean`` (the prior's mean weight per feature)
+shows that confound: it is positive for reputation even when no planted strategy has
+one.
 """
 
 import csv
@@ -52,6 +60,7 @@ from sdi.evaluation.tree_eval import (
 from sdi.inference.em_prior import EMResult, em_prior
 from sdi.inference.history_tree import HistoryTree
 from sdi.inference.maxent_opponent import (
+    FEATURES,
     FeatureConfig,
     coop_probability,
     feature_table,
@@ -63,6 +72,9 @@ REPO = Path(__file__).resolve().parents[2]
 SELF_PLAY = "self_play"
 FIELD_AVERAGE = "field_average"
 NEAR_TOLERANCE = 0.15  # L-infinity distance defining "near a strategy" (plan Sec. 8.1)
+NEAREST_TOLERANCE = (
+    0.3  # mass_nearest: farthest a type may be from its nearest strategy
+)
 
 
 # --- games and the field ------------------------------------------------------------------
@@ -269,6 +281,39 @@ def mass_near(
     return float(np.asarray(weights)[np.asarray(distances) <= tolerance].sum())
 
 
+def mass_nearest(
+    weights: np.ndarray,
+    distances: Mapping[str, np.ndarray],
+    tolerance: float = NEAREST_TOLERANCE,
+) -> dict[str, float]:
+    """Weight given to each strategy when every type goes to the strategy nearest to it.
+
+    Type j goes to ``argmin_s distances[s][j]`` if that distance is at most
+    ``tolerance``, else to no strategy, so the values sum to at most 1. Ties go to the
+    strategy listed first.
+    """
+    names = list(distances)
+    d = np.stack([np.asarray(distances[n], dtype=float) for n in names])
+    nearest = d.argmin(axis=0)
+    close = d.min(axis=0) <= tolerance
+    w = np.asarray(weights, dtype=float)
+    return {n: float(w[(nearest == i) & close].sum()) for i, n in enumerate(names)}
+
+
+def prior_mean(weights: np.ndarray, lambdas: np.ndarray) -> dict[str, float]:
+    """The prior's mean weight for each feature, ``sum_j w_j lambda_j``, by name."""
+    mean = np.asarray(weights, dtype=float) @ np.asarray(lambdas, dtype=float)
+    return {f: float(m) for f, m in zip(FEATURES, mean, strict=True)}
+
+
+def _readouts(weights: np.ndarray, lambdas: np.ndarray, dist: Mapping) -> dict:
+    return {
+        "mass_nearest": mass_nearest(weights, dist),
+        "mass_near_0.3": {n: mass_near(weights, d, 0.3) for n, d in dist.items()},
+        "prior_mean": prior_mean(weights, lambdas),
+    }
+
+
 def mixture_log_likelihood(log_lik: np.ndarray, weights: np.ndarray) -> float:
     """``sum_g log sum_j w_j exp(L_gj)``: the log-likelihood of games under a prior."""
     with np.errstate(divide="ignore"):
@@ -325,12 +370,16 @@ def run_em(cfg: Mapping, seed: int, out_dir: Path) -> dict:
     ll_train = _log_lik(tree, phi, lambdas, train, noise)
     ll_held = _log_lik(tree, phi, lambdas, held, noise)
     fit = fit_prior(ll_train, pl.get("pseudocount", 0.0), n_it, em_cfg["tol"])
+    planted_dist = {n: dist[n] for n in mixture}
     result["planted"] = {
         "mixture": dict(mixture),
+        "true_proportions": {n: float(np.mean(train.labels == n)) for n in mixture},
+        **_readouts(fit.weights, lambdas, planted_dist),
         "mass_near": {n: mass_near(fit.weights, dist[n]) for n in mixture},
         "mass_near_uniform": {n: mass_near(uniform, dist[n]) for n in mixture},
         "abs_error": {
-            n: abs(mass_near(fit.weights, dist[n]) - mixture[n]) for n in mixture
+            n: abs(m - mixture[n])
+            for n, m in mass_nearest(fit.weights, planted_dist).items()
         },
         "heldout_ll_per_game_learned": mixture_log_likelihood(ll_held, fit.weights)
         / len(held.joints),
@@ -385,6 +434,7 @@ def run_em(cfg: Mapping, seed: int, out_dir: Path) -> dict:
         "log_likelihood_per_game_learned": ll_full / len(data.joints),
         "log_likelihood_per_game_uniform": uniform_ll / len(data.joints),
         "log_likelihood_per_game_ablation": fit_abl.log_likelihood / len(data.joints),
+        **_readouts(w_full, lambdas, dist),
         "mass_near": {n: mass_near(w_full, dist[n]) for n in field},
         "mass_near_uniform": {n: mass_near(uniform, dist[n]) for n in field},
         "leave_one_out": loo,
@@ -413,13 +463,17 @@ def summarize_em(result: Mapping) -> str:
     pl, fd = result["planted"], result["field"]
     lines = [
         f"EM, {result['n_types']} types, noise {result['noise']}",
-        "planted (mass near / planted proportion):",
+        "planted: nearest-strategy mass / within 0.3 / within 0.15 / true share:",
     ]
-    for n, m in pl["mass_near"].items():
+    for n, m in pl["mass_nearest"].items():
         lines.append(
-            f"  {n:>8}  {m:.3f} / {pl['mixture'][n]:.2f}  "
-            f"(uniform prior: {pl['mass_near_uniform'][n]:.3f})"
+            f"  {n:>8}  {m:.3f} / {pl['mass_near_0.3'][n]:.3f} / "
+            f"{pl['mass_near'][n]:.3f} / {pl['true_proportions'][n]:.3f}"
         )
+    lines.append(
+        "  prior mean weights: "
+        + ", ".join(f"{f} {v:.2f}" for f, v in pl["prior_mean"].items())
+    )
     lines.append(
         f"  held-out ll/game: learned {pl['heldout_ll_per_game_learned']:.3f}, "
         f"uniform {pl['heldout_ll_per_game_uniform']:.3f}"
@@ -436,12 +490,17 @@ def summarize_em(result: Mapping) -> str:
     capped = [n for n, lo in fd["leave_one_out"].items() if lo["em"]["hit_cap"]]
     lines.append(f"  EM leave-one-out fits stopped by the cap: {capped or 'none'}")
     lines.append(
-        "  mass near each strategy, learned (uniform) / leave-one-out held-out ll:"
+        "  prior mean weights: "
+        + ", ".join(f"{f} {v:.2f}" for f, v in fd["prior_mean"].items())
     )
-    for n, m in fd["mass_near"].items():
+    lines.append(
+        "  nearest-strategy mass, within 0.15 (uniform) / leave-one-out held-out ll:"
+    )
+    for n, m in fd["mass_nearest"].items():
         lo = fd["leave_one_out"][n]
         lines.append(
-            f"  {n:>8}  {m:.3f} ({fd['mass_near_uniform'][n]:.3f})  "
+            f"  {n:>8}  {m:.3f}, {fd['mass_near'][n]:.3f} "
+            f"({fd['mass_near_uniform'][n]:.3f})  "
             f"loo {lo['heldout_ll_per_game_loo']:.3f} vs uniform "
             f"{lo['heldout_ll_per_game_uniform']:.3f}"
         )

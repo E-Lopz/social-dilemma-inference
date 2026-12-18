@@ -440,3 +440,34 @@ def test_run_trust_end_to_end(tmp_path):
     avg_row = next(r for r in sel if r["opponent"] == mx.FIELD_AVERAGE)
     assert avg_row["return_ours"] == pytest.approx(np.mean(per))
     assert "kappa*" in mx.summarize_trust(res)
+
+
+# --- nearest-strategy readout (added after validation of experiment 1) -----------------
+
+
+def test_mass_nearest_hand_case():
+    from sdi.evaluation.maxent_experiments import mass_nearest
+
+    weights = np.array([0.1, 0.2, 0.3, 0.4])
+    dist = {
+        "A": np.array([0.05, 0.25, 0.20, 0.90]),
+        "B": np.array([0.10, 0.20, 0.20, 0.50]),
+    }
+    # type 0 -> A; type 1 -> B (0.20 < 0.25); type 2 tie -> A (listed first);
+    # type 3: nearest is B at 0.5 > 0.3, so it goes to no strategy.
+    got = mass_nearest(weights, dist)
+    assert got == pytest.approx({"A": 0.1 + 0.3, "B": 0.2})
+    assert mass_nearest(weights, dist, tolerance=0.6) == pytest.approx(
+        {"A": 0.4, "B": 0.6}
+    )
+
+
+def test_prior_mean_is_weighted_average_by_feature():
+    from sdi.evaluation.maxent_experiments import prior_mean
+    from sdi.inference.maxent_opponent import FEATURES
+
+    lambdas = np.array([[1.0, 2, 3, 4, 5], [-1.0, 0, 1, 0, 1]])
+    got = prior_mean(np.array([0.25, 0.75]), lambdas)
+    expected = 0.25 * lambdas[0] + 0.75 * lambdas[1]
+    assert list(got) == list(FEATURES)
+    assert np.allclose(list(got.values()), expected)
