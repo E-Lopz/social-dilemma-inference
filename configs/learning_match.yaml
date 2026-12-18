@@ -1,0 +1,39 @@
+# Matches against an opponent that learns between games (docs/plan_learning_opponent.md).
+# Run: uv run python scripts/learning_match.py --config configs/learning_match.yaml --seed 0 [--agents A,B]
+
+game:
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 6
+noise: 0.05            # execution noise, also assumed by the agent
+n_games: 20            # K games per match
+n_seeds: 3             # matches per (agent, learner)
+alpha: 0.1
+rho: 1.0
+aspiration: 0.0
+grid:                  # starting types, same grid as the max-ent reputation agent
+  opening: [-3, 0, 3]
+  nice: [-3, -2, -1, 0, 1, 2, 3]
+  reciprocal: [0, 1, 2, 3]
+  wsls: [0, 1, 2, 3]
+  reputation: [0, 1, 2, 3]
+prior: null            # uniform over starting types (the EM prior was fitted on the fixed field)
+eta_grid: [0.0, 0.03, 0.1, 0.3]   # learning rates: the agent's hypotheses and the learners'
+clip: 6.0              # learners' |lambda| bound
+prune: 25.0            # drop hypotheses below exp(-25) of the best
+top_m: 20              # hypotheses in the look-ahead term (agent B)
+steps: 200             # Adam steps of the look-ahead
+lr: 0.2
+
+learner_starts:        # grid points, so the true hypothesis is in the belief
+  defector: {opening: -3, nice: -3, reciprocal: 0, wsls: 0, reputation: 0}
+  cautious: {opening: -3, nice: -1, reciprocal: 1, wsls: 0, reputation: 1}
+  reciprocator: {opening: 3, nice: -1, reciprocal: 3, wsls: 0, reputation: 0}
+
+agents:
+  no_memory: {memory: false, learning: false}   # the original agent: fresh belief every game
+  fixed_memory: {learning: false}               # remembers, assumes the opponent never learns
+  adaptive: {}                                  # A: belief over (type, learning rate)
+  shaping: {beta: 1.0}                          # B: A + one game of look-ahead
+  TFT:
+  WSLS:
+  AllD:
