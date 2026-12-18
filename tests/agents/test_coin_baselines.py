@@ -4,7 +4,14 @@ by hand, and the players checked against each other with the game's exact return
 import numpy as np
 import pytest
 
-from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
+from sdi.agents.coin_baselines import (
+    CoinGrim,
+    always_cooperate,
+    always_defect,
+    opportunist,
+    tit_for_tat,
+    uniform_random,
+)
 from sdi.envs import CoinGame
 
 LEFT, RIGHT, UP, DOWN = range(4)
@@ -93,3 +100,35 @@ def test_the_dilemma_shows_in_exact_returns(game):
     assert both_c[0] > both_d[0]  # cooperation pays for both
     assert mixed[1] > both_c[1]  # defecting on a cooperator pays more
     assert mixed[0] < both_d[0]  # and being the cooperator pays least
+
+
+def test_our_opponents_are_made_of_the_two_walks():
+    game = CoinGame(3, 3, n_rounds=10, penalty=2)
+    cooperate, defect = always_cooperate(game), always_defect(game)
+    _, _, _, owner, robbed_by, _ = game.unpack(np.arange(game.n_states))
+    robbed = robbed_by == 2
+    tft = tit_for_tat(game)
+    assert np.array_equal(tft[robbed], defect[robbed])
+    assert np.array_equal(tft[~robbed], cooperate[~robbed])
+    gtft = tit_for_tat(game, generosity=1 / 3)
+    assert np.allclose(gtft[robbed], cooperate[robbed] / 3 + 2 * defect[robbed] / 3)
+    sneaky = opportunist(game)
+    differs = np.any(sneaky != cooperate, axis=1)
+    assert differs.any() and np.all(owner[differs] == 1)  # only for the other's coins
+    assert np.array_equal(sneaky[differs], defect[differs])
+
+
+def test_grim_never_forgives():
+    game = CoinGame(3, 3, n_rounds=10, penalty=2)
+    grim = CoinGrim(game)
+    grim.reset(1)
+    pos0, pos1, coin, owner, _, taker1 = (0, 4, 8, 0, 0, 0)
+    robbed = game.pack(pos0, pos1, coin, owner, 2, taker1)
+    calm = game.pack(pos0, pos1, coin, 1, 0, taker1)  # the other's coin, not robbed
+    rng = np.random.default_rng(0)
+    first = [grim.act(np.array([calm]), rng)[0] for _ in range(20)]
+    grim.act(np.array([robbed]), rng)
+    after = [grim.act(np.array([calm]), rng)[0] for _ in range(20)]
+    cooperate, defect = always_cooperate(game)[calm], always_defect(game)[calm]
+    assert all(cooperate[a] > 0 for a in first)
+    assert all(defect[a] > 0 for a in after)
