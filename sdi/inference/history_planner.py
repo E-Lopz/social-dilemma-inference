@@ -98,6 +98,9 @@ def grow_tree(
     memories: Sequence[np.ndarray],
     state: np.ndarray,
     rounds: int,
+    *,
+    hazard: float = 0.0,
+    log_prior: np.ndarray | None = None,
 ) -> list[Round]:
     """The forward pass from any point of a batch of games.
 
@@ -106,6 +109,9 @@ def grow_tree(
         memories: each type's memory now.
         state: the state now, one per game.
         rounds: how many rounds to follow.
+        hazard, log_prior: if ``hazard`` > 0, the belief along the tree also allows a
+            change of type each round, as ``Planner``'s filter does:
+            b' = (1 - h) Bayes(b) + h prior.
 
     Returns:
         One ``Round`` per round. Histories are numbered as in the module docstring, with
@@ -125,6 +131,12 @@ def grow_tree(
         nxt = 1 + np.arange(len(parent)) % joint
         theirs = (nxt - 1) % n
         log_belief = filter_step(log_belief[parent], said[parent, :, theirs])
+        if hazard > 0:
+            if log_prior is None:
+                raise ValueError("a hazard needs the prior")
+            log_belief = np.log(
+                (1 - hazard) * np.exp(log_belief) + hazard * np.exp(log_prior)
+            )
         memories = [
             k.update(m[parent], state[parent], nxt)
             for k, m in zip(types, memories, strict=True)
@@ -220,7 +232,10 @@ class Planner:
 
             Types keep their memories through a change (an approximation: a new ToM
             partner would start its belief afresh). The plan still assumes no change in
-            the next ``depth`` rounds. 0, the default, is the plain filter.
+            the next ``depth`` rounds, unless ``hazard_in_plan``. 0, the default, is the
+            plain filter.
+        hazard_in_plan: the tree's beliefs also allow changes, so the plan expects them
+            too (``grow_tree``).
     """
 
     def __init__(
@@ -234,12 +249,14 @@ class Planner:
         depth: int,
         if_returned: bool = False,
         hazard: float = 0.0,
+        hazard_in_plan: bool = False,
     ) -> None:
         if depth < 1:
             raise ValueError(f"depth must be at least 1, got {depth}")
         if not 0 <= hazard < 1:
             raise ValueError(f"hazard must be in [0, 1), got {hazard}")
         self.hazard = hazard
+        self.hazard_in_plan = hazard_in_plan
         self.env = env
         self.types = types
         self.care = care
@@ -307,6 +324,26 @@ class Planner:
         ]
         return self._join(t + 1, self._step(log_belief, said), memories)
 
+    def predictive(self, memory: np.ndarray) -> np.ndarray:
+        """The filter's prediction of the opponent's next move, from every state.
+
+            p(x | s) = sum_k b(k) p(x | s, m_k, k),    e[game, s, x],
+
+        executed moves, states from our side. A planner that only needs "how will it
+        answer?" can take this table and leave out the types (``FilterBackupAgent``).
+        The table is right for the next round only: the types' memories, and so their
+        answers, change with what happens after it.
+        """
+        _, log_belief, memories = self._split(memory)
+        b = np.exp(log_belief)
+        n = len(memory)
+        out = np.zeros((n, self.env.n_states, self.env.n_actions))
+        for s in range(self.env.n_states):
+            state = np.full(n, s)
+            for k, (kind, m) in enumerate(zip(self.types, memories, strict=True)):
+                out[:, s] += b[:, k, None] * kind.predict(m, state)
+        return out
+
     def update_soft(
         self,
         memory: np.ndarray,
@@ -360,6 +397,8 @@ class Planner:
                 memories,
                 part[:, 0].astype(int),
                 rounds,
+                hazard=self.hazard if self.hazard_in_plan else 0.0,
+                log_prior=self._log_prior,
             )
             policy, _ = plan(
                 self.env,
