@@ -91,6 +91,39 @@ are evaluated against. Always Defect walks to every coin; Always Cooperate walks
 coins and away from the other's. `FixedAgent` plays them and `CoinGame.expected_returns`
 scores them exactly.
 
+Ours, to test agents on players they were not told about, all made of the same two walks:
+`tit_for_tat(game, generosity)` (Always Defect while the other took my last coin; GTFT with
+`generosity` 1/3), `opportunist(game)` (Always Cooperate, but takes the other's coin when one
+step does it) and `CoinGrim` (Always Defect for good after its first lost coin; not a table).
+In configs: `coin_baseline` with `strategy` `tit_for_tat`, `generous_tit_for_tat`,
+`opportunist` or `grim`.
+
+## Planners on the Coin Game (`coin_planner.py`) and the reactive agent (`reactive_agent.py`)
+
+`CoinPlannerAgent` plays the history planner on the Coin Game. Like the ToM agent there, it
+chooses each step between Always Cooperate and Always Defect, and plans on the iterated
+matrix game of those two behaviours (payoffs `behaviour_payoffs`). A move is evidence about
+a behaviour, and only when the coin is the partner's; the filter takes it as soft evidence
+(`Planner.update_soft`). With ToM's model of the field it plays like ToM (tested move for
+move on the ToM's own memory). In configs it is `history_planner` in a Coin Game. Its
+temperature is in payoff units: a step pays about a tenth of an IPD round, so use about
+`alpha: 0.02` where the IPD uses 0.1.
+
+`ReactiveAgent` is our second design: told nothing about the field, it learns how the
+opponent answers the last round (one belief per context on a grid), lets the opponent
+change at any time (online changepoints, Adams & MacKay 2007), and plans the rest of the
+game against the mean table. The prior is a mixture of four archetypes (reciprocal, nice,
+nasty, unknown). `CoinReactiveAgent` is the same on the Coin Game's two behaviours, with
+contexts from each player's last revealed behaviour. In configs: `reactive`, with `alpha`,
+`hazard` and `min_noise`. `docs/planner_report.md` compares both designs.
+
+## Stress opponents (`stress_opponents.py`)
+
+Players that break our planners' assumptions on purpose. `Switcher` plays one agent for the
+first rounds and another after that (config kind `switcher`, naming two earlier players and
+`at`). `QLearner` learns during the game by tabular Q-learning on the last round (kind
+`q_learner`). `configs/compare_designs_ipd.yaml` uses both.
+
 ## Learning agents
 
 Networks, gradients and optimisers use PyTorch. This folder holds the agents and how each one
