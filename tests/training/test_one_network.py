@@ -44,8 +44,8 @@ def test_targets_with_one_opponent_are_the_bellman_backup():
     by_act = torch.zeros(2)
     for x0 in (0, 1):
         for x1 in (0, 1):
-            then, paid = world.ahead(torch.tensor([4]), x0, x1)
-            q = net.read(world.views[then][:, None], memory)[0][:, 0]
+            then, _, paid = world.ahead(torch.tensor([4]), x0, x1)
+            q = net.read(world.views[then], memory)[0][:, 0]
             v = 0.2 * (net.values(q) / 0.2).logsumexp(-1) - 0.2 * torch.log(
                 torch.tensor(2.0)
             )

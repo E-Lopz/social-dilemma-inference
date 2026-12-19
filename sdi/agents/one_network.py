@@ -20,8 +20,8 @@ import torch
 from torch import Tensor, nn
 
 
-def _head(hidden: int, out: int) -> nn.Sequential:
-    return nn.Sequential(nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, out))
+def _head(width: int, out: int) -> nn.Sequential:
+    return nn.Sequential(nn.Linear(width, width), nn.ReLU(), nn.Linear(width, out))
 
 
 class OneNetwork(nn.Module):
@@ -55,28 +55,32 @@ class OneNetwork(nn.Module):
             game_unit=game_unit,
         )
         self.step_unit, self.game_unit = step_unit, game_unit
-        self.embed = nn.Sequential(nn.Linear(n_inputs, hidden), nn.ReLU())
+        self.embed = nn.Sequential(
+            nn.Linear(n_inputs, hidden), nn.ReLU(), nn.Linear(hidden, hidden), nn.ReLU()
+        )
         self.gru = nn.GRU(hidden, hidden, batch_first=True)
-        self.level, self.edge = _head(hidden, 1), _head(hidden, n_actions)
-        self.next = _head(hidden, n_actions)
+        self.level, self.edge = _head(2 * hidden, 1), _head(2 * hidden, n_actions)
+        self.next = _head(2 * hidden, n_actions)
 
     def read(self, inputs: Tensor, memory: Tensor | None = None):
-        """``z[game, step]`` after each of ``inputs[game, step]``, and the new memory,
-        which is the last z."""
-        return self.gru(self.embed(inputs), memory)
+        """What the heads read after each of ``inputs[game, step]``: the memory next to
+        what is seen now, so the memory need not hold the board. And the new memory."""
+        now = self.embed(inputs)
+        z, memory = self.gru(now, memory)
+        return torch.cat([z, now], -1), memory
 
-    def read_one(self, inputs: Tensor, z: Tensor) -> Tensor:
-        """``z`` after one more step, for many games ``[n, ...]``. The same numbers as
-        ``read``, some 20 times faster for a single step on a GPU."""
-        g = self.gru
-        return torch.gru_cell(
-            self.embed(inputs), z, g.weight_ih_l0, g.weight_hh_l0, g.bias_ih_l0,
-            g.bias_hh_l0,
-        )  # fmt: skip
+    def read_one(self, inputs: Tensor, memory: Tensor) -> Tensor:
+        """``read`` for one more step of many games ``[n, ...]``: the same numbers, some
+        20 times faster on a GPU."""
+        now, g = self.embed(inputs), self.gru
+        z = torch.gru_cell(
+            now, memory, g.weight_ih_l0, g.weight_hh_l0, g.bias_ih_l0, g.bias_hh_l0
+        )
+        return torch.cat([z, now], -1)
 
-    def values(self, z: Tensor) -> Tensor:
-        """``q[..., a]`` for memories ``z``."""
-        return self.game_unit * self.level(z) + self.step_unit * self.edge(z)
+    def values(self, read: Tensor) -> Tensor:
+        """``q[..., a]`` from what ``read`` gives."""
+        return self.game_unit * self.level(read) + self.step_unit * self.edge(read)
 
     def forward(
         self, inputs: Tensor, memory: Tensor | None = None
@@ -86,8 +90,8 @@ class OneNetwork(nn.Module):
         Returns:
             ``q[game, step, a]``, ``log p[game, step, x]`` and the new memory.
         """
-        z, memory = self.read(inputs, memory)
-        return self.values(z), self.next(z).log_softmax(-1), memory
+        read, memory = self.read(inputs, memory)
+        return self.values(read), self.next(read).log_softmax(-1), memory
 
 
 def save(network: OneNetwork, path: Path, **settings) -> None:

@@ -46,8 +46,10 @@ class OneModelAgent:
         if obs[0] != START:
             ours, theirs = self.act_of[(obs - 1) // 2], self.act_of[(obs - 1) % 2]
             self.belief = self.planner.update(self.belief, ours, theirs)
-        kind = self.planner.policy(self.belief)[:, 0]
-        self.chance_kind = kind  # of the last decision, for the comparisons
+        # of the last decision, for the comparisons: what each act is worth, [game, act]
+        self.q = self.planner.action_values(self.belief)
+        kind = (self.q / self.planner.alpha).softmax(-1)[:, 0].cpu().numpy()
+        self.chance_kind = kind
         return self.action[(rng.random(len(obs)) >= kind).astype(int)]
 
     def predict(self) -> np.ndarray:

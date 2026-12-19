@@ -17,8 +17,8 @@ z_t in the place of the belief. A slow copy of the network gives the right-hand 
 
 with K the action errors, p its own prediction of the opponent, and V(h_t, x0, x1) its
 value after reading the observation that x0 and x1 would bring. So every action is
-evaluated at every history, against every answer, as in the exact tree; nothing hangs on
-what happened to be played. It needs the rules of the game, as the exact solver does, and
+evaluated at every history, against every answer and every new coin, as in the exact
+tree; nothing hangs on what happened to be played. It needs the rules of the game, as the exact solver does, and
 nothing about the opponent.
 
 One backup looks one step ahead, and trust lost now is paid for many rounds later. So a
@@ -69,10 +69,10 @@ class Recipe:
     """
 
     iterations: int = 400
-    batch: int = 2048
+    batch: int = 512
     steps: int = 64
-    updates: int = 8
-    replay: int = 4
+    updates: int = 16
+    replay: int = 8
     lam: float = 0.95
     epsilon: float = 0.1
     q_weight: float = 0.1
@@ -93,16 +93,19 @@ def targets(
 ) -> Tensor:
     """``y[game, t, a]`` for every observation of the games ``obs[game, t]``."""
     z = slow.read(world.views[obs])[0]
+    memory = z[..., : slow.sizes["hidden"]].flatten(0, 1)
     value = soft_value(slow.values(z), alpha)
     answers = slow.next(z).softmax(-1)
-    flat, memory = obs.flatten(), z.flatten(0, 1)
+    flat = obs.flatten()
     by_act = []
     for x0 in range(world.n_actions):
         total = torch.zeros_like(value)
         for x1 in range(world.n_actions):
-            then, reward = world.ahead(flat, x0, x1)
-            z_then = slow.read_one(world.views[then], memory)
-            worth = reward + world.gamma * soft_value(slow.values(z_then), alpha)
+            then, chance, reward = world.ahead(flat, x0, x1)
+            row, which = chance.nonzero(as_tuple=True)
+            read = slow.read_one(world.views[then[row, which]], memory[row])
+            v = soft_value(slow.values(read), alpha) * chance[row, which]
+            worth = reward + world.gamma * torch.zeros_like(reward).index_add(0, row, v)
             total += answers[..., x1] * worth.view_as(total)
         by_act.append(total)
     backup = torch.stack(by_act, -1) @ world.errors.T

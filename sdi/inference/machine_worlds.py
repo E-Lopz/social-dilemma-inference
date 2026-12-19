@@ -53,10 +53,10 @@ class World(Protocol):
     views: Tensor
     errors: Tensor
 
-    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor]:
-        """The rules of the game: the next observation and our payoff if the executed
-        actions were x0 (ours) and x1. Where the game draws something (a new coin), one
-        draw."""
+    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor, Tensor]:
+        """The rules of the game, if the executed actions are x0 (ours) and x1: every
+        observation that can come next ``[n, c]``, its chance ``[n, c]``, and our payoff
+        ``[n]``."""
         ...
 
     def reset(self, batch: int) -> Tensor: ...
@@ -138,9 +138,10 @@ class RoundWorld:
             noise_kernel(2, self.error), dtype=torch.float32, device=device
         )
 
-    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor]:
-        paid = self.ours[self.action[x0], self.action[x1]]
-        return torch.full_like(obs, 1 + 2 * x0 + x1), paid.expand(len(obs))
+    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor, Tensor]:
+        paid = self.ours[self.action[x0], self.action[x1]].expand(len(obs))
+        then = torch.full_like(obs, 1 + 2 * x0 + x1)[:, None]
+        return then, torch.ones_like(paid)[:, None], paid
 
     def reset(self, batch: int) -> Tensor:
         self.them.reset(batch)
@@ -193,30 +194,39 @@ class BoardWorld:
         cells = self.env.n_cells
         return (((me * cells + other) * cells + coin) * 2 + owner) * 9
 
-    def _move(
+    def _taken(
         self, p0: Tensor, p1: Tensor, coin: Tensor, owner: Tensor
-    ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        """Who is on the coin after both moved there, our payoff, and the next coin."""
+    ) -> tuple[Tensor, Tensor]:
+        """Whether someone took the coin when both moved there, and our payoff."""
         we, they = p0 == coin, p1 == coin
-        reward = we.float() - self.env.penalty * ((owner == 0) & they).float()
-        return we, they, reward, torch.where(we | they, self._free_cell(p0, p1), coin)
+        robbed = (owner == 0) & they
+        return we | they, we.float() - self.env.penalty * robbed.float()
 
-    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor]:
+    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor, Tensor]:
+        """A coin that is taken comes back on any free cell, each with the same chance."""
         cells, x = self.env.n_cells, obs // 9
         owner, coin = x % 2, x // 2 % cells
         p1, p0 = x // (2 * cells) % cells, x // (2 * cells**2)
         p0, p1 = self.lands[p0, x0], self.lands[p1, x1]
-        we, they, reward, coin = self._move(p0, p1, coin, owner)
-        owner = torch.where(we | they, 1 - owner, owner)
-        return self._pack(p0, p1, coin, owner), reward
+        over, reward = self._taken(p0, p1, coin, owner)
+        free = self._free(p0, p1).float()
+        stays = torch.nn.functional.one_hot(coin, cells).float()
+        chance = torch.where(over[:, None], free / free.sum(-1, keepdim=True), stays)
+        owner = torch.where(over, 1 - owner, owner)
+        anywhere = torch.arange(cells, device=self.device)
+        then = self._pack(p0[:, None], p1[:, None], anywhere, owner[:, None])
+        return then, chance, reward
 
     def _observation(self) -> Tensor:
         return self._pack(self.p0, self.p1, self.coin, self.owner)
 
-    def _free_cell(self, p0: Tensor, p1: Tensor) -> Tensor:
+    def _free(self, p0: Tensor, p1: Tensor) -> Tensor:
         cells = torch.arange(self.env.n_cells, device=self.device)
-        free = (cells != p0[:, None]) & (cells != p1[:, None])
-        return torch.multinomial(free.float(), 1, generator=self.them.generator)[:, 0]
+        return (cells != p0[:, None]) & (cells != p1[:, None])
+
+    def _new_coin(self) -> Tensor:
+        free = self._free(self.p0, self.p1).float()
+        return torch.multinomial(free, 1, generator=self.them.generator)[:, 0]
 
     def _slip(self, moves: Tensor) -> Tensor:
         """Moves after errors: with chance ``noise``, one of the other three."""
@@ -230,7 +240,7 @@ class BoardWorld:
         self.them.reset(batch)
         self.p0, self.p1 = (u[0] * cells).long(), (u[1] * cells).long()
         self.owner = (u[2] < 0.5).long()
-        self.coin = self._free_cell(self.p0, self.p1)
+        self.coin = self._new_coin()
         self.act = self.them.choose()
         self.x0 = torch.zeros_like(self.act)
         return self._observation()
@@ -241,15 +251,15 @@ class BoardWorld:
         wants = torch.multinomial(walk, 1, generator=self.them.generator)[:, 0]
         moves, theirs = self._slip(actions), self._slip(wants)
         self.p0, self.p1 = self.lands[self.p0, moves], self.lands[self.p1, theirs]
-        we, they, reward, coin = self._move(self.p0, self.p1, self.coin, self.owner)
-        over, ours = we | they, self.owner == 0
+        over, reward = self._taken(self.p0, self.p1, self.coin, self.owner)
+        we, they, ours = self.p0 == self.coin, self.p1 == self.coin, self.owner == 0
 
         done = over & ~ours  # its coin is gone: our act is seen
         self.x0 = torch.where(done, we.long(), self.x0)
         self.them.hear_us(self.x0, done)
         self.them.hear_itself(self.x0, they.long(), over & ours)
         self.owner = torch.where(over, 1 - self.owner, self.owner)
-        self.coin = coin
+        self.coin = torch.where(over, self._new_coin(), self.coin)
         self.act = torch.where(over, self.them.choose(), self.act)
         return self._observation(), reward, theirs
 

@@ -52,8 +52,8 @@ def test_a_simulated_game_pays_what_the_env_pays(settings):
 
 @pytest.mark.parametrize("settings", [PD, COIN])
 def test_ahead_gives_the_step_that_then_happens(settings):
-    """``ahead`` with the executed actions gives the next observation and payoff, up to
-    where a new coin lands."""
+    """``ahead`` with the executed actions gives the payoff, and the next observation is
+    among those it calls possible."""
     env, _, world = build(settings, noise=0.0)
     rng = np.random.default_rng(1)
     obs = world.reset(400)
@@ -63,16 +63,12 @@ def test_ahead_gives_the_step_that_then_happens(settings):
         for a in range(env.n_actions):
             for b in range(env.n_actions):
                 at = (ours == a) & (theirs == b)
-                said, paid = world.ahead(obs[at], a, b)
+                then, chance, paid = world.ahead(obs[at], a, b)
                 torch.testing.assert_close(paid.float(), reward[at].float())
-                if settings is COIN:
-                    old, new, guess = (env.unpack(x[at] if x is not said else x) for x in (obs, nxt, said))  # fmt: skip
-                    for part in (0, 1, 3):
-                        np.testing.assert_array_equal(guess[part], new[part])
-                    kept = (new[0] != old[2]) & (new[1] != old[2])
-                    np.testing.assert_array_equal(guess[2][kept], new[2][kept])
-                else:
-                    torch.testing.assert_close(said, nxt[at])
+                torch.testing.assert_close(chance.sum(-1), torch.ones(len(then)))
+                # the board leaves out who took the last coins, and so does the world
+                said = (then == nxt[at][:, None]) & (chance > 0)
+                assert (said.sum(-1) == 1).all()
         obs = nxt
 
 

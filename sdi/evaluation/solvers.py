@@ -8,7 +8,9 @@ games that one of them plays, both say what they would do and what they expect:
   the KL of a player that only knows the average opponent, so 0 is perfect and that is the
   size of what there is to learn.
 - **decision** (matrix games): how far apart the chances of being kind are, and how often
-  the two would rather do opposite things.
+  the two would rather do opposite things. Opposite choices between near-equal acts cost
+  nothing, so also the **cost**: what the network's choice loses per decision by the exact
+  agent's own values, as a share of the payoff range.
 - **payoff**: what each earns, against the same kind of opponents. The exact agent is near
   the best possible there, so this is the cost of the approximation.
 """
@@ -58,9 +60,12 @@ def compare_solvers(
         if hasattr(exact, "chance_kind"):
             kind = (network.q / network.alpha)[:, exact.action]
             odds = np.clip(kind[:, 1] - kind[:, 0], -500, 500)
-            decisions.append((exact.chance_kind, 1 / (1 + np.exp(odds))))
+            chance = 1 / (1 + np.exp(odds))
+            q = exact.q.cpu().numpy()
+            chosen = chance * q[:, 0] + (1 - chance) * q[:, 1]
+            decisions.append((exact.chance_kind, chance, q.max(1) - chosen))
 
-    decisions: list[tuple[np.ndarray, np.ndarray]] = []
+    decisions: list[tuple[np.ndarray, ...]] = []
     network.reset(batch)
     paid_exact = play_world(make_world(seed), exact, batch, steps, seed, watch)
     paid_network = play_world(
@@ -82,11 +87,12 @@ def compare_solvers(
         "prediction_kl_average_opponent": kl(np.broadcast_to(mean, p.shape)),
     }
     if decisions:
-        ours, theirs = (np.stack(x) for x in zip(*decisions, strict=True))
+        ours, theirs, lost = (np.stack(x) for x in zip(*decisions, strict=True))
         out["kind_exact"], out["kind_network"] = (
             float(ours.mean()),
             float(theirs.mean()),
         )
         out["chance_gap"] = float(np.abs(ours - theirs).mean())
+        out["cost"] = float(lost.mean() / exact.planner.game.payoff_range)
         out["opposite"] = float(((ours > 0.5) != (theirs > 0.5)).mean())
     return out

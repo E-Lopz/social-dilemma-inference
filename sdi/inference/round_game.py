@@ -45,6 +45,7 @@ class RoundGame:
         gamma: chance of another round.
         turns: whether the other decides after seeing our act (the Coin Game, one coin
             after the other) or at the same time (matrix games).
+        steps: steps of the env per round.
     """
 
     executed: np.ndarray
@@ -52,6 +53,7 @@ class RoundGame:
     theirs: np.ndarray
     gamma: float
     turns: bool = False
+    steps: float = 1.0
 
     @property
     def payoff_range(self) -> float:
@@ -146,6 +148,7 @@ def round_game(env: Env, *, min_noise: float = 0.0) -> RoundGame:
             theirs=ours.T,
             gamma=float((1 - 1 / env.n_rounds) ** steps),
             turns=True,
+            steps=float(steps),
         )
     if isinstance(env, IteratedMatrixGame):
         order = kind_actions(env)

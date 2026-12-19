@@ -45,7 +45,8 @@ def main() -> None:
         device=args.device,
         seed=args.seed,
     )
-    alpha = model["alpha"] * world.payoff_range
+    # The exact agent's temperature is for a round. A step of the env is a part of one.
+    alpha = model["alpha"] * game.payoff_range / game.steps
     folder = Path(args.out) / args.game / f"noise{args.noise:g}"
     began, rows = time.time(), []
 

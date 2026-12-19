@@ -19,10 +19,10 @@ depth: 4                   # rounds planned ahead by the exact agent
 # How the network is trained on the same opponents (sdi/training/one_network.py).
 train:
   iterations: 400
-  batch: 2048
+  batch: 512
   steps: 64
-  updates: 8
-  replay: 4
+  updates: 16
+  replay: 8
   lam: 0.95
   epsilon: 0.1
   q_weight: 0.1
