@@ -15,7 +15,10 @@ the Coin Game. The commands to run it again are at the end.*
 - **It rests on one assumption about people: they do not reward harm.** Without it the agent
   loses a sixth of its payoff in the Prisoner's Dilemma, and in the Coin Game it turns into a
   robber that earns the same.
-- **The network matches the exact agent**: NETSHORT
+- **The network comes close to the exact agent, but is not a perfect copy.** In the model's own
+  games it learns almost the same beliefs and earns within about 3% of the exact agent. Against
+  the wider set of opponents it loses under 1% in the Stag Hunt, 3 to 5% in the Prisoner's
+  Dilemma and 6 to 8% in the Coin Game (there the test cannot tell the loss from zero).
 - **It is not the best player everywhere.** In the Prisoner's Dilemma with errors, cooperation
   between two copies wears off, and our agents that expect a partner like themselves do better
   in a tournament.
@@ -79,9 +82,24 @@ players, and two other kinds of learner in the matrix games. Every opponent coun
 ![What each version earns, and what it leaves its partner](figures/one_model_field.svg)
 
 Own payoff, averaged over all opponents. An arrow means that the 95% interval of the
-difference with V1, over opponents, leaves out zero.
+difference with V1, over opponents, leaves out zero. The number after each game is the error rate.
+The network's row is the average of three training runs; the figure shows the first run. Without
+errors we use the network trained at error rate 0.025.
 
-FIELD
+<!-- FIELD -->
+| | PD, 0 | PD, 0.025 | PD, 0.1 | Stag, 0 | Stag, 0.025 | Stag, 0.1 | Coin, 0 | Coin, 0.1 |
+|---|---|---|---|---|---|---|---|---|
+| **V1** | 1.40 | 1.24 | 1.09 | 3.38 | 3.15 | 2.83 | 0.214 | 0.173 |
+| V1, network | 1.35 | 1.20 | 1.03 ↓ | 3.37 | 3.13 | 2.81 | 0.197 | 0.163 |
+| V2 | 0.85 ↓ | 0.85 ↓ | 0.87 ↓ | 2.61 ↓ | 2.57 ↓ | 2.41 ↓ | 0.177 | 0.168 |
+| V3 | 1.39 | 1.25 | 1.10 | 3.38 | 3.15 | 2.82 | 0.202 ↓ | 0.168 |
+| V4 | 1.22 ↓ | 1.07 ↓ | 0.90 ↓ | 3.33 | 3.08 ↓ | 2.77 ↓ | 0.163 ↓ | 0.119 ↓ |
+| Named types | 1.39 | 1.27 | 1.13 | 3.34 | 3.16 | 2.87 ↑ | 0.226 | 0.176 |
+| S-min3 / Robust-h | 1.38 | 1.27 | 1.12 | 3.34 | 3.13 | 2.85 ↑ | 0.221 | 0.178 |
+| Reactive-h | 1.45 ↑ | 1.23 | 1.08 | 3.34 | 3.16 | 2.85 | 0.240 ↑ | 0.178 |
+| ToM | 1.32 | 1.17 | 1.03 | 3.19 ↓ | 3.01 | 2.79 | 0.205 | 0.161 |
+| Tit for tat | 1.34 | 1.20 | 1.09 | 3.21 ↓ | 2.97 ↓ | 2.70 ↓ | 0.208 | 0.160 |
+<!-- end FIELD -->
 
 **What we learn:**
 
@@ -108,13 +126,22 @@ We put both in the model's own games and compare what they earn, what they expec
 they choose. The error rate is the one in the second column. Three simple strategies show how
 much there is to win.
 
-SOLVERS
+<!-- SOLVERS -->
+| Game | Errors | Always kind | Never kind | Tit for tat | Exact | Network | Belief gap closed | Opposite choices |
+|---|---|---|---|---|---|---|---|---|
+| Prisoner's Dilemma | 0.025 | 0.84 | 0.77 | 0.87 | 1.06 | 1.03 to 1.04 | 99.2% | 14% to 17% |
+| Prisoner's Dilemma | 0.1 | 0.75 | 0.85 | 0.84 | 0.97 | 0.95 to 0.96 | 98.4% | 14% to 17% |
+| Stag Hunt | 0.025 | 2.65 | 2.18 | 2.61 | 2.86 | 2.86 | 99.7% | 4% to 5% |
+| Stag Hunt | 0.1 | 2.43 | 2.17 | 2.38 | 2.60 | 2.59 to 2.61 | 99.4% | 4% to 5% |
+| Coin Game | 0.025 | 0.142 | 0.136 | 0.164 | 0.199 | 0.192 to 0.198 | 99.8% | 11% to 24% |
+| Coin Game | 0.1 | 0.143 | 0.163 | 0.165 | 0.202 | 0.197 to 0.201 | 99.8% | 15% to 18% |
+<!-- end SOLVERS -->
 
 - **Beliefs match.** The network closes 98% or more of the gap between knowing nothing about
   this opponent and the exact belief, though nobody told it that there are types.
-- **Payoffs nearly match.**
+- **Payoffs nearly match**: at most about 3% apart in every run.
 - **Choices match in the Stag Hunt and less so in the other two.** There the network makes the
-  opposite choice in about one decision in six. We looked closer in the Prisoner's Dilemma. When
+  opposite choice in about one decision in six (one in four in the worst run). We looked closer in the Prisoner's Dilemma. When
   much is at stake they almost never differ (under 3% of those decisions). They differ when the
   two acts are worth about the same, and more often late in a game, where the network gives
   an unkind opponent another chance. A deeper exact plan (6 rounds instead of 4) does not
@@ -127,15 +154,33 @@ it changes the future by about 0.3 points, in a value that runs from about -20 t
 network could not see a difference that small through the noise of walking. With one decision
 per coin, as in the exact agent, the same recipe works. We made this change after seeing the
 network's result on the robust test, so for the Coin Game network that test is no longer
-untouched. Nothing was tuned on it, and the exact agents were not changed. The move-by-move version stays
-available (`--moves`), because Melting Pot will need something like it.
+untouched. Nothing was tuned on it, and the exact agents were not changed. The move-by-move
+version stays available (`--moves`), because Melting Pot will need something like it.
 
 ## Tournaments
 
 Everyone plays everyone, copies included. "Survives" is a population in which players that earn
-more become more common: the share after 1,000 generations.
+more become more common: the share after 1,000 generations. The number in
+brackets is the rank, out of 20, 18 and 19 players. The network is the first training run.
 
-ROUNDROBIN
+<!-- ROUNDROBIN -->
+| | PD, 0.025: score | PD, 0.025: with a copy | PD, 0.025: survives | Stag, 0.025: score | Stag, 0.025: with a copy | Stag, 0.025: survives | Coin, 0.1: score | Coin, 0.1: with a copy | Coin, 0.1: survives |
+|---|---|---|---|---|---|---|---|---|---|
+| **V1** | 1.39 (7) | 1.49 | 0% | 3.44 (4) | 3.88 | 14% | 0.178 (6) | 0.222 | 0% |
+| V1, network | 1.34 (10) | 1.40 | 0% | 3.43 (5) | 3.87 | 24% | 0.169 (9) | 0.186 | 0% |
+| V2 | 0.68 (18) | 0.11 | 0% | 2.81 (15) | 1.98 | 0% | 0.127 (14) | 0.004 | 0% |
+| V3 | 1.42 (5) | 1.75 | 0% | 3.44 (3) | 3.88 | 17% | 0.175 (8) | 0.277 | 0% |
+| V4 | 1.34 (11) | 1.95 | 0% | 3.42 (6) | 3.88 | 9% | 0.136 (12) | 0.294 | 0% |
+| Named types | 1.45 (3) | 1.91 | 1% | 3.45 (1) | 3.87 | 11% | 0.188 (4) | 0.280 | 18% |
+| S-min3 / Robust-h | 1.46 (2) | 1.94 | 99% | 3.41 (7) | 3.88 | 9% | 0.190 (3) | 0.226 | 0% |
+| Earlier network | 1.43 (4) | 1.90 | 0% | – | – | – | 0.199 (1) | 0.257 | 82% |
+| ToM | 1.40 (6) | 1.95 | 0% | 3.41 (8) | 3.80 | 0% | 0.176 (7) | 0.293 | 0% |
+| Reactive-h | 1.31 (12) | 0.97 | 0% | 3.45 (2) | 3.86 | 5% | 0.160 (10) | 0.093 | 0% |
+| Tit for tat | 1.49 (1) | 1.36 | 0% | 3.30 (11) | 2.75 | 0% | 0.179 (5) | 0.274 | 0% |
+| AdAlign | – | – | – | – | – | – | 0.119 (17) | 0.002 | 0% |
+| Always kind | 1.20 (14) | 1.95 | 0% | 3.31 (10) | 3.87 | 11% | 0.100 (18) | 0.293 | 0% |
+| Never kind | 0.62 (20) | 0.05 | 0% | 2.23 (18) | 1.98 | 0% | 0.126 (15) | 0.002 | 0% |
+<!-- end ROUNDROBIN -->
 
 - **In the Stag Hunt V1, V3 and V4 cooperate and survive**, at every error rate.
 - **In the Prisoner's Dilemma without errors those who reciprocate score about the same**, and
@@ -145,7 +190,8 @@ ROUNDROBIN
   and V1 does not know that its partner reasons as it does. V3, which does, gets 1.75 and 1.26.
   S-min3 and the named types, which were built to expect a reasoning partner, get 1.9 and 1.7 and
   win the population.
-- **In the Coin Game our earlier network wins**, followed by agents that also expect such a partner.
+- **In the Coin Game our earlier network scores best** and takes most of the population; the named
+  types take the rest. V1 is sixth.
 - AdAlign and the naive learner come from our own earlier training runs and mostly defect here.
   They are opponents, not a fair test of the AdAlign paper.
 
@@ -155,6 +201,7 @@ ROUNDROBIN
   25 opponents, gaps under 5% are rarely clear.
 - **The model must know the rules of the game**: payoffs, error rate, average length.
 - **The Coin Game agents get their walks for free.** They choose who gets the coin, not how to walk.
+- **The network is a copy with errors.** Three runs per setting agree on this, but three is few.
 - **Melting Pot is still open.**
 
 **What we would do next:** make V3 the main version. It keeps the model free of names, and
@@ -165,7 +212,7 @@ because we only saw this in the final test.
 
 ```bash
 uv run python scripts/train_one_network.py --game coin_game --noise 0.1 --seed 0
-uv run python scripts/compare_solvers.py --game coin_game --noise 0.1 --seeds 0 --games 2000
+uv run python scripts/compare_one_model.py --game coin_game --noise 0.1 --seeds 0 --games 2000
 uv run python scripts/evaluate_one_model.py field --game coin_game --noise 0.1 --player V1
 uv run python scripts/evaluate_one_model.py round-robin --game coin_game --noise 0.1 --player V1
 uv run python scripts/evaluate_one_model.py report      # every table, with intervals
