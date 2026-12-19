@@ -25,12 +25,20 @@ def main() -> None:
     parser.add_argument("--noise", type=float, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--memory",
+        type=float,
+        default=1.0,
+        help="share of the GPU's memory it may keep, so that several fit side by side",
+    )
     parser.add_argument("--out", default="outputs/one_model")
     parser.add_argument(
         "--set", nargs="*", default=[], help="recipe changes, key=value"
     )
     args = parser.parse_args()
 
+    if args.device == "cuda":
+        torch.cuda.set_per_process_memory_fraction(args.memory)
     model = read_model(args.model)
     changes = {k: json.loads(v) for k, v in (s.split("=") for s in args.set)}
     recipe = Recipe(**(model["train"] | changes))

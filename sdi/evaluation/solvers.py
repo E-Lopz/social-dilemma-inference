@@ -12,7 +12,9 @@ games that one of them plays, both say what they would do and what they expect:
   nothing, so also the **cost**: what the network's choice loses per decision by the exact
   agent's own values, as a share of the payoff range.
 - **payoff**: what each earns, against the same kind of opponents. The exact agent is near
-  the best possible there, so this is the cost of the approximation.
+  the best possible there, so this is the cost of the approximation. The script also plays
+  three simple strategies there, because in a game where they all earn about the same a
+  similar payoff says little.
 """
 
 from collections.abc import Callable

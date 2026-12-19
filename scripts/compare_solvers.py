@@ -9,14 +9,16 @@ from pathlib import Path
 
 import torch
 
+from sdi.agents.crowd import CrowdAgent
 from sdi.evaluation.one_model import (
     draw_machines,
     one_model_player,
     one_network_player,
     read_model,
 )
-from sdi.evaluation.solvers import compare_solvers
+from sdi.evaluation.solvers import compare_solvers, play_world
 from sdi.inference.machine_worlds import World, make_world
+from sdi.inference.machines import named_rules
 from sdi.inference.round_game import round_game
 from sdi.training.experiment import make_env
 
@@ -51,6 +53,17 @@ def main() -> None:
 
     exact = one_model_player("exact", env, {}, model=args.model).make()
     folder = Path(args.run) / args.game
+    for name in ("AllC", "AllD", "TFT"):
+        simple = CrowdAgent(env, named_rules(game, [name]))
+        paid = play_world(
+            world(args.play_seed),
+            simple,
+            args.games,
+            50,
+            args.play_seed,
+            lambda *_: None,
+        )
+        print(args.game, args.noise, name, f"payoff={paid:.4f}", flush=True)
     for seed in args.seeds:
         network = one_network_player("net", env, {}, run=str(folder), seed=seed).make()
         result = compare_solvers(
