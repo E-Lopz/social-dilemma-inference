@@ -21,6 +21,7 @@ names. ``report`` reads what was saved and prints the tables:
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -132,34 +133,33 @@ def report_field(config: dict, game: str, noise: float) -> str:
     return "\n".join(lines)
 
 
-def report_opponents(
-    config: dict, game: str, noise: float, main: str = "V1", net: str = "V1-net"
-) -> str:
-    """What ``main`` and each opponent earn, beside ``main``'s networks (the average of
-    the training seeds) and the player of ours that earned most against that opponent."""
+def report_opponents(config: dict, game: str, noise: float) -> str:
+    """What every player earns against each opponent, and in brackets what it leaves the
+    opponent. The best own payoff of a row is in bold. Runs of one network (``-s1``,
+    ``-s2``) are averaged; the versions with one assumption changed are left out."""
     folder = OUT / "field" / game / f"noise{noise:g}"
-    candidates = config["games"][game]["candidates"]
-    saved = {
-        c: json.loads((folder / f"{c}.json").read_text())
-        for c in candidates
-        if (folder / f"{c}.json").exists()
-    }
-    if main not in saved:
+    runs: dict[str, list[dict]] = {}
+    for c in config["games"][game]["candidates"]:
+        name = re.sub(r"-s\d+$", "", c)
+        changed = name.startswith("V1-") and name != "V1-net"
+        if not changed and (folder / f"{c}.json").exists():
+            saved = json.loads((folder / f"{c}.json").read_text())
+            runs.setdefault(name, []).append(saved)
+    if not runs:
         return ""
-    nets = [saved[c] for c in saved if c.startswith(net)]
-    rest = [c for c in saved if not c.startswith(f"{main}-")]
+
+    def mean(name: str, other: str, whose: str) -> float:
+        return float(np.mean([run[other][whose] for run in runs[name]]))
+
     lines = [f"### {game}, errors {noise:g}", ""]
-    lines += [
-        f"| against | {main} earns | it earns | {net} earns | best of our players |"
-    ]
-    lines += ["|---|---|---|---|---|"]
-    for other, row in saved[main].items():
-        best = max(rest, key=lambda c: saved[c][other]["ours"])
-        cells = [f"{row['ours']:.2f}", f"{row['theirs']:.2f}"]
-        cells.append(
-            f"{np.mean([n[other]['ours'] for n in nets]):.2f}" if nets else "–"
-        )
-        cells.append(f"{saved[best][other]['ours']:.2f} ({best})")
+    lines += ["| against | " + " | ".join(runs) + " |"]
+    lines += ["|" + "---|" * (len(runs) + 1)]
+    for other in next(iter(runs.values()))[0]:
+        ours = {name: mean(name, other, "ours") for name in runs}
+        best, cells = max(ours.values()), []
+        for name, value in ours.items():
+            shown = f"**{value:.2f}**" if value == best else f"{value:.2f}"
+            cells.append(f"{shown} ({mean(name, other, 'theirs'):.2f})")
         lines.append("| " + " | ".join([other, *cells]) + " |")
     return "\n".join(lines)
 
