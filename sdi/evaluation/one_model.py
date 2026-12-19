@@ -53,7 +53,7 @@ def one_model_player(
     others: Mapping[str, Player],
     *,
     model: str = "configs/one_model.yaml",
-    device: str = "cuda",
+    device: str = "cpu",
     **changes: Any,
 ) -> Player:
     """The exact agent. ``changes`` replace settings of the model file."""

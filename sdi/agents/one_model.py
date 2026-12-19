@@ -11,8 +11,9 @@ a round is read:
 
       P(walk | it meant act a) = prod_z P(move_z | state_z, a),
 
-  from the move tables of the two behaviours. While our own coin is on the board there is
-  nothing to decide, we walk to it.
+  from the move tables of the two behaviours. We choose our act once per coin, when it
+  appears, as the model does: choosing again at every step would turn a small chance of
+  being unkind into a large one. While our own coin is on the board we walk to it.
 """
 
 import numpy as np
@@ -67,6 +68,7 @@ class CoinOneModelAgent:
         self.belief = self.planner.start(batch_size)
         self.last = None
         self.ours = np.zeros(batch_size, dtype=int)  # our last act that was seen
+        self.plan = np.full(batch_size, -1)  # the act chosen for the coin on the board
         self.walk = np.ones((batch_size, 2))  # P(its walk so far | it means act a)
 
     def _learn(self, before: np.ndarray, after: np.ndarray) -> None:
@@ -105,14 +107,16 @@ class CoinOneModelAgent:
         if self.last is not None:
             self._learn(self.last, obs)
         self.last = obs.copy()
-        moves = self.tables[1, obs].copy()
-        choose = self.game.unpack(obs)[3] == 1
+        theirs = self.game.unpack(obs)[3] == 1
+        choose = theirs & (self.plan < 0)  # a new coin of theirs: decide once
         if choose.any():
             robs = self.robbed[:, obs[choose]].T
             executed = np.stack([1 - robs, robs], axis=-1)
             p = self.planner.policy(
                 self.belief[choose], self.planner.kind.new_tensor(executed)
             )
-            moves[choose] = np.einsum("ga,agm->gm", p, self.tables[:, obs[choose]])
+            self.plan[choose] = rng.random(len(p)) >= p[:, 0]
+        self.plan[~theirs] = -1
+        moves = self.tables[np.where(theirs, self.plan, 1), obs]
         draws = rng.random((len(moves), 1))
         return (draws > moves.cumsum(axis=1)[:, :-1]).sum(axis=1)

@@ -53,6 +53,26 @@ from sdi.inference.machines import Machines
 from sdi.inference.round_game import RoundGame
 
 
+def _reachable(
+    start: np.ndarray, after_us: np.ndarray, after_them: np.ndarray
+) -> np.ndarray:
+    """Every memory that can occur from ``start``, before or after our act's half of a
+    round, sorted."""
+    found = np.zeros(len(after_us), dtype=bool)  # between rounds
+    found[start] = True
+    found[after_them[start, 0]] = True  # it acts first (Coin Game, when our coin is)
+    while True:
+        new = found.copy()
+        for x0 in (0, 1):
+            new[after_them[after_us[found, x0], x0]] = True
+        if np.array_equal(new, found):
+            break
+        found = new
+    halfway = found.copy()
+    halfway[after_us[found]] = True
+    return np.flatnonzero(halfway)
+
+
 class MachinePlanner:
     """Belief and plan over ``machines`` in ``game`` (module docstring).
 
@@ -82,14 +102,22 @@ class MachinePlanner:
         self.alpha, self.hazard, self.depth, self.care = alpha, hazard, depth, care
         self.device, self.dtype = torch.device(device), dtype
 
+        # The states s: every (k, m) that some string of acts can reach.
         k, m = machines.kind.shape
         first = np.arange(k) * m
+        after_us = (machines.after_us + first[:, None, None]).reshape(-1, 2)
+        after_them = (machines.after_them + first[:, None, None, None]).reshape(
+            -1, 2, 2
+        )
+        self.states = _reachable(first + machines.start, after_us, after_them)
+        place = np.zeros(k * m, dtype=int)  # 0 for states that never hold any belief
+        place[self.states] = np.arange(len(self.states))
         fresh = np.zeros(k * m)
         fresh[first + machines.start] = machines.prior
-        self.fresh = self._tensor(fresh)
-        self.kind = self._tensor(machines.kind.ravel())
-        self.after_us = self._index(machines.after_us + first[:, None, None])
-        self.after_them = self._index(machines.after_them + first[:, None, None, None])
+        self.fresh = self._tensor(fresh[self.states])
+        self.kind = self._tensor(machines.kind.ravel()[self.states])
+        self.after_us = self._index(place[after_us[self.states]])
+        self.after_them = self._index(place[after_them[self.states]])
         # next_state[s, x0, x1]
         self.next_state = torch.stack(
             [self.after_them[self.after_us[:, x0], x0] for x0 in (0, 1)], dim=1
@@ -101,7 +129,7 @@ class MachinePlanner:
         )
         meant = torch.stack([decides, 1 - decides], dim=-1)
         self.reply = meant @ self.executed
-        regard = self._tensor(machines.regard.ravel())
+        regard = self._tensor(machines.regard.ravel()[self.states])
         ours, theirs = self._tensor(game.ours), self._tensor(game.theirs)
         paid = ours + care * regard[:, None, None] * theirs
         self.known_value = self._solve_known(paid)
@@ -120,7 +148,7 @@ class MachinePlanner:
         return torch.as_tensor(x, dtype=self.dtype, device=self.device)
 
     def _index(self, x: np.ndarray) -> Tensor:
-        return torch.as_tensor(x.reshape(-1, *x.shape[2:]), device=self.device).long()
+        return torch.as_tensor(x, device=self.device).long()
 
     def push(self, f: Tensor) -> Tensor:
         """``push(F)`` of the module docstring: one more round in front of ``f``."""

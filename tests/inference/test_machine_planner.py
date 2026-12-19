@@ -30,6 +30,13 @@ def planner(machines: Machines, game: RoundGame | None = None, **settings):
     return MachinePlanner(game or pd(), machines, dtype=torch.float64, **settings)
 
 
+def table(p: MachinePlanner, x: torch.Tensor) -> np.ndarray:
+    """Numbers per state as ``[k, m]``, 0 for memories that cannot occur."""
+    full = np.zeros(p.machines.kind.size)
+    full[p.states] = x.numpy()
+    return full.reshape(p.machines.kind.shape)
+
+
 def brute_update(p: MachinePlanner, b: np.ndarray, x0: int, x1: int):
     """(P(x1 | b, x0), new belief) for a belief [k, m], by loops."""
     mach, game = p.machines, p.game
@@ -50,7 +57,7 @@ def brute_value(
 ) -> tuple[np.ndarray, float]:
     """Q and V by recursion on explicit beliefs."""
     if depth == 0:
-        known = p.known_value.numpy().reshape(b.shape)
+        known = table(p, p.known_value)
         return np.zeros(2), float((b * known).sum())
     game, by_act = p.game, np.zeros(2)
     for x0, x1 in product((0, 1), repeat=2):
@@ -83,14 +90,14 @@ def test_belief_and_plan_match_brute_force(family, turns, care):
     )
     p = planner(machines, game, depth=3, care=care)
     b = p.start(1)
-    slow = b.numpy().reshape(machines.kind.shape)
+    slow = table(p, b[0])
     for x0, x1 in [(0, 0), (1, 0), (0, 1), (1, 1), (0, 0)]:
         q, _ = brute_value(p, slow, 3)
         np.testing.assert_allclose(p.action_values(b)[0].numpy(), q, atol=1e-9)
         chance, slow = brute_update(p, slow, x0, x1)
         assert p.predict(b)[0, x0, x1].item() == pytest.approx(chance)
         b = p.update(b, np.array([x0]), np.array([x1]))
-        np.testing.assert_allclose(b[0].numpy(), slow.ravel(), atol=1e-12)
+        np.testing.assert_allclose(table(p, b[0]), slow, atol=1e-12)
 
 
 def test_cold_plan_is_the_best_of_all_policies():
@@ -98,8 +105,8 @@ def test_cold_plan_is_the_best_of_all_policies():
     machines = random_machines(5, seed=3, cells=3)
     p = planner(machines, alpha=1e-4, hazard=0.0)
     game, best = p.game, np.full(2, -np.inf)
-    known = p.known_value.numpy().reshape(machines.kind.shape)
-    prior = p.start(1).numpy().reshape(machines.kind.shape)
+    known = table(p, p.known_value)
+    prior = table(p, p.start(1)[0])
     for rule in product((0, 1), repeat=5):
         total = 0.0
         for x0, x1 in product((0, 1), repeat=2):
