@@ -58,10 +58,15 @@ class Recipe:
     Attributes:
         iterations: times that we sample games and then learn.
         batch: games per sample and per gradient step.
+        plan_batch: how many of those the losses on values and policies use. Their
+            targets cost much more than the prediction's, and have no noise.
         steps: steps per sampled game.
         updates: gradient steps per sample, on games of the last ``replay`` samples.
         lam: how far targets follow the sampled game.
         epsilon: share of random actions in the sampled games.
+        guests: share of the sampled games that a drawn opponent plays from our seat.
+            The network's own games only show what its present policy leads to: one that
+            always robs never sees what a long friendship pays.
         q_weight: weight of the value loss; the next-action loss has weight 1.
         lr: Adam's step size, falling linearly to a tenth of it.
         follow: share of the network that its slow copy takes in at each gradient step.
@@ -69,12 +74,14 @@ class Recipe:
     """
 
     iterations: int = 400
-    batch: int = 512
+    batch: int = 2048
+    plan_batch: int = 256
     steps: int = 64
     updates: int = 16
-    replay: int = 8
+    replay: int = 4
     lam: float = 0.95
     epsilon: float = 0.1
+    guests: float = 0.5
     q_weight: float = 0.1
     lr: float = 1e-3
     follow: float = 0.02
@@ -120,15 +127,19 @@ def targets(
 def sample(
     world: World, network: OneNetwork, recipe: Recipe, alpha: float
 ) -> tuple[Tensor, ...]:
-    """Games played by the network's soft policy with some random actions:
+    """Games played by the network's soft policy, or by a guest, with some random actions:
     ``obs[game, 0..T]``, and our payoffs and the opponent's actions ``[game, t]``."""
     obs, memory, rows = world.reset(recipe.batch), None, []
     seen = [obs]
+    guest = torch.arange(recipe.batch, device=obs.device) < recipe.guests * recipe.batch
     for _ in range(recipe.steps):
         q, _, memory = network(world.views[obs][:, None], memory)
         policy = (q[:, 0] / alpha).softmax(-1)
-        policy = (1 - recipe.epsilon) * policy + recipe.epsilon / world.n_actions
         actions = torch.multinomial(policy, 1)[:, 0]
+        actions = torch.where(guest, world.suggest(), actions)
+        random = torch.rand(len(obs), device=obs.device) < recipe.epsilon
+        anything = torch.randint(world.n_actions, actions.shape, device=obs.device)
+        actions = torch.where(random, anything, actions)
         obs, reward, theirs = world.step(actions)
         rows.append((reward, theirs))
         seen.append(obs)
@@ -160,17 +171,22 @@ def train(
     falling = torch.optim.lr_scheduler.LinearLR(optimiser, 1.0, 0.1, total)
     kept: list[tuple[Tensor, ...]] = []
     for i in range(recipe.iterations):
-        kept = [*kept, sample(world, network, recipe, alpha)][-recipe.replay :]
+        games = sample(world, network, recipe, alpha)
+        own = games[1][int(recipe.guests * recipe.batch) :].mean().item()
+        kept = [*kept, games][-recipe.replay :]
         pool = [torch.cat(x) for x in zip(*kept, strict=True)]
         for _ in range(recipe.updates):
             pick = torch.randint(len(pool[0]), (recipe.batch,), device=device)
-            obs, rewards, theirs = (x[pick] for x in pool)
-            y = targets(world, slow, obs, alpha=alpha, lam=recipe.lam)
+            obs, _, theirs = (x[pick] for x in pool)
             q, log_next, _ = network(world.views[obs])
+            next_loss = -log_next[:, :-1].gather(-1, theirs[..., None]).mean()
+            q = q[: recipe.plan_batch]
+            y = targets(
+                world, slow, obs[: recipe.plan_batch], alpha=alpha, lam=recipe.lam
+            )
             q_loss = torch.nn.functional.huber_loss(q / alpha, y / alpha)
             ours = (y / alpha).softmax(-1)
             act_loss = -(ours * (q / alpha).log_softmax(-1)).sum(-1).mean()
-            next_loss = -log_next[:, :-1].gather(-1, theirs[..., None]).mean()
             optimiser.zero_grad()
             (next_loss + act_loss + recipe.q_weight * q_loss).backward()
             torch.nn.utils.clip_grad_norm_(network.parameters(), 1.0)
@@ -182,7 +198,7 @@ def train(
             log(
                 {
                     "iteration": i + 1,
-                    "own": rewards.mean().item(),
+                    "own": own,
                     "next_loss": next_loss.item(),
                     "act_loss": act_loss.item(),
                     "q_loss": q_loss.item(),

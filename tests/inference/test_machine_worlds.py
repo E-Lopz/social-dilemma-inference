@@ -93,3 +93,16 @@ def test_memory_one_crowd_answers_the_last_round():
             kind = agent.act(np.full(20000, 1 + 2 * own + other), rng) == 0
             want = machines.kind[0, 1 + 2 * other + own]
             assert kind.mean() == pytest.approx(want, abs=0.02)
+
+
+@pytest.mark.parametrize("settings", [PD, COIN])
+def test_a_guest_in_our_seat_plays_like_the_crowd(settings):
+    """``suggest`` against the same two crowds played in the env."""
+    env, machines, world = build(settings)
+    agents = [CrowdAgent(env, machines), CrowdAgent(env, machines)]
+    played = play(env, agents, 3000, np.random.default_rng(0)).rewards[:, :, 0]
+    world.reset(3000)
+    ours = [world.step(world.suggest())[1] for _ in range(env.n_rounds)]
+    ours = torch.stack(ours, 1).numpy().mean(1)
+    error = np.hypot(ours.std(), played.mean(1).std()) / np.sqrt(3000)
+    assert abs(ours.mean() - played.mean()) < 4 * error

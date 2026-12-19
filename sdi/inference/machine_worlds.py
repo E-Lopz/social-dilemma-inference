@@ -9,6 +9,9 @@ Everything is in torch, so thousands of games run at once on a GPU.
   (leave our coin or go for it) when our coin appears and walks with that behaviour's move
   table until someone has the coin. Its memory moves when a coin is taken.
 
+Our own seat also has a drawn machine, which plays only when asked (``suggest``). Games
+that it plays show the network relationships that its own policy would never reach.
+
 Both give observations as the env numbers them, from our side, and ``views[obs]``, the
 network's input for each.
 """
@@ -61,13 +64,17 @@ class World(Protocol):
 
     def reset(self, batch: int) -> Tensor: ...
 
+    def suggest(self) -> Tensor:
+        """What the machine in our seat would do now. Ask at most once per step."""
+        ...
+
     def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         """Our intended actions in; the next observation, our payoff and the opponent's
         executed action out."""
         ...
 
 
-class _Opponents:
+class _Crowd:
     """Drawn machines, one per game: which one (k) and its memory (m)."""
 
     def __init__(
@@ -100,7 +107,7 @@ class _Opponents:
         chance = self.kind[self.k, self.m]
         return (self.uniform(len(chance)) >= chance).long()
 
-    def hear_us(self, x0: Tensor, where: Tensor) -> None:
+    def hear_other(self, x0: Tensor, where: Tensor) -> None:
         self.m = torch.where(where, self.after_us[self.k, self.m, x0], self.m)
 
     def hear_itself(self, x0: Tensor, x1: Tensor, where: Tensor) -> None:
@@ -127,7 +134,8 @@ class RoundWorld:
         seed: int,
     ) -> None:
         generator = torch.Generator(device).manual_seed(seed)
-        self.them = _Opponents(machines, hazard, device, generator)
+        self.them = _Crowd(machines, hazard, device, generator)
+        self.us = _Crowd(machines, hazard, device, generator)
         self.n_actions, self.gamma = 2, game.gamma
         self.payoff_range = game.payoff_range
         self.views = torch.as_tensor(views(env), device=device)
@@ -145,16 +153,22 @@ class RoundWorld:
 
     def reset(self, batch: int) -> Tensor:
         self.them.reset(batch)
+        self.us.reset(batch)
         return torch.zeros_like(self.them.k)
 
+    def suggest(self) -> Tensor:
+        return self.action[self.us.choose()]
+
     def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
-        us = self.action[actions]  # with two actions the map is its own inverse
+        ours = self.action[actions]  # with two actions the map is its own inverse
         them = self.them.choose()
-        slips = self.them.uniform(len(us), 2) < self.error
-        x0, x1 = us ^ slips[:, 0].long(), them ^ slips[:, 1].long()
+        slips = self.them.uniform(len(ours), 2) < self.error
+        x0, x1 = ours ^ slips[:, 0].long(), them ^ slips[:, 1].long()
         everywhere = torch.ones_like(slips[:, 0])
-        self.them.hear_us(x0, everywhere)
+        self.them.hear_other(x0, everywhere)
         self.them.hear_itself(x0, x1, everywhere)
+        self.us.hear_other(x1, everywhere)
+        self.us.hear_itself(x1, x0, everywhere)
         a0, a1 = self.action[x0], self.action[x1]
         return 1 + 2 * a0 + a1, self.ours[x0, x1], a1
 
@@ -173,7 +187,8 @@ class BoardWorld:
         seed: int,
     ) -> None:
         generator = torch.Generator(device).manual_seed(seed)
-        self.them = _Opponents(machines, hazard, device, generator)
+        self.them = _Crowd(machines, hazard, device, generator)
+        self.us = _Crowd(machines, hazard, device, generator)
         self.env, self.noise, self.device = env, noise, device
         self.n_actions, self.gamma = env.n_actions, 1 - 1 / env.n_rounds
         self.payoff_range = 1 + env.penalty
@@ -238,29 +253,42 @@ class BoardWorld:
         u = self.them.uniform(3, batch)
         cells = self.env.n_cells
         self.them.reset(batch)
+        self.us.reset(batch)
         self.p0, self.p1 = (u[0] * cells).long(), (u[1] * cells).long()
         self.owner = (u[2] < 0.5).long()
         self.coin = self._new_coin()
-        self.act = self.them.choose()
-        self.x0 = torch.zeros_like(self.act)
+        self.act, self.our_act = self.them.choose(), self.us.choose()
+        self.x0 = torch.zeros_like(self.act)  # what each side last did, as seen
+        self.x1 = torch.zeros_like(self.act)
         return self._observation()
+
+    def _walk(self, act: Tensor, seen: Tensor) -> Tensor:
+        return torch.multinomial(
+            self.walks[act, seen], 1, generator=self.them.generator
+        )[:, 0]
+
+    def suggest(self) -> Tensor:
+        return self._walk(self.our_act, self._observation())
 
     def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         seen = self._pack(self.p1, self.p0, self.coin, 1 - self.owner)
-        walk = self.walks[self.act, seen]
-        wants = torch.multinomial(walk, 1, generator=self.them.generator)[:, 0]
-        moves, theirs = self._slip(actions), self._slip(wants)
+        moves, theirs = self._slip(actions), self._slip(self._walk(self.act, seen))
         self.p0, self.p1 = self.lands[self.p0, moves], self.lands[self.p1, theirs]
         over, reward = self._taken(self.p0, self.p1, self.coin, self.owner)
         we, they, ours = self.p0 == self.coin, self.p1 == self.coin, self.owner == 0
 
-        done = over & ~ours  # its coin is gone: our act is seen
-        self.x0 = torch.where(done, we.long(), self.x0)
-        self.them.hear_us(self.x0, done)
-        self.them.hear_itself(self.x0, they.long(), over & ours)
+        # A coin that is gone shows one act: ours if it was theirs, theirs if it was ours.
+        showed, they_showed = over & ~ours, over & ours
+        self.x0 = torch.where(showed, we.long(), self.x0)
+        self.them.hear_other(self.x0, showed)
+        self.us.hear_itself(self.x1, self.x0, showed)
+        self.x1 = torch.where(they_showed, they.long(), self.x1)
+        self.them.hear_itself(self.x0, self.x1, they_showed)
+        self.us.hear_other(self.x1, they_showed)
         self.owner = torch.where(over, 1 - self.owner, self.owner)
         self.coin = torch.where(over, self._new_coin(), self.coin)
         self.act = torch.where(over, self.them.choose(), self.act)
+        self.our_act = torch.where(over, self.us.choose(), self.our_act)
         return self._observation(), reward, theirs
 
 

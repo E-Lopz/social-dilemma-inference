@@ -41,7 +41,7 @@ matrix: &matrix
   SlowLearner: {kind: q_learner, lr: 0.1, gamma: 0.95, epsilon: 0.05, q0: 0.0}
   # learners of another kind than any used in screening
   Modeller: {kind: learner, rule: model, gamma: 0.9, alpha: 0.1}
-  PolicyGradient: {kind: learner, rule: pg, gamma: 0.9, lr: 1.0}
+  PolicyGradient: {kind: learner, rule: pg, lr: 0.5}
   Reactive-h: {kind: reactive, alpha: 0.1, hazard: 0.02, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
 
 games:
