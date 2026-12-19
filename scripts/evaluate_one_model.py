@@ -132,6 +132,38 @@ def report_field(config: dict, game: str, noise: float) -> str:
     return "\n".join(lines)
 
 
+def report_opponents(
+    config: dict, game: str, noise: float, main: str = "V1", net: str = "V1-net"
+) -> str:
+    """What ``main`` and each opponent earn, beside ``main``'s networks (the average of
+    the training seeds) and the player of ours that earned most against that opponent."""
+    folder = OUT / "field" / game / f"noise{noise:g}"
+    candidates = config["games"][game]["candidates"]
+    saved = {
+        c: json.loads((folder / f"{c}.json").read_text())
+        for c in candidates
+        if (folder / f"{c}.json").exists()
+    }
+    if main not in saved:
+        return ""
+    nets = [saved[c] for c in saved if c.startswith(net)]
+    rest = [c for c in saved if not c.startswith(f"{main}-")]
+    lines = [f"### {game}, errors {noise:g}", ""]
+    lines += [
+        f"| against | {main} earns | it earns | {net} earns | best of our players |"
+    ]
+    lines += ["|---|---|---|---|---|"]
+    for other, row in saved[main].items():
+        best = max(rest, key=lambda c: saved[c][other]["ours"])
+        cells = [f"{row['ours']:.2f}", f"{row['theirs']:.2f}"]
+        cells.append(
+            f"{np.mean([n[other]['ours'] for n in nets]):.2f}" if nets else "–"
+        )
+        cells.append(f"{saved[best][other]['ours']:.2f} ({best})")
+        lines.append("| " + " | ".join([other, *cells]) + " |")
+    return "\n".join(lines)
+
+
 def round_robin_matrix(
     config: dict, game: str, noise: float
 ) -> tuple[list[str], np.ndarray]:
@@ -181,6 +213,7 @@ def main() -> None:
         return
     for title, table in (
         ("Field", report_field),
+        ("Against each opponent", report_opponents),
         ("Round-robin", report_round_robin),
     ):
         print(f"## {title}\n")

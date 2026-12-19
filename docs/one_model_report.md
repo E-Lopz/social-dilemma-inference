@@ -120,6 +120,133 @@ The other settings matter little. Planning 2 rounds instead of 4, drawing anothe
 or leaving out the chance of someone new each change the payoff by less than 3% (error rates as
 in the figure). Leaving out experience costs 3% in the Prisoner's Dilemma and nothing elsewhere.
 
+## Against each opponent
+
+The averages above hide big differences. Here is V1 against everyone, one by one.
+
+- **Reciprocators** (tit for tat and its generous version): we cooperate and earn close to the
+  best in all three games.
+- **Always kind or random players**: we take advantage of them in the Prisoner's Dilemma and the
+  Coin Game. V2 takes even more, because it sees no cost in it.
+- **Always Defect, and the trained AdAlign and naive learners, which mostly defect**: we lose
+  little.
+- **Grim and players that change**: our trust costs us. Grim never forgives a mistake, and
+  Turncoat betrays us after 20 rounds. In the Prisoner's Dilemma V1 earns 0.67 against Grim, and
+  the best of our players 0.85.
+- **Learners**: good against the two patient Q-learners. **The Modeller is our worst failure in
+  the Prisoner's Dilemma**: V1 earns 0.12 and tit for tat 1.59. The Modeller counts how we answer
+  it and plans against that, so it only cooperates with someone who clearly rewards it. All our
+  planning agents fail here, not only V1 (the best of them gets 0.25). Perhaps our answers are
+  too mixed to teach it, but we have not checked.
+- **Other planners**: in the Stag Hunt we always find full cooperation. In the Prisoner's Dilemma
+  and the Coin Game tit for tat does better against V1 (1.97 and 0.27) than a copy of V1 does
+  (1.48 and 0.22).
+
+"Best of our players" is the one that earned most against that opponent, among V1 to V4, the
+named types, our earlier agents, ToM and tit for tat. The network is the average of three runs.
+
+<details><summary>Prisoner's Dilemma, errors 0.025</summary>
+
+| against | V1 earns | it earns | network earns | best of our players |
+|---|---|---|---|---|
+| AllC | 2.13 | 1.41 | 2.24 | 2.90 (V2) |
+| AllD | -0.01 | 0.23 | -0.12 | 0.03 (S-min3) |
+| Random | 1.22 | 0.38 | 1.03 | 1.46 (V2) |
+| TFT | 1.88 | 1.96 | 1.85 | 1.90 (Reactive-h) |
+| GTFT | 1.93 | 1.84 | 1.93 | 1.99 (V2) |
+| WSLS | 1.66 | 1.58 | 1.52 | 1.75 (Named-types) |
+| Grim | 0.67 | 0.93 | 0.61 | 0.85 (Reactive-h) |
+| STFT | 1.81 | 1.98 | 1.79 | 1.83 (V4) |
+| Extort2 | 0.47 | 0.90 | 0.77 | 0.95 (V4) |
+| Turncoat | 0.73 | 1.03 | 0.66 | 0.75 (S-min3) |
+| Repentant | 0.27 | 0.48 | 0.52 | 0.70 (Reactive-h) |
+| Sleeper | 1.20 | 1.24 | 1.20 | 1.76 (V2) |
+| Convert | 2.20 | -0.34 | 2.13 | 2.29 (V2) |
+| Learner | 1.59 | 1.42 | 1.58 | 1.64 (TFT) |
+| Myopic | 0.72 | 0.37 | 0.66 | 0.79 (Reactive-h) |
+| SlowLearner | 1.87 | 1.53 | 1.76 | 1.87 (V1) |
+| Modeller | 0.12 | 0.23 | 0.01 | 1.59 (TFT) |
+| PolicyGradient | 0.71 | 0.58 | 0.59 | 0.73 (ToM) |
+| ToM | 1.74 | 1.55 | 1.81 | 1.95 (ToM) |
+| S-min3 | 1.61 | 1.57 | 1.58 | 1.94 (S-min3) |
+| Named-types | 1.54 | 1.52 | 1.45 | 1.92 (TFT) |
+| Reactive-h | 1.15 | 1.21 | 0.93 | 1.91 (TFT) |
+| V1 | 1.48 | 1.49 | 1.34 | 1.97 (TFT) |
+| Crowd-memory1 | 1.26 | 0.60 | 1.12 | 1.46 (V2) |
+| Crowd-machines | 1.20 | 0.74 | 1.06 | 1.44 (V2) |
+| Crowd-rules | 1.13 | 1.06 | 1.13 | 1.14 (V3) |
+
+</details>
+
+<details><summary>Stag Hunt, errors 0.025</summary>
+
+| against | V1 earns | it earns | network earns | best of our players |
+|---|---|---|---|---|
+| AllC | 3.87 | 3.87 | 3.88 | 3.88 (ToM) |
+| AllD | 1.84 | 2.05 | 1.71 | 1.98 (V2) |
+| Random | 2.19 | 2.60 | 2.09 | 2.42 (V2) |
+| TFT | 3.79 | 3.86 | 3.78 | 3.80 (V3) |
+| GTFT | 3.85 | 3.88 | 3.84 | 3.85 (V4) |
+| WSLS | 2.85 | 2.96 | 2.44 | 3.71 (ToM) |
+| Grim | 2.53 | 2.77 | 2.47 | 2.75 (Reactive-h) |
+| STFT | 3.71 | 3.84 | 3.71 | 3.73 (V3) |
+| Turncoat | 2.55 | 2.83 | 2.46 | 2.61 (S-min3) |
+| Repentant | 2.03 | 2.23 | 2.24 | 2.24 (Named-types) |
+| Sleeper | 2.99 | 3.23 | 2.92 | 3.07 (TFT) |
+| Convert | 3.32 | 3.41 | 3.28 | 3.41 (S-min3) |
+| Learner | 3.44 | 3.65 | 3.51 | 3.52 (Reactive-h) |
+| Myopic | 3.25 | 3.64 | 3.22 | 3.25 (V1) |
+| SlowLearner | 3.73 | 3.82 | 3.69 | 3.73 (V1) |
+| Modeller | 3.03 | 3.30 | 3.34 | 3.41 (V4) |
+| PolicyGradient | 2.68 | 3.05 | 2.67 | 2.68 (V3) |
+| ToM | 3.86 | 3.87 | 3.87 | 3.86 (V4) |
+| S-min3 | 3.88 | 3.87 | 3.87 | 3.88 (V3) |
+| Named-types | 3.85 | 3.87 | 3.87 | 3.88 (V3) |
+| Reactive-h | 3.87 | 3.87 | 3.86 | 3.87 (V4) |
+| V1 | 3.88 | 3.88 | 3.88 | 3.88 (V3) |
+| Crowd-memory1 | 2.35 | 2.67 | 2.27 | 2.55 (Named-types) |
+| Crowd-machines | 2.48 | 2.80 | 2.35 | 2.61 (Named-types) |
+| Crowd-rules | 2.96 | 3.14 | 3.02 | 3.03 (V3) |
+
+</details>
+
+<details><summary>Coin Game, errors 0.1</summary>
+
+| against | V1 earns | it earns | network earns | best of our players |
+|---|---|---|---|---|
+| AllC | 0.36 | 0.15 | 0.44 | 0.54 (V2) |
+| AllD | -0.03 | 0.07 | -0.04 | -0.00 (Robust-h) |
+| Random | 0.15 | -0.03 | 0.15 | 0.39 (V2) |
+| TFT | 0.27 | 0.27 | 0.27 | 0.29 (V4) |
+| GTFT | 0.29 | 0.25 | 0.30 | 0.32 (V2) |
+| Opportunist | 0.12 | 0.08 | 0.13 | 0.21 (V2) |
+| Grim | 0.15 | 0.25 | 0.04 | 0.23 (V3) |
+| Turncoat | 0.08 | 0.20 | 0.06 | 0.10 (Robust-h) |
+| Repentant | 0.09 | 0.13 | 0.07 | 0.10 (TFT) |
+| Sleeper | 0.17 | 0.20 | 0.21 | 0.33 (V2) |
+| Convert | 0.36 | -0.01 | 0.33 | 0.44 (V2) |
+| AdAlign | -0.02 | 0.06 | -0.04 | 0.02 (V2) |
+| Naive | -0.03 | 0.07 | -0.04 | 0.00 (Named-types) |
+| ToM | 0.30 | 0.19 | 0.31 | 0.31 (Robust-h) |
+| Robust-h | 0.22 | 0.25 | 0.21 | 0.26 (ToM) |
+| Named-types | 0.25 | 0.23 | 0.23 | 0.28 (TFT) |
+| Reactive-h | 0.11 | 0.12 | 0.10 | 0.22 (TFT) |
+| V1 | 0.22 | 0.22 | 0.16 | 0.27 (TFT) |
+| Crowd-memory1 | 0.19 | 0.11 | 0.19 | 0.27 (V2) |
+| Crowd-machines | 0.19 | 0.10 | 0.18 | 0.28 (V2) |
+| Crowd-rules | 0.19 | 0.17 | 0.18 | 0.21 (Reactive-h) |
+
+</details>
+
+Who is who:
+
+- Turncoat is tit for tat and then Always Defect; Repentant is the reverse. Sleeper is always
+  kind and then never kind; Convert is the reverse.
+- Learner, SlowLearner and Myopic are Q-learners; Myopic only looks at the current round.
+- STFT is tit for tat that starts with a defection. Opportunist is kind unless it can take our
+  coin in one step.
+- Each crowd is 300 random players that we had not seen before.
+
 ## Do the two solvers agree?
 
 We put both in the model's own games and compare what they earn, what they expect and what
