@@ -4,3 +4,6 @@
 [submodule "third_party/loqa"]
 	path = third_party/loqa
 	url = https://github.com/MiladInk/loqa
+[submodule "third_party/advantage-alignment"]
+	path = third_party/advantage-alignment
+	url = https://github.com/jduquevan/advantage-alignment
