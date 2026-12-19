@@ -12,7 +12,7 @@ with x0 our act and x1 its own, as both were seen (0 kind, 1 unkind). So m is a 
 of the public history, the machine is the only hidden variable, and an opponent that
 "remembers what we did to it" is simply one whose memory moves with x0.
 
-Two families fill these tables. Neither names a strategy.
+Three families fill these tables. None names a strategy.
 
 **One reaction rule with unknown numbers** (``reaction_rules``). The memory is two
 feelings on a scale from -1 to 1:
@@ -33,6 +33,9 @@ Familiar players are settings of the numbers: ``named_rules``.
 The numbers are drawn once, from broad priors, with one assumption about people in it:
 reciprocity and learning are never negative. People may ignore us, but they do not reward
 harm.
+
+**Answer tables** (``answer_tables``). The memory is what just happened, and the chance of
+being kind in each such situation is unknown: how it answers, not who it is.
 
 **Random machines** (``random_machines``). Memory cells with random arrows and random
 chances of being kind. Nothing is assumed about how people react.
@@ -225,18 +228,34 @@ def reweighted(machines: Machines, prior: np.ndarray) -> Machines:
     return replace(machines, prior=prior / prior.sum())
 
 
-def memory_one_machines(n: int, seed: int) -> Machines:
-    """``n`` players that answer the last round with chances drawn uniformly from [0, 1]:
-    the random crowd of Weis et al. (2026). The memory is that round, or the start."""
+def answer_tables(n: int, seed: int, *, rounds: int = 1) -> Machines:
+    """``n`` players known only by how they answer: the next-move view of an opponent.
+
+    The memory is what both did in the last ``rounds`` rounds (fewer at the start), and
+    for each such situation the chance of being kind is drawn uniformly from [0, 1]. So a
+    belief over these players is a belief over "what will it do next, in each
+    situation", with no type and no reaction rule. With ``rounds=1`` they are the random
+    crowd of Weis et al. (2026).
+    """
     rng = np.random.default_rng(seed)
-    stay = np.broadcast_to(np.arange(5)[None, :, None], (n, 5, 2)).copy()
-    last = 1 + np.arange(4).reshape(2, 2)
-    kind = rng.random((n, 5))
+    before = [(4**i - 1) // 3 for i in range(rounds + 2)]  # situations with i rounds
+    cells = before[rounds + 1]
+    after = np.zeros((cells, 4), dtype=int)
+    for i in range(rounds + 1):
+        longer = 4 * np.arange(4**i)[:, None] + np.arange(4)  # latest round last
+        j = min(i + 1, rounds)
+        after[before[i] : before[i + 1]] = before[j] + longer % 4**j
+    kind = rng.random((n, cells))
     return Machines(
         prior=np.full(n, 1 / n),
         start=np.zeros(n, dtype=int),
         kind=kind,
-        after_us=stay,
-        after_them=np.broadcast_to(last, (n, 5, 2, 2)).copy(),
+        after_us=np.tile(np.arange(cells)[None, :, None], (n, 1, 2)),
+        after_them=np.tile(after.reshape(1, cells, 2, 2), (n, 1, 1, 1)),
         regard=kind,
     )
+
+
+def memory_one_machines(n: int, seed: int) -> Machines:
+    """``answer_tables`` of the last round."""
+    return answer_tables(n, seed)

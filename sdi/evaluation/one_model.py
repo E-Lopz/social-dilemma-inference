@@ -17,6 +17,7 @@ from sdi.inference.machine_planner import MachinePlanner, seen_from_outside
 from sdi.inference.machine_worlds import views
 from sdi.inference.machines import (
     Machines,
+    answer_tables,
     memory_one_machines,
     random_machines,
     reaction_rules,
@@ -43,6 +44,8 @@ def draw_machines(game: RoundGame, model: Mapping[str, Any]) -> Machines:
         return random_machines(n, seed, **family)
     if kind == "memory_one":
         return memory_one_machines(n, seed, **family)
+    if kind == "answer_tables":
+        return answer_tables(n, seed, **family)
     raise ValueError(f"unknown family {kind}")
 
 

@@ -9,6 +9,7 @@ import torch
 from sdi.inference.machine_planner import MachinePlanner
 from sdi.inference.machines import (
     Machines,
+    answer_tables,
     named_rules,
     random_machines,
     reaction_rules,
@@ -187,3 +188,24 @@ def test_coin_race_matches_played_games():
             robbed[over] = (now[0] == coin)[over]
         use = theirs & ~np.isnan(robbed)
         assert robbed[use].mean() == pytest.approx(said[use].mean(), abs=0.03)
+
+
+@pytest.mark.parametrize("rounds", [1, 2])
+def test_answer_tables_predict_like_one_belief_per_situation(rounds):
+    """Many drawn tables against exact Bayes: a grid over the chance of being kind in
+    each situation, which only the rounds played from that situation inform."""
+    game, rng = pd(0.1), np.random.default_rng(0)
+    p = planner(answer_tables(40_000, 1, rounds=rounds), game, hazard=0.0, depth=1)
+    grid = (np.arange(400) + 0.5) / 400
+    belief, seen = p.start(1), {}
+    history: tuple[int, ...] = ()
+    for _ in range(12):
+        row = seen.setdefault(history, np.ones_like(grid) / len(grid))
+        said = grid * game.executed[0, 0] + (1 - grid) * game.executed[1, 0]
+        chance = p.predict(belief)[0, 0, 0].item()
+        assert chance == pytest.approx(row @ said, abs=0.03)
+        x0, x1 = rng.integers(2), int(rng.random() > 0.8)
+        row = row * (said if x1 == 0 else 1 - said)
+        seen[history] = row / row.sum()
+        belief = p.update(belief, np.array([x0]), np.array([x1]))
+        history = (*history, 2 * int(x0) + x1)[-rounds:]
