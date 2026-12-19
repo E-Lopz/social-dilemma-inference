@@ -64,4 +64,4 @@ candidate, so several can run in parallel; `--report` then prints them together.
 `configs/one_model_evaluation.yaml` describes the robust test and the round-robin of
 `docs/one_model_report.md`; `scripts/evaluate_one_model.py` runs and reports them, one process per
 player. `solvers.py` asks whether the network and the exact agent predict, choose and earn the same
-(`scripts/compare_solvers.py`).
+(`scripts/compare_one_model.py`).
