@@ -83,9 +83,9 @@ class Recipe:
         hidden: width of the network.
     """
 
-    iterations: int = 400
+    iterations: int = 800
     batch: int = 1024
-    plan_batch: int = 256
+    plan_batch: int = 128
     steps: int = 64
     updates: int = 16
     replay: int = 4

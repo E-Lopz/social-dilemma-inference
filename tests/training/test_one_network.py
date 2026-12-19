@@ -33,14 +33,14 @@ def test_read_one_is_read():
 
 
 def test_targets_with_one_opponent_are_the_bellman_backup():
-    """Against one opponent whose next act the network gets wrong or right, the target is
-    the backup written out by hand."""
+    """Against one opponent whose next act the network gets wrong or right, the target after
+    the last observation, from which no sampled game goes on, is the backup by hand."""
     world, _ = tiny(["TFT"])
     net = OneNetwork(5, 2, 16)
     obs = torch.tensor([[0, 1, 4, 2]])
     played = torch.zeros(1, 3, dtype=torch.long)
     y = targets(world, net, obs, played, torch.ones(1, 3), alpha=0.2)
-    z, memory = net.read(world.views[obs[:, :3]])
+    z, memory = net.read(world.views[obs])
     answer = net.next(z[:, -1]).softmax(-1)[0]
     by_act = torch.zeros(2)
     for x0 in (0, 1):
@@ -50,7 +50,7 @@ def test_targets_with_one_opponent_are_the_bellman_backup():
             pi = net.act(read).softmax(-1)
             v = (pi * (net.values(read) - 0.2 * (2 * pi).log())).sum()
             by_act[x0] += (answer[x1] * (paid + world.gamma * v)).item()
-    torch.testing.assert_close(y[0, 2], world.errors @ by_act, atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(y[0, 3], world.errors @ by_act, atol=1e-5, rtol=1e-5)
 
 
 def test_the_network_learns_the_exact_agent():
