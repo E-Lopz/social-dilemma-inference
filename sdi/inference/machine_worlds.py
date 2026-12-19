@@ -33,9 +33,13 @@ from sdi.inference.round_game import RoundGame, kind_actions
 
 def views(env: Env) -> np.ndarray:
     """``views[obs]``: what the network sees for each observation. Matrix games: one-hot.
-    The Coin Game: the board from our own cell (``egocentric``)."""
+    The Coin Game: the board from our own cell (``egocentric``) and, one-hot, who took the
+    last coin of each colour. That is what the round was: without it the network first has
+    to learn to read robberies from two boards in a row."""
     if isinstance(env, CoinGame):
-        return egocentric(env, np.arange(env.n_states))
+        obs = np.arange(env.n_states)
+        who, *takers = np.eye(3, dtype=np.float32), *env.unpack(obs)[4:]
+        return np.concatenate([egocentric(env, obs), *(who[t] for t in takers)], 1)
     return np.eye(1 + env.n_actions**2, dtype=np.float32)
 
 
@@ -56,16 +60,19 @@ class World(Protocol):
     views: Tensor
     errors: Tensor
 
-    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor, Tensor]:
-        """The rules of the game, if the executed actions are x0 (ours) and x1: every
-        observation that can come next ``[n, c]``, its chance ``[n, c]``, and our payoff
-        ``[n]``."""
+    def ahead(
+        self, obs: Tensor, x0: Tensor, x1: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        """The rules of the game, if the executed actions are ``x0[n]`` (ours) and
+        ``x1[n]``: every observation that can come next ``[n, c]``, its chance ``[n, c]``,
+        and our payoff ``[n]``."""
         ...
 
     def reset(self, batch: int) -> Tensor: ...
 
-    def suggest(self) -> Tensor:
-        """What the machine in our seat would do now. Ask at most once per step."""
+    def suggest(self) -> tuple[Tensor, Tensor]:
+        """What the machine in our seat does now, and its chances ``[game, action]``.
+        Ask at most once per step."""
         ...
 
     def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
@@ -146,18 +153,21 @@ class RoundWorld:
             noise_kernel(2, self.error), dtype=torch.float32, device=device
         )
 
-    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor, Tensor]:
-        paid = self.ours[self.action[x0], self.action[x1]].expand(len(obs))
-        then = torch.full_like(obs, 1 + 2 * x0 + x1)[:, None]
-        return then, torch.ones_like(paid)[:, None], paid
+    def ahead(
+        self, obs: Tensor, x0: Tensor, x1: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        paid = self.ours[self.action[x0], self.action[x1]]
+        return (1 + 2 * x0 + x1)[:, None], torch.ones_like(paid)[:, None], paid
 
     def reset(self, batch: int) -> Tensor:
         self.them.reset(batch)
         self.us.reset(batch)
         return torch.zeros_like(self.them.k)
 
-    def suggest(self) -> Tensor:
-        return self.action[self.us.choose()]
+    def suggest(self) -> tuple[Tensor, Tensor]:
+        kind = self.us.kind[self.us.k, self.us.m]
+        chance = torch.stack([kind, 1 - kind], -1)[:, self.action]
+        return self.action[self.us.choose()], chance
 
     def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         ours = self.action[actions]  # with two actions the map is its own inverse
@@ -204,10 +214,22 @@ class BoardWorld:
             noise_kernel(env.n_actions, noise), dtype=torch.float32, device=device
         )
 
-    def _pack(self, me: Tensor, other: Tensor, coin: Tensor, owner: Tensor) -> Tensor:
-        """``CoinGame.pack`` with nobody as the last takers."""
+    def _pack(
+        self, me: Tensor, other: Tensor, coin: Tensor, owner: Tensor, last: Tensor
+    ) -> Tensor:
+        """``CoinGame.pack``, with ``last = 3 taker0 + taker1``."""
         cells = self.env.n_cells
-        return (((me * cells + other) * cells + coin) * 2 + owner) * 9
+        return (((me * cells + other) * cells + coin) * 2 + owner) * 9 + last
+
+    def _last(
+        self, p0: Tensor, p1: Tensor, coin: Tensor, owner: Tensor, last: Tensor
+    ) -> Tensor:
+        """The last takers after both moved: 1 is us, 2 the other. A coin that its owner
+        and the other reach together counts as robbed, as in ``CoinGame``."""
+        ours = 3 * (1 + (p1 == coin).long()) + last % 3
+        theirs = 3 * (last // 3) + 2 - (p0 == coin).long()
+        now = torch.where(owner == 0, ours, theirs)
+        return torch.where((p0 == coin) | (p1 == coin), now, last)
 
     def _taken(
         self, p0: Tensor, p1: Tensor, coin: Tensor, owner: Tensor
@@ -217,23 +239,28 @@ class BoardWorld:
         robbed = (owner == 0) & they
         return we | they, we.float() - self.env.penalty * robbed.float()
 
-    def ahead(self, obs: Tensor, x0: int, x1: int) -> tuple[Tensor, Tensor, Tensor]:
+    def ahead(
+        self, obs: Tensor, x0: Tensor, x1: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor]:
         """A coin that is taken comes back on any free cell, each with the same chance."""
         cells, x = self.env.n_cells, obs // 9
-        owner, coin = x % 2, x // 2 % cells
+        owner, coin, last = x % 2, x // 2 % cells, obs % 9
         p1, p0 = x // (2 * cells) % cells, x // (2 * cells**2)
         p0, p1 = self.lands[p0, x0], self.lands[p1, x1]
         over, reward = self._taken(p0, p1, coin, owner)
         free = self._free(p0, p1).float()
         stays = torch.nn.functional.one_hot(coin, cells).float()
         chance = torch.where(over[:, None], free / free.sum(-1, keepdim=True), stays)
+        last = self._last(p0, p1, coin, owner, last)
         owner = torch.where(over, 1 - owner, owner)
         anywhere = torch.arange(cells, device=self.device)
-        then = self._pack(p0[:, None], p1[:, None], anywhere, owner[:, None])
+        then = self._pack(
+            p0[:, None], p1[:, None], anywhere, owner[:, None], last[:, None]
+        )
         return then, chance, reward
 
     def _observation(self) -> Tensor:
-        return self._pack(self.p0, self.p1, self.coin, self.owner)
+        return self._pack(self.p0, self.p1, self.coin, self.owner, self.last)
 
     def _free(self, p0: Tensor, p1: Tensor) -> Tensor:
         cells = torch.arange(self.env.n_cells, device=self.device)
@@ -256,24 +283,26 @@ class BoardWorld:
         self.us.reset(batch)
         self.p0, self.p1 = (u[0] * cells).long(), (u[1] * cells).long()
         self.owner = (u[2] < 0.5).long()
-        self.coin = self._new_coin()
+        self.coin, self.last = self._new_coin(), torch.zeros_like(self.owner)
         self.act, self.our_act = self.them.choose(), self.us.choose()
         self.x0 = torch.zeros_like(self.act)  # what each side last did, as seen
         self.x1 = torch.zeros_like(self.act)
         return self._observation()
 
-    def _walk(self, act: Tensor, seen: Tensor) -> Tensor:
-        return torch.multinomial(
-            self.walks[act, seen], 1, generator=self.them.generator
-        )[:, 0]
+    def _walk(self, act: Tensor, seen: Tensor) -> tuple[Tensor, Tensor]:
+        chance = self.walks[act, seen]
+        moves = torch.multinomial(chance, 1, generator=self.them.generator)[:, 0]
+        return moves, chance
 
-    def suggest(self) -> Tensor:
+    def suggest(self) -> tuple[Tensor, Tensor]:
         return self._walk(self.our_act, self._observation())
 
     def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
-        seen = self._pack(self.p1, self.p0, self.coin, 1 - self.owner)
-        moves, theirs = self._slip(actions), self._slip(self._walk(self.act, seen))
+        nobody = torch.zeros_like(self.last)  # the two behaviours do not look at it
+        seen = self._pack(self.p1, self.p0, self.coin, 1 - self.owner, nobody)
+        moves, theirs = self._slip(actions), self._slip(self._walk(self.act, seen)[0])
         self.p0, self.p1 = self.lands[self.p0, moves], self.lands[self.p1, theirs]
+        self.last = self._last(self.p0, self.p1, self.coin, self.owner, self.last)
         over, reward = self._taken(self.p0, self.p1, self.coin, self.owner)
         we, they, ours = self.p0 == self.coin, self.p1 == self.coin, self.owner == 0
 

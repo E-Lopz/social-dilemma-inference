@@ -63,13 +63,22 @@ def test_ahead_gives_the_step_that_then_happens(settings):
         for a in range(env.n_actions):
             for b in range(env.n_actions):
                 at = (ours == a) & (theirs == b)
-                then, chance, paid = world.ahead(obs[at], a, b)
+                then, chance, paid = world.ahead(obs[at], ours[at], theirs[at])
                 torch.testing.assert_close(paid.float(), reward[at].float())
                 torch.testing.assert_close(chance.sum(-1), torch.ones(len(then)))
-                # the board leaves out who took the last coins, and so does the world
                 said = (then == nxt[at][:, None]) & (chance > 0)
                 assert (said.sum(-1) == 1).all()
         obs = nxt
+
+
+def test_the_coin_game_ahead_is_the_envs_own_table():
+    env, _, world = build(COIN)
+    table = env.tables
+    s, a, b = np.indices((env.n_states, env.n_actions, env.n_actions)).reshape(3, -1)
+    then, chance, paid = world.ahead(*map(torch.as_tensor, (s, a, b)))
+    np.testing.assert_array_equal(then.numpy(), table.next_states[s, a, b])
+    np.testing.assert_allclose(chance.numpy(), table.next_probs[s, a, b], atol=1e-6)
+    np.testing.assert_allclose(paid.numpy(), table.rewards[s, a, b, 0], atol=1e-6)
 
 
 def test_the_hazard_brings_new_opponents_with_a_clean_memory():
@@ -102,7 +111,7 @@ def test_a_guest_in_our_seat_plays_like_the_crowd(settings):
     agents = [CrowdAgent(env, machines), CrowdAgent(env, machines)]
     played = play(env, agents, 3000, np.random.default_rng(0)).rewards[:, :, 0]
     world.reset(3000)
-    ours = [world.step(world.suggest())[1] for _ in range(env.n_rounds)]
+    ours = [world.step(world.suggest()[0])[1] for _ in range(env.n_rounds)]
     ours = torch.stack(ours, 1).numpy().mean(1)
     error = np.hypot(ours.std(), played.mean(1).std()) / np.sqrt(3000)
     assert abs(ours.mean() - played.mean()) < 4 * error

@@ -38,17 +38,17 @@ def test_targets_with_one_opponent_are_the_bellman_backup():
     world, _ = tiny(["TFT"])
     net = OneNetwork(5, 2, 16)
     obs = torch.tensor([[0, 1, 4, 2]])
-    y = targets(world, net, obs, alpha=0.2, lam=0.0)
+    played = torch.zeros(1, 3, dtype=torch.long)
+    y = targets(world, net, obs, played, torch.ones(1, 3), alpha=0.2)
     z, memory = net.read(world.views[obs[:, :3]])
     answer = net.next(z[:, -1]).softmax(-1)[0]
     by_act = torch.zeros(2)
     for x0 in (0, 1):
         for x1 in (0, 1):
-            then, _, paid = world.ahead(torch.tensor([4]), x0, x1)
-            q = net.read(world.views[then], memory)[0][:, 0]
-            v = 0.2 * (net.values(q) / 0.2).logsumexp(-1) - 0.2 * torch.log(
-                torch.tensor(2.0)
-            )
+            then, _, paid = world.ahead(*torch.tensor([[4], [x0], [x1]]))
+            read = net.read(world.views[then], memory)[0][:, 0]
+            pi = net.act(read).softmax(-1)
+            v = (pi * (net.values(read) - 0.2 * (2 * pi).log())).sum()
             by_act[x0] += (answer[x1] * (paid + world.gamma * v)).item()
     torch.testing.assert_close(y[0, 2], world.errors @ by_act, atol=1e-5, rtol=1e-5)
 
@@ -58,15 +58,15 @@ def test_the_network_learns_the_exact_agent():
     network predicts and plays as the exact agent does."""
     world, exact = tiny(["AllD", "TFT"])
     recipe = Recipe(
-        iterations=200, batch=128, steps=16, updates=4, lr=3e-3, follow=0.1, hidden=32
+        iterations=400, batch=128, steps=16, updates=4, lr=3e-3, follow=0.1, hidden=32
     )
     net = train(world, recipe, alpha=0.2, seed=0)
     rounds = [(0, 0), (1, 0), (0, 1), (0, 0)]
     belief, memory, obs = exact.start(1), None, 0
     for x0, x1 in rounds:
         with torch.no_grad():
-            q, log_next, memory = net(world.views[torch.tensor([[obs]])], memory)
-        policy = (q[0, 0] / 0.2).softmax(-1)
+            log_pi, log_next, memory = net(world.views[torch.tensor([[obs]])], memory)
+        policy = log_pi[0, 0].exp()
         want = torch.as_tensor(exact.policy(belief)[0], dtype=torch.float32)
         torch.testing.assert_close(policy, want, atol=0.15, rtol=0)
         said = exact.predict(belief)[0, 0]

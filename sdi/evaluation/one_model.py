@@ -115,6 +115,6 @@ def one_network_player(
     its game. It is the one for the env's error rate, at least 0.025, unless
     ``trained_at`` says another."""
     noise = max(env.noise, 0.025) if trained_at is None else trained_at
-    network, settings = load(REPO / run / f"noise{noise:g}" / f"seed{seed}.pt")
+    network, _ = load(REPO / run / f"noise{noise:g}" / f"seed{seed}.pt")
     seen = torch.as_tensor(views(env))
-    return Player(name, lambda: OneNetworkAgent(network, seen, settings["alpha"]))
+    return Player(name, lambda: OneNetworkAgent(network, seen))

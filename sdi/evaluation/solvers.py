@@ -56,11 +56,9 @@ def compare_solvers(
 
     def watch(obs: np.ndarray, rng: np.random.Generator) -> None:
         network.act(obs, rng)
-        rows.append((exact.predict(), np.exp(network.log_next), network.q.copy()))
+        rows.append((exact.predict(), np.exp(network.log_next)))
         if hasattr(exact, "chance_kind"):
-            kind = (network.q / network.alpha)[:, exact.action]
-            odds = np.clip(kind[:, 1] - kind[:, 0], -500, 500)
-            chance = 1 / (1 + np.exp(odds))
+            chance = network.policy[:, exact.action[0]]
             q = exact.q.cpu().numpy()
             chosen = chance * q[:, 0] + (1 - chance) * q[:, 1]
             decisions.append((exact.chance_kind, chance, q.max(1) - chosen))

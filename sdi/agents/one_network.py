@@ -3,9 +3,10 @@
 ``machine_planner.MachinePlanner`` keeps a belief over every opponent and looks ahead on a
 tree. Both need the list of opponents and a small set of acts. Here a GRU reads what we
 see, one observation at a time, and its state z_t stands for both the belief and the
-memories. Two heads read it:
+memories. Three heads read it:
 
     q(z)[a]      soft value of each of our actions              (the plan)
+    act(z)[a]    log-chance of each of our actions              (the policy, what it plays)
     next(z)[x]   log-chance of the opponent's next action       (the belief, as far as it
                                                                  shows in what it does)
 
@@ -20,8 +21,10 @@ import torch
 from torch import Tensor, nn
 
 
-def _head(width: int, out: int) -> nn.Sequential:
-    return nn.Sequential(nn.Linear(width, width), nn.ReLU(), nn.Linear(width, out))
+def _head(hidden: int, out: int) -> nn.Sequential:
+    return nn.Sequential(
+        nn.Linear(2 * hidden, hidden), nn.ReLU(), nn.Linear(hidden, out)
+    )
 
 
 class OneNetwork(nn.Module):
@@ -34,7 +37,9 @@ class OneNetwork(nn.Module):
 
     Args:
         step_unit: the payoff range of the game.
-        game_unit: the same over a whole game, ``step_unit / (1 - gamma)``.
+        game_unit: for the level. Levels range over ``step_unit / (1 - gamma)``, but one
+            training step then shakes them by more than actions differ, so we use
+            ``step_unit / sqrt(1 - gamma)``.
     """
 
     def __init__(
@@ -59,8 +64,8 @@ class OneNetwork(nn.Module):
             nn.Linear(n_inputs, hidden), nn.ReLU(), nn.Linear(hidden, hidden), nn.ReLU()
         )
         self.gru = nn.GRU(hidden, hidden, batch_first=True)
-        self.level, self.edge = _head(2 * hidden, 1), _head(2 * hidden, n_actions)
-        self.next = _head(2 * hidden, n_actions)
+        self.level, self.edge = _head(hidden, 1), _head(hidden, n_actions)
+        self.next, self.act = _head(hidden, n_actions), _head(hidden, n_actions)
 
     def read(self, inputs: Tensor, memory: Tensor | None = None):
         """What the heads read after each of ``inputs[game, step]``: the memory next to
@@ -85,13 +90,11 @@ class OneNetwork(nn.Module):
     def forward(
         self, inputs: Tensor, memory: Tensor | None = None
     ) -> tuple[Tensor, Tensor, Tensor]:
-        """Read ``inputs[game, step]`` after ``memory``.
-
-        Returns:
-            ``q[game, step, a]``, ``log p[game, step, x]`` and the new memory.
-        """
+        """Read ``inputs[game, step]`` after ``memory``: ``log pi[game, step, a]``,
+        ``log p[game, step, x]`` and the new memory."""
         read, memory = self.read(inputs, memory)
-        return self.values(read), self.next(read).log_softmax(-1), memory
+        policy, answer = self.act(read), self.next(read)
+        return policy.log_softmax(-1), answer.log_softmax(-1), memory
 
 
 def save(network: OneNetwork, path: Path, **settings) -> None:
@@ -114,21 +117,20 @@ class OneNetworkAgent:
 
     Args:
         views: ``views[obs]``, the network's input for every observation of the env.
-        alpha: temperature, the one it was trained with.
     """
 
-    def __init__(self, network: OneNetwork, views: Tensor, alpha: float) -> None:
-        self.network, self.views, self.alpha = network, views, alpha
+    def __init__(self, network: OneNetwork, views: Tensor) -> None:
+        self.network, self.views = network, views
 
     def reset(self, batch_size: int) -> None:
         self.memory = None
-        self.q = self.log_next = None  # of the last step, for the comparisons
+        self.policy = self.log_next = None  # of the last step, for the comparisons
 
     def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         inputs = self.views[torch.as_tensor(obs)]
         with torch.no_grad():
-            q, log_next, self.memory = self.network(inputs[:, None], self.memory)
-        self.q, self.log_next = q[:, 0].numpy(), log_next[:, 0].numpy()
-        policy = (q[:, 0].double() / self.alpha).softmax(-1).numpy()
-        draws = rng.random((len(policy), 1))
-        return (draws > policy.cumsum(axis=1)[:, :-1]).sum(axis=1)
+            log_pi, log_next, self.memory = self.network(inputs[:, None], self.memory)
+        self.log_next = log_next[:, 0].numpy()
+        self.policy = log_pi[:, 0].double().softmax(-1).numpy()
+        draws = rng.random((len(obs), 1))
+        return (draws > self.policy.cumsum(axis=1)[:, :-1]).sum(axis=1)
