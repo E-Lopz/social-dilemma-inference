@@ -42,6 +42,8 @@ class BeliefQNetwork(nn.Module):
         memory: ``"gru"``, or ``"none"`` for a network that sees the current state and
             round only. In the matrix games that is a memory-1 policy: the ablation
             that shows what remembering buys.
+        n_moves: how many moves the opponent has, for a third output that predicts its
+            next one (``next_move``). 0 leaves it out.
     """
 
     def __init__(
@@ -53,6 +55,7 @@ class BeliefQNetwork(nn.Module):
         *,
         hidden: int = 64,
         memory: str = "gru",
+        n_moves: int = 0,
     ) -> None:
         super().__init__()
         if memory not in MEMORIES:
@@ -64,6 +67,7 @@ class BeliefQNetwork(nn.Module):
             n_rounds=n_rounds,
             hidden=hidden,
             memory=memory,
+            n_moves=n_moves,
         )
         self.n_rounds, self.memory = n_rounds, memory
         self.embed = nn.Sequential(nn.Linear(n_inputs + 1, hidden), nn.ReLU())
@@ -74,6 +78,29 @@ class BeliefQNetwork(nn.Module):
         self.q = nn.Sequential(
             nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, n_actions)
         )
+        self.move = None
+        if n_moves > 0:
+            self.move = nn.Sequential(
+                nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, n_moves)
+            )
+
+    def read(
+        self, inputs: Tensor, first_round: int = 0, memory: Tensor | None = None
+    ) -> tuple[Tensor, Tensor | None]:
+        """What the network remembers after each observation, ``z[b, l]``, which every
+        output reads, and the new memory. Arguments as ``forward``."""
+        rounds = first_round + torch.arange(inputs.shape[1], device=inputs.device)
+        when = (rounds / self.n_rounds).expand(len(inputs), -1)[..., None]
+        z = self.embed(torch.cat([inputs, when], dim=-1))
+        if self.gru is not None:
+            z, memory = self.gru(z, memory)
+        return z, memory
+
+    def next_move(self, z: Tensor) -> Tensor:
+        """``log p(x | h)[b, l, x]``: the opponent's next executed move, from ``read``."""
+        if self.move is None:
+            raise ValueError("this network has no next-move output (n_moves = 0)")
+        return self.move(z).log_softmax(dim=-1)
 
     def forward(
         self, inputs: Tensor, first_round: int = 0, memory: Tensor | None = None
@@ -88,12 +115,7 @@ class BeliefQNetwork(nn.Module):
         Returns:
             ``log b[b, l, k]`` (normalised), ``Q[b, l, a]`` and the new memory.
         """
-        rounds = first_round + torch.arange(inputs.shape[1], device=inputs.device)
-        when = (rounds / self.n_rounds).expand(len(inputs), -1)[..., None]
-        x = torch.cat([inputs, when], dim=-1)
-        z = self.embed(x)
-        if self.gru is not None:
-            z, memory = self.gru(z, memory)
+        z, memory = self.read(inputs, first_round, memory)
         return self.belief(z).log_softmax(dim=-1), self.q(z), memory
 
 

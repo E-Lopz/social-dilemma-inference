@@ -304,6 +304,14 @@ class Planner:
         """``b[game, k]``."""
         return np.exp(self._split(memory)[1])
 
+    def said(self, memory: np.ndarray, state: np.ndarray) -> np.ndarray:
+        """``p(x | state, m_k, k)``, shape (game, k, x): each type's next move."""
+        memories = self._split(memory)[2]
+        return np.stack(
+            [k.predict(m, state) for k, m in zip(self.types, memories, strict=True)],
+            axis=1,
+        )
+
     def update(
         self, memory: np.ndarray, state: np.ndarray, next_state: np.ndarray
     ) -> np.ndarray:

@@ -124,6 +124,22 @@ Two more parts of the filter:
   learns, so it plans to shape it. `learners` in `history_planner_player` adds them to the
   prior; player kind `learner` plays one as an opponent. Results: `docs/learning_opponents.md`.
 
+## One model, two solvers
+
+`shared_model.py` reads `configs/shared_model.yaml`: who the opponent may be, how likely, how
+often it changes, and whose payoff we count. Both agents are built from it, in every game.
+
+- **`SharedModel.agent(env)` is the exact agent**, the `Planner` above.
+- **`SharedModel.world(env)` is the practice games of the learned agent**, sampled from that
+  same `Planner`: `type_world.py` for matrix games, `behaviour_world.py` for the Coin Game.
+
+Why one file: exact inference can only check a network that was asked the same question. With
+two descriptions, a difference in score could be bad learning or just another goal.
+`board_world.py` draws partners from a separate list instead, so it has no exact agent.
+
+    uv run python scripts/compare_solvers.py --config configs/learned_shared.yaml \
+        --game prisoners_dilemma --noise 0.025 --player exact --seed 0 --against 0
+
 ## Soft Bellman backup
 
 `soft_bellman.py` computes, for a fixed opponent, our policy by a backward pass over the

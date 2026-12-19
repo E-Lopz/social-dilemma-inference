@@ -1,6 +1,10 @@
 """The learned filter and planner: its targets, its sampler, and exact before approximate."""
 
+import copy
+from dataclasses import replace
+
 import numpy as np
+import pytest
 import torch
 
 from sdi.agents import ALLC, ALLD
@@ -14,6 +18,8 @@ from sdi.inference.type_world import TypeWorld
 from sdi.training.learned_planner import (
     LearnedPlannerConfig,
     filter_error,
+    losses,
+    move_error,
     q_targets,
     sample_games,
     soft_value,
@@ -262,3 +268,86 @@ def test_the_egocentric_view_does_not_depend_on_where_we_stand():
     view = egocentric(game, np.array([here, there]))
     assert view.shape == (2, 27) and np.array_equal(view[0], view[1])
     assert view[0].sum() == 2 and view[0, 9:18].sum() == 0  # the coin is the other's
+
+
+def test_the_value_loss_in_alphas_does_not_depend_on_the_payoffs_scale():
+    """Payoffs and alpha ten times smaller are the same problem: same loss."""
+    world = TypeWorld(planner(4))
+    base = LearnedPlannerConfig(
+        iterations=1, batch_size=16, hidden=8, alpha=0.5, value_unit="alpha"
+    )
+    network, _ = train(world, base, seed=0)
+    games = sample_games(
+        world, network, 64, np.random.default_rng(0), alpha=0.5, epsilon=0.1
+    )
+    small = copy.deepcopy(network)
+    with torch.no_grad():
+        small.q[-1].weight /= 10
+        small.q[-1].bias /= 10
+    less = type(games)(**{**games.__dict__, "goal": games.goal / 10})
+    tenth = replace(base, alpha=0.05)
+    _, _, one = losses(network, network, games, base)
+    _, _, two = losses(small, small, less, tenth)
+    _, _, plain = losses(small, small, less, replace(tenth, value_unit="payoff"))
+    assert torch.allclose(one, two, rtol=1e-4)
+    assert torch.allclose(plain, two * 0.05**2, rtol=1e-4)
+
+
+def foreseeing_worlds():
+    from pathlib import Path
+
+    from sdi.envs import CoinGame
+    from sdi.inference.shared_model import SharedModel
+
+    path = Path(__file__).resolve().parents[2] / "configs" / "shared_model.yaml"
+    coin = CoinGame(3, 3, n_rounds=12, penalty=2, noise=0.1)
+    return [
+        TypeWorld(planner(12, hazard=0.05)),
+        SharedModel.load(path).world(coin),
+        board_world(0.05),
+    ]
+
+
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_the_exact_prediction_of_the_next_move_is_calibrated(which):
+    """The move is drawn by the sampler from the hidden type, not from the prediction. So
+    a move foreseen with probability p must come a share p of the time."""
+    world = foreseeing_worlds()[which]
+    games = sample_games(
+        world, None, 8000, np.random.default_rng(0), alpha=0.1, epsilon=0
+    )
+    foreseen, theirs = games.foreseen.numpy(), games.theirs.numpy()
+    assert np.allclose(foreseen.sum(axis=-1), 1, atol=1e-5)
+    for x in range(world.env.n_actions):
+        p, came = foreseen[..., x], theirs == x
+        for low in (0.0, 0.2, 0.4, 0.6, 0.8):
+            inside = (p >= low) & (p < low + 0.2001)
+            if inside.sum() > 2000:
+                assert abs(p[inside].mean() - came[inside].mean()) < 0.02
+
+
+def test_the_move_output_learns_the_exact_prediction_without_the_label():
+    """Exact before approximate: trained on seen moves only, it comes close to what Bayes'
+    rule over the types predicts, and the belief output stays untrained."""
+    world = TypeWorld(planner(6))
+    config = LearnedPlannerConfig(
+        alpha=0.5, epsilon=0.3, iterations=120, batch_size=512, updates=4, replay=2,
+        hidden=32, lr=3e-3, target_every=20, filter_weight=0.0, move_weight=1.0,
+    )  # fmt: skip
+    network, log = train(world, config, seed=0, log_every=40)
+    games = sample_games(
+        world, network, 2000, np.random.default_rng(1), alpha=0.5, epsilon=0
+    )
+    assert move_error(network, games).mean() < 0.01
+    assert log[-1]["filter_kl"] > 0.3
+
+
+def test_a_network_with_the_move_output_survives_saving(tmp_path):
+    from sdi.agents.learned_planner import load, save
+
+    config = LearnedPlannerConfig(iterations=1, batch_size=8, hidden=8, move_weight=1.0)
+    network, _ = train(TypeWorld(planner(3)), config, seed=0)
+    save(network, tmp_path / "model.pt", alpha=0.1)
+    again, _ = load(tmp_path / "model.pt")
+    z = torch.randn(2, 3, 8)
+    assert torch.equal(network.next_move(z), again.next_move(z))

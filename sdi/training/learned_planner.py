@@ -16,6 +16,15 @@ forward KL, so no ELBO is needed; that is possible because we can sample (k, h) 
 The expectation is over the histories the training games visit, so the filter is only
 trained where the behaviour policy goes.
 
+**The same without the label.** A real opponent does not tell its type, but everybody sees
+its moves. The move head m(x | h_t) is trained on the opponent's next executed move x_t,
+
+    L_move = E[ -log m(x_t | h_t) ],    smallest at  p(x | h_t) = sum_k b_t(k) p(x | h_t, k),
+
+the filter's own prediction. So it needs the belief only as far as types would act
+differently next: two types that play the same from here on are not told apart, and need
+not be.
+
 **Backward message, the planner.** The exact backup (``history_planner.plan``) is
 
     Q(h, a) = E[ r + gamma V(h') | h, a ],    V(h) = alpha log mean_a exp(Q(h, a) / alpha),
@@ -70,6 +79,8 @@ class World(Protocol):
     n_types: int
     n_inputs: int
     kind: np.ndarray
+    theirs: np.ndarray
+    foreseen: np.ndarray
 
     def reset(self, batch_size: int, rng: np.random.Generator) -> np.ndarray: ...
 
@@ -96,6 +107,13 @@ class LearnedPlannerConfig:
             games. They show the network what happens off its own path.
         filter_weight: weight of the filter loss. 0 leaves the belief head untrained
             and the GRU to the Q loss alone.
+        move_weight: weight of the loss on the opponent's next move. 0 leaves the output
+            out of the network.
+        value_unit: unit of the Q loss. ``"alpha"`` measures values in temperatures,
+            ((Q - y) / alpha)^2: a difference of one alpha in Q changes the odds of two
+            moves by a factor e, whatever the game pays. So one ``q_weight`` does for
+            every game. ``"payoff"`` is the plain squared error, whose size follows the
+            game's payoffs.
         q_weight: weight of the Q loss. 0 trains the filter only, on uniform play.
         iterations, batch_size: rounds of sampling, and games sampled in each.
         updates: gradient steps per round of sampling, each on ``batch_size`` games
@@ -115,7 +133,9 @@ class LearnedPlannerConfig:
     targets: str = "tree"
     epsilon: float = 0.1
     filter_weight: float = 1.0
+    move_weight: float = 0.0
     q_weight: float = 1.0
+    value_unit: str = "payoff"
     iterations: int = 3000
     batch_size: int = 256
     updates: int = 1
@@ -124,6 +144,12 @@ class LearnedPlannerConfig:
     target_every: int = 25
     hidden: int = 64
     memory: str = "gru"
+
+    def __post_init__(self) -> None:
+        if self.value_unit not in ("payoff", "alpha"):
+            raise ValueError(
+                f"value_unit must be payoff or alpha, got {self.value_unit}"
+            )
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -142,6 +168,8 @@ class Games:
         kinds: the true type in round t, (B, T).
         exact: the exact belief before round t, (B, T, K).
         log_belief: the network's belief before round t, (B, T, K).
+        theirs: the opponent's executed move in round t, (B, T).
+        foreseen: the exact prediction of it before round t, (B, T, X).
     """
 
     inputs: Tensor
@@ -152,6 +180,8 @@ class Games:
     kinds: Tensor
     exact: Tensor
     log_belief: Tensor
+    theirs: Tensor
+    foreseen: Tensor
 
 
 def sample_games(
@@ -204,10 +234,11 @@ def sample_games(
         actions = np.where(explored, rng.integers(n_actions, size=batch_size), actions)
         before = world.encode(state)
         state, goal, own = world.step(actions)
-        rows.append((before, actions, explored, goal, own, kinds, exact, log_belief))
+        row = (before, actions, explored, goal, own, kinds, exact, log_belief)
+        rows.append((*row, world.theirs, world.foreseen))
     cols = [np.stack(c, axis=1) for c in zip(*rows, strict=True)]
     kinds = [torch.float32, None, None, torch.float32, torch.float32, None]
-    kinds += [torch.float32, torch.float32]
+    kinds += [torch.float32, torch.float32, None, torch.float32]
     return Games(
         *(
             torch.as_tensor(c, dtype=d, device=device)
@@ -263,9 +294,15 @@ def losses(
     target: BeliefQNetwork,
     games: Games,
     config: LearnedPlannerConfig,
-) -> tuple[Tensor, Tensor]:
-    """The filter loss and the Q loss on a batch of games (module docstring)."""
-    log_belief, q, _ = network(games.inputs)
+) -> tuple[Tensor, Tensor, Tensor]:
+    """The filter, next-move and Q losses on a batch of games (module docstring). The
+    next-move loss is 0 for a network without that output."""
+    z, _ = network.read(games.inputs)
+    log_belief, q = network.belief(z).log_softmax(dim=-1), network.q(z)
+    move_loss = torch.zeros((), device=q.device)
+    if network.move is not None:
+        log_move = network.next_move(z)
+        move_loss = -log_move.gather(-1, games.theirs[..., None]).mean()
     filter_loss = -log_belief.gather(-1, games.kinds[..., None]).mean()
     with torch.no_grad():
         _, q_target, _ = target(games.inputs)
@@ -280,7 +317,10 @@ def losses(
             targets=config.targets,
         )
     q_taken = q.gather(-1, games.actions[..., None])[..., 0]
-    return filter_loss, ((q_taken - y) ** 2).mean()
+    error = (q_taken - y) ** 2
+    if config.value_unit == "alpha":
+        error = error / config.alpha**2
+    return filter_loss, move_loss, error.mean()
 
 
 def filter_error(games: Games) -> Tensor:
@@ -288,6 +328,15 @@ def filter_error(games: Games) -> Tensor:
     exact = games.exact.double()
     log_exact = torch.log(exact.clamp_min(1e-300))
     return (exact * (log_exact - games.log_belief.double())).sum(dim=-1)
+
+
+def move_error(network: BeliefQNetwork, games: Games) -> Tensor:
+    """``KL(exact prediction || network's)`` of the opponent's next move, in nats, for
+    every game and round, shape (B, T)."""
+    with torch.no_grad():
+        log_move = network.next_move(network.read(games.inputs)[0]).double()
+    exact = games.foreseen.double()
+    return (exact * (exact.clamp_min(1e-300).log() - log_move)).sum(dim=-1)
 
 
 def train(
@@ -317,6 +366,7 @@ def train(
         env.n_rounds,
         hidden=config.hidden,
         memory=config.memory,
+        n_moves=env.n_actions if config.move_weight > 0 else 0,
     )
     target = BeliefQNetwork(
         world.n_inputs,
@@ -325,6 +375,7 @@ def train(
         env.n_rounds,
         hidden=config.hidden,
         memory=config.memory,
+        n_moves=env.n_actions if config.move_weight > 0 else 0,
     )
     network, target = network.to(device), target.to(device)
     target.load_state_dict(network.state_dict())
@@ -354,8 +405,10 @@ def train(
                         for f in Games.__dataclass_fields__
                     )
                 )
-            filter_loss, q_loss = losses(network, target, batch, config)
+            filter_loss, move_loss, q_loss = losses(network, target, batch, config)
             loss = config.filter_weight * filter_loss + config.q_weight * q_loss
+            if config.move_weight > 0:
+                loss = loss + config.move_weight * move_loss
             optimiser.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(network.parameters(), 10.0)
@@ -372,6 +425,7 @@ def train(
                     "step": step + 1,
                     "games": (step + 1) * config.batch_size,
                     "filter_loss": filter_loss.item(),
+                    "move_loss": move_loss.item(),
                     "q_loss": q_loss.item(),
                     "own": games.own.mean().item(),
                     "filter_kl": filter_error(seen).mean().item(),

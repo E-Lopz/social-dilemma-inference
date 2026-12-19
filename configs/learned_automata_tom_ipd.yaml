@@ -1,0 +1,59 @@
+# The learned filter and planner trained on generated opponents: every automaton of up to
+# two nodes (sdi/inference/automaton_types.py), in place of a list of named strategies.
+# Machines plus the ToM reciprocators, as in A-h.
+# The named players below only play the recorded games the prior is learned from.
+#
+#   uv run python scripts/train_learned_planner.py --config configs/learned_automata_tom_ipd.yaml \
+#       --variant base --noise 0.025 --seed 0 --device cuda
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+
+model: Auto2+ToM+EM
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM: {kind: bayesian_tom, prior: 0.5, min_noise: 0.025, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]}
+  Auto2+EM: &auto
+    kind: automaton_planner
+    max_nodes: 2
+    min_noise: 0.025
+    alpha: 0.1
+    depth: 4
+    hazard: 0.02
+    hazard_in_plan: true
+    stranger: 0.01
+    learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM]
+    learn_partners: [Random, TFT, AllD]
+    n_games: 20
+    pseudo_games: 240
+  Auto2+ToM+EM: {<<: *auto, prior: 0.5, partner_priors: [0.5, 0.2], knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2], care: 1, if_returned: true}
+
+train:
+  alpha: 0.1
+  gamma: 1.0
+  lam: 0.8
+  targets: sampled   # as the reported runs; `tree` is the default elsewhere
+  epsilon: 0.1
+  # The Q loss is about 100 times the filter's (returns of a 49-round game), and both
+  # train the same GRU. Equal weights starve the filter: 0.28 nats of error against 0.06.
+  q_weight: 0.01
+  iterations: 300
+  batch_size: 2048
+  updates: 8
+  replay: 4
+  lr: 0.001
+  target_every: 50
+  hidden: 64
+
+variants:
+  base: {}
+  gamma0.75: {gamma: 0.75}   # a short horizon, the safeguard of docs/learned_planner.md

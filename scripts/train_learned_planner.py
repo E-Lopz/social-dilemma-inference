@@ -7,7 +7,8 @@
 planner whose model is sampled (``model``, one of its ``players``), the training settings
 (``train``) and named changes to them (``variants``). ``--check`` compares the result with exact inference at every
 history, for a game short enough to enumerate. Saves ``model.pt`` and ``log.json``
-in ``outputs/learned_planner/<config name>/<variant>/noise<rate>/seed<seed>/``.
+in ``outputs/learned_planner/<config name>/<game>/<variant>/noise<rate>/seed<seed>/``
+(no ``<game>`` for a config of one game).
 """
 
 import argparse
@@ -18,9 +19,9 @@ from pathlib import Path
 import yaml
 
 from sdi.agents.learned_planner import save
-from sdi.evaluation.learned import exact_check, model_world
+from sdi.evaluation.learned import choose, exact_check, model_world, train_settings
 from sdi.inference.type_world import TypeWorld
-from sdi.training.learned_planner import LearnedPlannerConfig, train
+from sdi.training.learned_planner import train
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -29,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--variant", default="base")
+    parser.add_argument("--game", help="which of the config's games, if it has several")
     parser.add_argument("--noise", type=float, required=True, help="action-error rate")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--device", default="cpu")
@@ -44,12 +46,9 @@ def main():
     args = parser.parse_args()
 
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
-    if args.variant not in config["variants"]:
-        parser.error(f"unknown variant; the config has {list(config['variants'])}")
-    settings = LearnedPlannerConfig(
-        **{**config["train"], **config["variants"][args.variant]}
-    )
+    config = choose(config, args.variant, args.game)
     world = model_world(config, args.noise)
+    settings = train_settings(config, world)
     start = time.time()
     network, log = train(
         world, settings, args.seed, log_every=args.log_every, device=args.device
@@ -57,6 +56,7 @@ def main():
     out = (
         args.out
         / args.config.stem
+        / (args.game or "")
         / args.variant
         / f"noise{args.noise:g}"
         / f"seed{args.seed}"

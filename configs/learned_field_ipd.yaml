@@ -128,3 +128,21 @@ players:
   A-star-grim: {<<: *astar, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim], learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, Grim, ToM]}
   # Limits: a network trained at one error rate, played at another.
   Learned-em-at0.025: {<<: *learned, run: outputs/learned_planner/learned_em_ipd/base, trained_at: 0.025}
+  # The standard model S-min3 (configs/learned_smin3_ipd.yaml), and the network trained on it.
+  S-min3: {<<: *ah, hazard_in_plan: true, partner_priors: [0.5], knows: [AllC, AllD, TFT]}
+  Learned-smin3: {<<: *learned, run: outputs/learned_planner/learned_smin3_ipd/base}
+  Learned-smin3-s1: {<<: *learned, run: outputs/learned_planner/learned_smin3_ipd/base, seed: 1}
+  Learned-smin3-s2: {<<: *learned, run: outputs/learned_planner/learned_smin3_ipd/base, seed: 2}
+  # S-min3 with a wider pool (configs/learned_smin3_stranger_ipd.yaml, learned_smin3_wide_ipd.yaml).
+  S-min3-s10: &s10 {<<: *ah, hazard_in_plan: true, partner_priors: [0.5], knows: [AllC, AllD, TFT], stranger: 0.1}
+  S-min3-wide: {<<: *s10, unknown_table: 0.2}
+  Learned-smin3-s10: &ls10 {<<: *learned, run: outputs/learned_planner/learned_smin3_stranger_ipd/base}
+  Learned-smin3-s10-s1: {<<: *ls10, seed: 1}
+  Learned-smin3-s10-s2: {<<: *ls10, seed: 2}
+  Learned-smin3-wide: &lw {<<: *learned, run: outputs/learned_planner/learned_smin3_wide_ipd/base}
+  Learned-smin3-wide-s1: {<<: *lw, seed: 1}
+  Learned-smin3-wide-s2: {<<: *lw, seed: 2}
+  # The shared model (configs/shared_model.yaml): its exact agent, and the network trained on it.
+  Shared: {kind: shared_model, model: configs/shared_model.yaml, depth: 4}
+  Learned-shared: &lshared {kind: learned_planner, run: outputs/learned_planner/learned_shared/prisoners_dilemma/base, min_noise: 0.025, seed: 0}
+  Learned-shared-s1: {<<: *lshared, seed: 1}

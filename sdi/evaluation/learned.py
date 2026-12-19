@@ -11,6 +11,7 @@ from sdi.agents.coin_baselines import CoinGrim
 from sdi.agents.learned_planner import LearnedPlannerAgent, flat_encoder, load
 from sdi.envs import CoinGame, Env
 from sdi.evaluation.tournament import Player
+from sdi.inference.behaviour_world import BehaviourWorld
 from sdi.inference.board_world import (
     BoardWorld,
     GrimMember,
@@ -20,8 +21,10 @@ from sdi.inference.board_world import (
     egocentric,
 )
 from sdi.inference.history_planner import Planner
+from sdi.inference.shared_model import SharedModel
 from sdi.inference.type_world import TypeWorld
 from sdi.training.experiment import make_env
+from sdi.training.learned_planner import LearnedPlannerConfig
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -65,9 +68,72 @@ def board_world(config: Mapping, noise: float) -> BoardWorld:
     return BoardWorld(env, members, prior, hazard=config.get("hazard", 0.0))
 
 
-def model_world(config: Mapping, noise: float) -> TypeWorld | BoardWorld:
-    """The sampler a config describes: its ``pool`` on the board, or else the model of
-    the planner it names as ``model``."""
+def shared_model_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    model: str,
+    depth: int,
+) -> Player:
+    """The exact agent of a ``SharedModel``.
+
+    Args:
+        model: the model's file, relative to the repository, such as
+            ``configs/shared_model.yaml``.
+        depth: rounds it plans ahead.
+    """
+    shared = SharedModel.load(REPO / model)
+    return Player(
+        name,
+        lambda: shared.agent(env, depth=depth),
+        note=f"exact agent of {model}, {depth} rounds ahead",
+    )
+
+
+def choose(config: Mapping, variant: str, game: str | None = None) -> dict:
+    """A training config narrowed to one variant and one game.
+
+    A config with ``games`` trains the same recipe on each; ``game`` picks one as its
+    ``env``. A variant changes some of ``train``, and may name another ``shared_model``.
+    """
+    if variant not in config["variants"]:
+        raise ValueError(f"unknown variant; the config has {list(config['variants'])}")
+    if ("games" in config) != (game is not None):
+        raise ValueError(f"pick one of the games {list(config.get('games', {}))}")
+    changes = dict(config["variants"][variant])
+    out = {**config, "train": dict(config["train"])}
+    if game is not None:
+        out["env"] = config["games"][game]
+    if "shared_model" in changes:
+        out["shared_model"] = changes.pop("shared_model")
+    out["train"].update(changes)
+    return out
+
+
+def train_settings(
+    config: Mapping, world: TypeWorld | BoardWorld | BehaviourWorld
+) -> LearnedPlannerConfig:
+    """The settings under ``train``. With a shared model the temperature is the model's:
+    a network with another one would have another goal."""
+    settings = dict(config["train"])
+    if "shared_model" in config:
+        if "alpha" in settings:
+            raise ValueError("alpha is the shared model's; take it out of train")
+        assert isinstance(world, TypeWorld | BehaviourWorld)
+        settings["alpha"] = world.planner.alpha
+    return LearnedPlannerConfig(**settings)
+
+
+def model_world(
+    config: Mapping, noise: float
+) -> TypeWorld | BoardWorld | BehaviourWorld:
+    """The sampler a config describes: the model in the file ``shared_model``, its
+    ``pool`` on the board, or else the model of the planner it names as ``model``."""
+    if "shared_model" in config:
+        model = SharedModel.load(REPO / config["shared_model"])
+        env = make_env(**config["env"], noise=noise)
+        return model.world(env, depth=config.get("depth", 1))
     if "pool" in config:
         return board_world(config, noise)
     return TypeWorld(model_planner(config, noise))
@@ -117,9 +183,10 @@ def learned_planner_player(
 def exact_check(planner: Planner, network, alpha: float) -> list[dict]:
     """Compare a network with exact inference at every history of a short game.
 
-    Exact before approximate: on a game with few rounds, ``history_tree`` and ``plan``
+    Exact before approximate: on a game with few rounds, ``grow_tree`` and ``plan``
     give the exact belief and the exact soft-optimal policy at each of the A^(2t)
-    histories before round t. The planner must have no hazard and plan the whole game.
+    histories before round t. The planner must plan the whole game, and with a hazard
+    it must also expect changes in its plan (``hazard_in_plan``), as the sampler does.
 
     Returns:
         One entry per round: the number of histories, and for the filter the KL from
@@ -133,14 +200,25 @@ def exact_check(planner: Planner, network, alpha: float) -> list[dict]:
     import torch
 
     from sdi.envs import START
-    from sdi.inference.history_planner import history_tree, plan
+    from sdi.inference.history_planner import grow_tree, plan
     from sdi.inference.opponent_models import noise_kernel
 
     env = planner.env
-    if planner.hazard or planner.depth < env.n_rounds:
-        raise ValueError("the check needs a planner with no hazard, of the full depth")
-    prior = planner.belief(planner.start(1))[0]
-    tree = history_tree(env, planner.types, prior)
+    if planner.depth < env.n_rounds or (planner.hazard and not planner.hazard_in_plan):
+        raise ValueError(
+            "the check needs a planner of the full depth, with its hazard in the plan"
+        )
+    log_prior = np.log(planner.belief(planner.start(1)))
+    tree = grow_tree(
+        env,
+        planner.types,
+        log_prior,
+        [k.start(1) for k in planner.types],
+        np.array([START]),
+        env.n_rounds,
+        hazard=planner.hazard,
+        log_prior=log_prior[0],
+    )
     policy, _ = plan(
         env, tree, alpha=alpha, care=planner.care, if_returned=planner.if_returned
     )

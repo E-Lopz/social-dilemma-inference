@@ -20,7 +20,7 @@ import numpy as np
 import yaml
 
 from sdi.agents.learned_planner import load
-from sdi.evaluation.learned import model_world
+from sdi.evaluation.learned import choose, model_world, train_settings
 from sdi.evaluation.players import make_players
 from sdi.training.learned_planner import filter_error, sample_games
 
@@ -39,6 +39,7 @@ def with_belief(network, games):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--game", help="which of the config's games, if it has several")
     parser.add_argument("--noise", type=float, required=True)
     parser.add_argument("--seeds", type=int, nargs="+", required=True)
     parser.add_argument("--variants", nargs="+", default=["base"])
@@ -58,9 +59,10 @@ def main():
     args = parser.parse_args()
 
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    config = choose(config, args.variants[0], args.game)
     world = model_world(config, args.noise)
-    alpha = config["train"]["alpha"]
-    folder = args.out / args.config.stem
+    alpha = train_settings(config, world).alpha
+    folder = args.out / args.config.stem / (args.game or "")
     path = folder / "in_model.json"
     saved = json.loads(path.read_text()) if path.exists() else {}
     rate = saved.setdefault(f"{args.noise:g}", {})

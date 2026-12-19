@@ -77,6 +77,30 @@ def read_behaviours(
     return np.stack(states, axis=1), np.stack(evidence, axis=1)
 
 
+def shown_state(evidence: np.ndarray, state: np.ndarray) -> np.ndarray:
+    """The behaviour game's next state: what each player last *showed*.
+
+    A step shows a player's behaviour b only if one is at least twice as likely as the
+    other (the rule of ``StrangerType.update_soft``). Otherwise the player keeps the one
+    it showed last, and counts as cooperating until it has shown any:
+
+        z_{t+1}[k] = argmax_b e[k, b]  if max_b e[k, b] >= 2 min_b e[k, b],  else z_t[k].
+
+    Walking to one's own coin shows nothing. Reading it as cooperation would wipe out a
+    robbery one step later, so a type that answers our last move (tit for tat) would
+    hardly ever answer.
+
+    Args:
+        evidence: ``e[game, player, b]``, as ``CoinPlannerAgent.evidence``.
+        state: ``s_t`` of the behaviour game, ``START`` or ``1 + 2 z[0] + z[1]``.
+    """
+    last = np.maximum(np.asarray(state) - 1, 0)
+    last = np.stack([last // 2, last % 2], axis=1)
+    clear = evidence.max(axis=2) >= 2 * evidence.min(axis=2)
+    shown = np.where(clear, evidence.argmax(axis=2), last)
+    return 1 + 2 * shown[:, 0] + shown[:, 1]
+
+
 class CoinPlannerAgent:
     """Plays a ``Planner`` of the behaviour game on the board (module docstring).
 
@@ -85,9 +109,19 @@ class CoinPlannerAgent:
         planner: a planner whose game's actions are the behaviours (0 = Always
             Cooperate, 1 = Always Defect), one round per step.
         noise: the error rate the agent assumes when it reads moves; positive.
+        keep_shown: the state holds what each player last showed (``shown_state``).
+            False reads a step that shows nothing as cooperation, which is the same for
+            types that don't look at the state, but not for tit for tat.
     """
 
-    def __init__(self, game: CoinGame, planner: Planner, *, noise: float) -> None:
+    def __init__(
+        self,
+        game: CoinGame,
+        planner: Planner,
+        *,
+        noise: float,
+        keep_shown: bool = False,
+    ) -> None:
         if not 0.0 < noise < 1.0:
             raise ValueError(f"noise must be in (0, 1), got {noise}")
         if planner.env.n_rounds != game.n_rounds:
@@ -95,8 +129,9 @@ class CoinPlannerAgent:
         self.game = game
         self.planner = planner
         self.noise = noise
+        self.keep_shown = keep_shown
         # tables[b, obs, move]: what each behaviour intends, from a player's own side.
-        self._tables = np.stack([always_cooperate(game), always_defect(game)])
+        self.tables = np.stack([always_cooperate(game), always_defect(game)])
         self._memory: np.ndarray | None = None
         self._last: np.ndarray | None = None
         self._state: np.ndarray | None = None
@@ -114,7 +149,7 @@ class CoinPlannerAgent:
         views = (before, self.game.observe(before, 1))
         return np.stack(
             [
-                execution_likelihood(self._tables[:, view], self.noise)[
+                execution_likelihood(self.tables[:, view], self.noise)[
                     :, games, moves[:, player]
                 ].T
                 for player, view in enumerate(views)
@@ -129,15 +164,18 @@ class CoinPlannerAgent:
         obs = np.asarray(obs)
         if self._last is not None:
             evidence = self.evidence(self._last, obs)
-            likely = evidence.argmax(axis=2)  # ties read as C: nothing depends on it
-            nxt = 1 + 2 * likely[:, 0] + likely[:, 1]
+            if self.keep_shown:
+                nxt = shown_state(evidence, self._state)
+            else:
+                likely = evidence.argmax(axis=2)  # ties read as C
+                nxt = 1 + 2 * likely[:, 0] + likely[:, 1]
             self._memory = self.planner.update_soft(
                 self._memory, self._state, nxt, evidence
             )
             self._state = nxt
         self._last = obs.copy()
 
-        cooperate, defect = self._tables[0, obs], self._tables[1, obs]
+        cooperate, defect = self.tables[0, obs], self.tables[1, obs]
         moves = cooperate.copy()
         choose = np.any(cooperate != defect, axis=1)
         if choose.any():

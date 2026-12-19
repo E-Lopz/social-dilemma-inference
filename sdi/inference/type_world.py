@@ -40,6 +40,9 @@ class TypeWorld:
         kind: ``k_t``, the index of the type each game's opponent is now.
         memory: the planner's memory of every game (``Planner.start``): the exact
             belief and every type's memory, whatever the true type is.
+        theirs: the opponent's executed move of the last round.
+        foreseen: the exact prediction of that move before it was made,
+            p(x | h) = sum_k b(k) p(x | s, m_k, k), shape (game, x).
     """
 
     def __init__(self, planner: Planner) -> None:
@@ -93,11 +96,13 @@ class TypeWorld:
             axis=1,
         )  # [game, k, x]
         games = np.arange(n)
+        self.foreseen = np.einsum("gk,gkx->gx", np.exp(log_belief), said)
         p = said[games, self.kind]
         theirs = (rng.random((n, 1)) > p.cumsum(axis=1)[:, :-1]).sum(axis=1)
         slip = rng.random(n) < self.env.noise
         other = (actions + rng.integers(1, a, size=n)) % a
         ours = np.where(slip, other, actions)
+        self.theirs = theirs
 
         nxt = 1 + ours * a + theirs
         goal = self._goal[self.kind, ours, theirs]

@@ -1,0 +1,31 @@
+# What we assume about the world, once, for every game and for both agents.
+# The exact agent (kind: shared_model in a tournament) and the training games of the
+# learned agent (shared_model: in a training config) are both built from this file.
+# sdi/inference/shared_model.py explains every entry.
+
+# Who the opponent may be, and how likely. These are the weights of S-min3
+# (docs/robustness_report.md) with 10% given to the reactive stranger.
+types:
+  tom: 0.4455
+  always_cooperate: 0.1485
+  always_defect: 0.1485
+  tit_for_tat: 0.1485
+  coin_stranger: 0.009
+  reactive_stranger: 0.1
+
+# Chance per round that the opponent becomes someone else.
+hazard: 0.02
+
+# What we want: our payoff, plus the partner's if it is the reasoner and cooperates.
+care: {tom: 1}
+if_returned: true
+
+# How strongly we prefer the better move, as a share of the gap between the game's best and
+# worst payoff. One number for every game: 0.1 in the Prisoner's Dilemma (-1 to 3).
+alpha: 0.025
+
+# We never assume a game without mistakes.
+min_noise: 0.025
+
+# The reasoner's own prior that its partner is a reasoner.
+trust: 0.5

@@ -43,13 +43,19 @@ from sdi.agents.table_filter import TableFilterAgent, pseudo_count_prior
 from sdi.agents.tom_type import CoinReciprocatorType, ReciprocatorType
 from sdi.agents.type_filter import TypeFilterAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame, MatrixGame
-from sdi.evaluation.learned import learned_planner_player
+from sdi.evaluation.learned import learned_planner_player, shared_model_player
 from sdi.evaluation.tournament import (
     Player,
     Tournament,
     fixed_player,
     format_table,
     tournament,
+)
+from sdi.inference.automaton_types import (
+    automaton_types,
+    learned_prior,
+    machine_log_likelihoods,
+    size_prior,
 )
 from sdi.inference.history_planner import Planner, PlannerType
 from sdi.inference.learner_types import TypeAgent, learner_type
@@ -857,6 +863,125 @@ def maxent_planner_player(
     return Player(name, make, note=f"max-ent types, {told}")
 
 
+def automaton_planner_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    max_nodes: int,
+    min_noise: float,
+    alpha: float,
+    depth: int,
+    decay: float = 0.5,
+    hazard: float = 0.0,
+    hazard_in_plan: bool = False,
+    stranger: float = 0.0,
+    prior: float = 0.0,
+    partner_priors: list[float] | None = None,
+    knows: list[str] | None = None,
+    care: float = 0.0,
+    if_returned: bool = False,
+    learn_from: list[str] | None = None,
+    learn_partners: list[str] | None = None,
+    n_games: int = 20,
+    data_seed: int = 0,
+    pseudo_games: float = 0.0,
+    keep: int | None = None,
+) -> Player:
+    """Our history planner on generated types: every automaton of up to ``max_nodes``
+    nodes (``sdi.inference.automaton_types``), in place of a list of named strategies.
+
+    Args:
+        max_nodes: 2 gives 26 behaviours, 3 gives 1054.
+        decay: the hand-set prior over the machines is by size (``size_prior``).
+        min_noise, alpha, depth, hazard, hazard_in_plan, stranger, if_returned: as
+            ``history_planner_player``.
+        prior, partner_priors, knows, care: with ``prior`` > 0, ToM reciprocators join
+            the machines, one per value of ``partner_priors``, sharing ``prior``; they
+            are the only types cared about. A reciprocator still reasons about the
+            named strategies ``knows``: that list is inside its own model, not ours.
+        learn_from, learn_partners, n_games, data_seed: learn the prior from recorded
+            games by EM, as ``history_planner_player``. The games are data: no type is
+            made from them.
+        pseudo_games: MAP-EM, as if this many more games had been seen, shared out as
+            the hand-set prior says (``em_prior``'s ``centre``).
+        keep: after the prior is set, keep only this many machines, the likeliest.
+            The tree visits every type at every node, so thousands are slow.
+    """
+    game = _two_action_matrix_game(env, "automaton_planner")
+    noise = max(game.noise, min_noise)
+    assumed = IteratedMatrixGame(game.stage, game.n_rounds, noise)
+    friends: list[OpponentType] = []
+    if prior > 0:
+        strategies = _known_tables(name, others, knows or [])
+        friends = [
+            ReciprocatorType(
+                assumed,
+                SymmetricGameBeliefs(
+                    strategies, game=game.stage, noise=noise, prior=trust
+                ),
+            )
+            for trust in partner_priors or [prior]
+        ]
+    found = automaton_types(assumed, max_nodes)
+    n = len(friends)
+    weights = np.concatenate(
+        [
+            np.full(n, prior / max(n, 1)),
+            (1 - prior) * size_prior([k.out for k in found]),
+        ]
+    )
+    extra: list[OpponentType] = []
+    if stranger > 0:
+        extra = [StrangerType(assumed)]
+        weights = np.append((1 - stranger) * weights, stranger)
+    if learn_from:
+        states = _recorded_states(
+            assumed, others, learn_from, learn_partners, n_games, data_seed
+        )
+        log_likelihoods = np.hstack(
+            [
+                game_log_likelihoods(friends, states),
+                machine_log_likelihoods(found, states),
+                game_log_likelihoods(extra, states),
+            ]
+        )
+        weights = learned_prior(log_likelihoods, weights, pseudo_games)
+        weights = np.maximum(weights, 0.01 / len(weights))
+    if keep is not None and keep < len(found):
+        of_machines = weights[n : n + len(found)]
+        best = np.sort(np.argsort(of_machines)[::-1][:keep])
+        found = [found[i] for i in best]
+        weights = np.concatenate(
+            [weights[:n], of_machines[best], weights[n + len(of_machines) :]]
+        )
+    weights = weights / weights.sum()
+    types = [*friends, *found, *extra]
+
+    def make() -> PlannerAgent:
+        return PlannerAgent(
+            Planner(
+                assumed,
+                types,
+                prior=weights,
+                care=np.array([care] * n + [0.0] * (len(types) - n)),
+                alpha=alpha,
+                depth=depth,
+                if_returned=if_returned,
+                hazard=hazard,
+                hazard_in_plan=hazard_in_plan,
+            )
+        )
+
+    told = "learned prior" if learn_from else "prior by size"
+    with_tom = " and ToM reciprocators" if friends else ""
+    return Player(
+        name,
+        make,
+        note=f"{len(found)} automata of up to {max_nodes} nodes{with_tom}, {told}",
+    )
+
+
 def learner_player(
     name: str, env: Env, others: Mapping[str, Player], *, rule: str, **settings
 ) -> Player:
@@ -879,9 +1004,11 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "table_filter": table_filter_player,
     "history_planner": history_planner_player,
     "maxent_planner": maxent_planner_player,
+    "automaton_planner": automaton_planner_player,
     "learner": learner_player,
     "learned_planner": learned_planner_player,
     "mixture_filter": mixture_filter_player,
+    "shared_model": shared_model_player,
     "trained": trained_player,
     "reactive": reactive_player,
     "switcher": switcher_player,

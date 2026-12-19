@@ -68,3 +68,7 @@ players:
   # Pools with more weight on reciprocators (configs/learned_coin_recip*.yaml).
   Learned-recip: {<<: *learned, run: outputs/learned_planner/learned_coin_recip/base}
   Learned-recip-steady: {<<: *learned, run: outputs/learned_planner/learned_coin_recip_steady/base}
+  # The shared model (configs/shared_model.yaml): its exact agent, and the network trained on it.
+  Shared: {kind: shared_model, model: configs/shared_model.yaml, depth: 4}
+  Learned-shared: &lshared {kind: learned_planner, run: outputs/learned_planner/learned_shared/coin_game/base, min_noise: 0.025, seed: 0}
+  Learned-shared-s1: {<<: *lshared, seed: 1}

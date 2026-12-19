@@ -131,6 +131,9 @@ class BoardWorld:
         state: our observation of every game.
         kind: ``k_t``, the index of the member playing each game now.
         rewards: both players' payoffs of the last step, ``[game, player]``.
+        theirs: the partner's executed move of the last step.
+        foreseen: the exact prediction of that move before it was made,
+            p(x | h) = sum_k b(k) sum_a pi_k(a) K(x | a), shape (game, x).
     """
 
     def __init__(
@@ -189,7 +192,10 @@ class BoardWorld:
         p = intends[games, self.kind]
         theirs = (rng.random((n, 1)) > p.cumsum(axis=1)[:, :-1]).sum(axis=1)
         obs, rewards, _, info = self.env.step(np.stack([actions, theirs], axis=1))
-        executed = (intends @ self._kernel)[games, :, info["executed"][:, 1]]
+        moves = intends @ self._kernel  # [game, k, x]
+        self.foreseen = np.einsum("gk,gkx->gx", np.exp(self._log_belief), moves)
+        self.theirs = info["executed"][:, 1]
+        executed = moves[games, :, self.theirs]
         log_belief = filter_step(self._log_belief, executed)
         if self.hazard > 0:
             mixed = (1 - self.hazard) * np.exp(log_belief) + self.hazard * self.prior

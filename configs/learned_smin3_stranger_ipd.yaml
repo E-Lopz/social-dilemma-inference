@@ -1,0 +1,66 @@
+# As configs/learned_smin3_ipd.yaml, with a wider pool of sampled partners: the stranger has 10% of the prior, not 1%.
+# The network trained on S-min3 itself equals its exact planner on the model's own kinds
+# of opponent and loses to anything else, because the stranger is 1% of its games.
+#
+#   uv run python scripts/train_learned_planner.py --config configs/learned_smin3_stranger_ipd.yaml \
+#       --variant base --noise 0.025 --seed 0 --device cuda
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+
+# The planner whose model (types, prior, hazard, goal) is sampled.
+model: S-min3-s10
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  S-min3-s10:
+    kind: history_planner
+    prior: 0.5
+    min_noise: 0.025
+    knows: [AllC, AllD, TFT]
+    alpha: 0.1
+    care: 1
+    depth: 4
+    partner_priors: [0.5]
+    stranger: 0.1
+    if_returned: true
+    hazard: 0.02
+    hazard_in_plan: true
+
+train:
+  alpha: 0.1
+  gamma: 1.0
+  lam: 0.8
+  targets: sampled   # as the reported runs; `tree` is the default elsewhere
+  epsilon: 0.1
+  # The Q loss is about 100 times the filter's (returns of a 49-round game), and both
+  # train the same GRU. Equal weights starve the filter: 0.28 nats of error against 0.06.
+  q_weight: 0.01
+  iterations: 300
+  batch_size: 2048
+  updates: 8
+  replay: 4
+  lr: 0.001
+  target_every: 50
+  hidden: 64
+
+# Each variant changes some of ``train``.
+variants:
+  base: {}
+  tree: {targets: tree}
+  equal-weights: {q_weight: 1.0}
+  # What each part buys.
+  no-memory: {memory: none}               # sees the last round only
+  no-filter-loss: {filter_weight: 0.0}    # the Q loss alone shapes the GRU
+  filter-only: {q_weight: 0.0}            # the classifier alone, on uniform play
+  # How far it plans.
+  gamma0: {gamma: 0.0}
+  gamma0.75: {gamma: 0.75}
+  gamma0.9: {gamma: 0.9}
+  one-step: {lam: 0.0}
+  # Data.
+  small-data: {iterations: 30}
+  medium-data: {iterations: 100}

@@ -1,0 +1,44 @@
+# The learned agent on the shared model (configs/shared_model.yaml). One recipe for every
+# game: nothing under ``train`` may depend on which game it is.
+#
+#   uv run python scripts/train_learned_planner.py --config configs/learned_shared.yaml \
+#       --game prisoners_dilemma --noise 0.025 --seed 0 --device cuda
+
+games:
+  prisoners_dilemma:
+    game: prisoners_dilemma
+    payoffs: {R: 2, S: -1, T: 3, P: 0}
+    n_rounds: 49
+  coin_game:
+    game: coin_game
+    height: 3
+    width: 3
+    n_rounds: 50
+    penalty: 2
+
+shared_model: configs/shared_model.yaml
+
+# For scripts/evaluate_learned_planner.py --references Exact.
+players:
+  Exact: {kind: shared_model, model: configs/shared_model.yaml, depth: 4}
+
+train:                 # alpha comes from the shared model
+  gamma: 1.0
+  lam: 0.8
+  epsilon: 0.1
+  value_unit: alpha    # values in temperatures, so that one q_weight fits every game
+  q_weight: 0.0002
+  iterations: 300
+  batch_size: 2048
+  updates: 8
+  replay: 4
+  lr: 0.001
+  target_every: 50
+  hidden: 128
+
+variants:
+  base: {}                                             # learns from the opponent's type
+  next-move: {filter_weight: 0.0, move_weight: 1.0}    # from its next move instead
+  neither: {filter_weight: 0.0}                        # from payoffs alone
+  # Nothing hidden is used, also not in the goal: we care about anyone who cooperates.
+  label-free: {filter_weight: 0.0, move_weight: 1.0, shared_model: configs/shared_model_unlabelled.yaml}
