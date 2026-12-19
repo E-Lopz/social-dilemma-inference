@@ -44,7 +44,7 @@ from sdi.agents.tom_type import CoinReciprocatorType, ReciprocatorType
 from sdi.agents.type_filter import TypeFilterAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame, MatrixGame
 from sdi.evaluation.learned import learned_planner_player, shared_model_player
-from sdi.evaluation.one_model import one_model_player
+from sdi.evaluation.one_model import crowd_player, one_model_player, one_network_player
 from sdi.evaluation.tournament import (
     Player,
     Tournament,
@@ -1011,6 +1011,8 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "mixture_filter": mixture_filter_player,
     "shared_model": shared_model_player,
     "one_model": one_model_player,
+    "crowd": crowd_player,
+    "one_network": one_network_player,
     "trained": trained_player,
     "reactive": reactive_player,
     "switcher": switcher_player,

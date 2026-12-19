@@ -12,5 +12,36 @@ family:                    # who we may meet
 hazard: 0.02               # chance per round that the opponent becomes someone new
 min_noise: 0.025           # errors assumed even when the game has none
 care: 0.0                  # weight on the other's payoff, times its regard for ours
+like_me: 0.0               # share of the prior on opponents that act as we do
 alpha: 0.025               # temperature, as a share of the payoff range
 depth: 4                   # rounds planned ahead by the exact agent
+
+# How the network is trained on the same opponents (sdi/training/one_network.py).
+train:
+  iterations: 400
+  batch: 2048
+  steps: 64
+  updates: 8
+  replay: 4
+  lam: 0.95
+  epsilon: 0.1
+  q_weight: 0.1
+  lr: 0.001
+  follow: 0.02
+  hidden: 128
+
+games:
+  prisoners_dilemma:
+    game: prisoners_dilemma
+    payoffs: {R: 2, S: -1, T: 3, P: 0}
+    n_rounds: 49
+  stag_hunt:
+    game: stag_hunt
+    payoffs: {R: 4, S: 0, T: 3, P: 2}
+    n_rounds: 49
+  coin_game:
+    game: coin_game
+    height: 3
+    width: 3
+    n_rounds: 50
+    penalty: 2

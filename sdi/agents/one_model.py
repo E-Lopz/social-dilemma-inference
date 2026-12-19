@@ -22,6 +22,7 @@ from sdi.agents.bayesian_tom import execution_likelihood
 from sdi.agents.bayesian_tom_coin import read_moves
 from sdi.agents.coin_baselines import always_cooperate, always_defect
 from sdi.envs import START, CoinGame, IteratedMatrixGame
+from sdi.envs.tables import noise_kernel
 from sdi.inference.machine_planner import MachinePlanner
 from sdi.inference.round_game import coin_race, kind_actions
 
@@ -46,7 +47,14 @@ class OneModelAgent:
             ours, theirs = self.act_of[(obs - 1) // 2], self.act_of[(obs - 1) % 2]
             self.belief = self.planner.update(self.belief, ours, theirs)
         kind = self.planner.policy(self.belief)[:, 0]
+        self.chance_kind = kind  # of the last decision, for the comparisons
         return self.action[(rng.random(len(obs)) >= kind).astype(int)]
+
+    def predict(self) -> np.ndarray:
+        """``P(the other's next executed action | all we saw)``, ``[game, action]``,
+        after ``act``. It chooses when we do, so our act does not matter."""
+        acts = self.planner.predict(self.belief)[:, 0].cpu().numpy()
+        return acts[:, self.act_of]
 
 
 class CoinOneModelAgent:
@@ -120,3 +128,13 @@ class CoinOneModelAgent:
         moves = self.tables[np.where(theirs, self.plan, 1), obs]
         draws = rng.random((len(moves), 1))
         return (draws > moves.cumsum(axis=1)[:, :-1]).sum(axis=1)
+
+    def predict(self) -> np.ndarray:
+        """``P(the other's next executed move | all we saw)``, ``[game, move]``, after
+        ``act``: each act's walk, weighted by the belief that it is on it."""
+        kind = (self.belief @ self.planner.kind).cpu().numpy()
+        weight = self.walk * np.stack([kind, 1 - kind], axis=1)
+        weight = weight / weight.sum(axis=1, keepdims=True)
+        walks = self.tables[:, self.game.observe(self.last, 1)]
+        moves = np.einsum("ga,agm->gm", weight, walks)
+        return moves @ noise_kernel(self.game.n_actions, self.noise)

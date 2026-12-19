@@ -1,0 +1,130 @@
+"""The learned solver of the one model: belief and plan as one recurrent network.
+
+``machine_planner.MachinePlanner`` keeps a belief over every opponent and looks ahead on a
+tree. Both need the list of opponents and a small set of acts. Here a GRU reads what we
+see, one observation at a time, and its state z_t stands for both the belief and the
+memories. Two heads read it:
+
+    q(z)[a]      soft value of each of our actions              (the plan)
+    next(z)[x]   log-chance of the opponent's next action       (the belief, as far as it
+                                                                 shows in what it does)
+
+It is told nothing hidden: no opponent's number, no name, no round count. How it learns is
+in ``sdi/training/one_network.py``.
+"""
+
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import Tensor, nn
+
+
+def _head(hidden: int, out: int) -> nn.Sequential:
+    return nn.Sequential(nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, out))
+
+
+class OneNetwork(nn.Module):
+    """``n_inputs`` numbers in per step, ``n_actions`` values and predictions out.
+
+    What a whole game is worth is much larger than what one action changes, so the values
+    have two parts, each in its own unit (a dueling head, Wang et al. 2016):
+
+        q(z)[a] = game_unit * level(z) + step_unit * edge(z)[a].
+
+    Args:
+        step_unit: the payoff range of the game.
+        game_unit: the same over a whole game, ``step_unit / (1 - gamma)``.
+    """
+
+    def __init__(
+        self,
+        n_inputs: int,
+        n_actions: int,
+        hidden: int = 128,
+        *,
+        step_unit: float = 1.0,
+        game_unit: float = 1.0,
+    ) -> None:
+        super().__init__()
+        self.sizes = dict(
+            n_inputs=n_inputs,
+            n_actions=n_actions,
+            hidden=hidden,
+            step_unit=step_unit,
+            game_unit=game_unit,
+        )
+        self.step_unit, self.game_unit = step_unit, game_unit
+        self.embed = nn.Sequential(nn.Linear(n_inputs, hidden), nn.ReLU())
+        self.gru = nn.GRU(hidden, hidden, batch_first=True)
+        self.level, self.edge = _head(hidden, 1), _head(hidden, n_actions)
+        self.next = _head(hidden, n_actions)
+
+    def read(self, inputs: Tensor, memory: Tensor | None = None):
+        """``z[game, step]`` after each of ``inputs[game, step]``, and the new memory,
+        which is the last z."""
+        return self.gru(self.embed(inputs), memory)
+
+    def read_one(self, inputs: Tensor, z: Tensor) -> Tensor:
+        """``z`` after one more step, for many games ``[n, ...]``. The same numbers as
+        ``read``, some 20 times faster for a single step on a GPU."""
+        g = self.gru
+        return torch.gru_cell(
+            self.embed(inputs), z, g.weight_ih_l0, g.weight_hh_l0, g.bias_ih_l0,
+            g.bias_hh_l0,
+        )  # fmt: skip
+
+    def values(self, z: Tensor) -> Tensor:
+        """``q[..., a]`` for memories ``z``."""
+        return self.game_unit * self.level(z) + self.step_unit * self.edge(z)
+
+    def forward(
+        self, inputs: Tensor, memory: Tensor | None = None
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        """Read ``inputs[game, step]`` after ``memory``.
+
+        Returns:
+            ``q[game, step, a]``, ``log p[game, step, x]`` and the new memory.
+        """
+        z, memory = self.read(inputs, memory)
+        return self.values(z), self.next(z).log_softmax(-1), memory
+
+
+def save(network: OneNetwork, path: Path, **settings) -> None:
+    """Save a network with what is needed to play it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    weights = {k: v.cpu() for k, v in network.state_dict().items()}
+    torch.save({"sizes": network.sizes, "weights": weights, **settings}, path)
+
+
+def load(path: Path) -> tuple[OneNetwork, dict]:
+    """The network saved at ``path``, and its other settings."""
+    saved = torch.load(path, weights_only=True)
+    network = OneNetwork(**saved.pop("sizes"))
+    network.load_state_dict(saved.pop("weights"))
+    return network.eval(), saved
+
+
+class OneNetworkAgent:
+    """Plays a ``OneNetwork`` in either seat.
+
+    Args:
+        views: ``views[obs]``, the network's input for every observation of the env.
+        alpha: temperature, the one it was trained with.
+    """
+
+    def __init__(self, network: OneNetwork, views: Tensor, alpha: float) -> None:
+        self.network, self.views, self.alpha = network, views, alpha
+
+    def reset(self, batch_size: int) -> None:
+        self.memory = None
+        self.q = self.log_next = None  # of the last step, for the comparisons
+
+    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        inputs = self.views[torch.as_tensor(obs)]
+        with torch.no_grad():
+            q, log_next, self.memory = self.network(inputs[:, None], self.memory)
+        self.q, self.log_next = q[:, 0].numpy(), log_next[:, 0].numpy()
+        policy = (q[:, 0].double() / self.alpha).softmax(-1).numpy()
+        draws = rng.random((len(policy), 1))
+        return (draws > policy.cumsum(axis=1)[:, :-1]).sum(axis=1)

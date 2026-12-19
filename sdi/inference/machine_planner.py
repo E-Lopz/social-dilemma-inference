@@ -252,3 +252,60 @@ class MachinePlanner:
         """``pi(a | b)``, ``[game, act]``."""
         q = self.action_values(belief, executed)
         return (q / self.alpha).softmax(-1).cpu().numpy().astype(float)
+
+
+def seen_from_outside(
+    planner: MachinePlanner,
+    rng: np.random.Generator,
+    *,
+    games: int = 150,
+    rounds: int = 50,
+) -> np.ndarray:
+    """Which machines we look like: how likely each is, ``(K,)``, to someone who watches
+    us play and starts from the same prior.
+
+    We are not a machine of the family. But others may be like us, and to a partner we are
+    what our play looks like. So the prior of an agent that expects people like itself
+    puts some of its mass here. We play ``games`` games against machines of the prior and
+    as many against ourselves; the watcher uses Bayes' rule over each whole game (hazard
+    0), and its final beliefs are averaged.
+    """
+    game, machines = planner.game, planner.machines
+    k_of = torch.as_tensor(planner.states // machines.kind.shape[1])
+    watcher = MachinePlanner(
+        game, machines, alpha=planner.alpha, hazard=0.0, depth=1, dtype=torch.float64
+    )
+
+    def seen(meant: np.ndarray) -> np.ndarray:
+        """Acts as they come out, from the chance that each was meant to be kind."""
+        unkind = (rng.random(games) >= meant).astype(int)
+        return (rng.random(games) < game.executed[unkind, 1]).astype(int)
+
+    total = np.zeros(len(machines))
+    for mirror in (False, True):
+        ours, theirs = planner.start(games), planner.start(games)
+        view = watcher.start(games)
+        k = rng.choice(len(machines), size=games, p=machines.prior)
+        m = machines.start[k]
+        x1 = np.zeros(games, dtype=int)  # with turns: the other's act before ours
+        for _ in range(rounds):
+            x0 = seen(planner.policy(ours)[:, 0])
+            if game.turns:  # we answer its last act
+                view = watcher.update(view, x1, x0)
+            heard = machines.after_us[k, m, x0]
+            if mirror:
+                if game.turns:
+                    theirs = planner.update(theirs, x1, x0)
+                meant = planner.policy(theirs)[:, 0]
+            else:
+                meant = machines.kind[k, heard if game.turns else m]
+            x1 = seen(meant)
+            m = machines.after_them[k, heard, x0, x1]
+            ours = planner.update(ours, x0, x1)
+            if not game.turns:
+                view = watcher.update(view, x1, x0)
+                if mirror:
+                    theirs = planner.update(theirs, x1, x0)
+        belief = view.mean(0).cpu()
+        total += np.bincount(k_of, belief, minlength=len(machines))
+    return total / total.sum()

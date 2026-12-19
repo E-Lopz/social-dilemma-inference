@@ -223,3 +223,20 @@ def reweighted(machines: Machines, prior: np.ndarray) -> Machines:
     """The same machines with another prior."""
     prior = np.asarray(prior, dtype=float)
     return replace(machines, prior=prior / prior.sum())
+
+
+def memory_one_machines(n: int, seed: int) -> Machines:
+    """``n`` players that answer the last round with chances drawn uniformly from [0, 1]:
+    the random crowd of Weis et al. (2026). The memory is that round, or the start."""
+    rng = np.random.default_rng(seed)
+    stay = np.broadcast_to(np.arange(5)[None, :, None], (n, 5, 2)).copy()
+    last = 1 + np.arange(4).reshape(2, 2)
+    kind = rng.random((n, 5))
+    return Machines(
+        prior=np.full(n, 1 / n),
+        start=np.zeros(n, dtype=int),
+        kind=kind,
+        after_us=stay,
+        after_them=np.broadcast_to(last, (n, 5, 2, 2)).copy(),
+        regard=kind,
+    )
