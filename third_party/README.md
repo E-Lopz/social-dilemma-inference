@@ -27,8 +27,17 @@ Pinned:
   uv run --script scripts/tom_reference.py --config configs/tom_reference.yaml --seed 0
   ```
 
-To pin once the upstream repo is confirmed:
+- `advantage-alignment/`: Advantage Alignment (Duque et al. 2024), the authors' PyTorch code,
+  github.com/jduquevan/advantage-alignment @ `2065e43`. It only has Melting Pot's Commons
+  Harvest Open (AdAlign, and PPO as `actor_loss_mode: naive`). It runs unchanged from
+  here, in a throwaway environment with versions of April 2025 (Linux or macOS only):
 
-- Advantage Alignment (Duque et al. 2024) reference code.
+  ```bash
+  bash scripts/run_adalign_meltingpot.sh train 0                    # AdAlign, seed 0
+  ADALIGN_MODE=ppo bash scripts/run_adalign_meltingpot.sh train 0   # PPO baseline
+  bash scripts/run_adalign_meltingpot.sh eval 0                     # normalized scores
+  ```
+
+  The paper's settings are in `configs/meltingpot_adalign.yaml`.
 
 Melting Pot is a pip dependency (`uv sync --extra meltingpot`), not a submodule.
