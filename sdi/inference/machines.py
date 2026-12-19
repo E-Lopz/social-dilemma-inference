@@ -228,7 +228,9 @@ def reweighted(machines: Machines, prior: np.ndarray) -> Machines:
     return replace(machines, prior=prior / prior.sum())
 
 
-def answer_tables(n: int, seed: int, *, rounds: int = 1) -> Machines:
+def answer_tables(
+    n: int, seed: int, *, rounds: int = 1, neutral: bool = True
+) -> Machines:
     """``n`` players known only by how they answer: the next-move view of an opponent.
 
     The memory is what both did in the last ``rounds`` rounds (fewer at the start), and
@@ -236,6 +238,10 @@ def answer_tables(n: int, seed: int, *, rounds: int = 1) -> Machines:
     belief over these players is a belief over "what will it do next, in each
     situation", with no type and no reaction rule. With ``rounds=1`` they are the random
     crowd of Weis et al. (2026).
+
+    ``neutral=False`` adds the one assumption about people of ``reaction_rules``: they do
+    not reward harm. Of two situations that differ only in our last act, the higher chance
+    goes to the one where we were kind.
     """
     rng = np.random.default_rng(seed)
     before = [(4**i - 1) // 3 for i in range(rounds + 2)]  # situations with i rounds
@@ -246,6 +252,11 @@ def answer_tables(n: int, seed: int, *, rounds: int = 1) -> Machines:
         j = min(i + 1, rounds)
         after[before[i] : before[i + 1]] = before[j] + longer % 4**j
     kind = rng.random((n, cells))
+    if not neutral:
+        last = np.arange(1, cells)
+        was_kind = last[(last - 1) % 4 < 2]  # the latest round is 2 x0 + x1
+        pair = np.stack([kind[:, was_kind], kind[:, was_kind + 2]])
+        kind[:, was_kind], kind[:, was_kind + 2] = pair.max(0), pair.min(0)
     return Machines(
         prior=np.full(n, 1 / n),
         start=np.zeros(n, dtype=int),

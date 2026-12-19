@@ -17,6 +17,10 @@ every_game:
   V2: {<<: *one, family: {kind: random_machines, n: 400, seed: 0, cells: 4}}   # no assumption on people
   V3: {<<: *one, like_me: 0.5}                                 # half the prior acts as we do
   V4: {<<: *one, care: 1.0}                                    # cares as much as it is cared for
+  # The same solver and goal as V1; only who may be out there changes.
+  Types: {<<: *one, family: {kind: named, names: [AllC, AllD, TFT, GTFT, Grim, WSLS, Random]}}
+  Next-move: {<<: *one, family: {kind: answer_tables, n: 2000, seed: 0, neutral: false}}
+  Next-move-neutral: {<<: *one, family: {kind: answer_tables, n: 2000, seed: 0}}
   # V1 with one assumption taken away or one number changed (field test only)
   V1-neutral: {<<: *one, family: &rule {kind: reaction_rules, n: 400, seed: 0, neutral: 1}}  # may also answer good with bad
   V1-no-experience: {<<: *one, family: {<<: *rule, neutral: 0, learning: 0}}   # does not learn what pays
@@ -58,7 +62,7 @@ games:
       ToM: &tom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025, knows: [AllC, AllD, GTFT, WSLS, TFT, Extort2]}
       S-min3: {<<: *tom, kind: history_planner, alpha: 0.1, care: 1, depth: 4, partner_priors: [0.5], knows: [AllC, AllD, TFT], stranger: 0.01, if_returned: true, hazard: 0.02, hazard_in_plan: true}
       Old-net: {kind: learned_planner, run: outputs/learned_planner/learned_shared/prisoners_dilemma/base, min_noise: 0.025, seed: 0, trained_at: 0.025}
-    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V1-neutral, V1-no-experience, V1-fixed, V1-depth2, V1-draw1, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT]
+    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V1-neutral, V1-no-experience, V1-fixed, V1-depth2, V1-draw1, Types, Next-move, Next-move-neutral, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT]
     groups:
       known: [AllC, AllD, Random, TFT, GTFT, WSLS, Grim, STFT, Extort2]
       changing: [Turncoat, Repentant, Sleeper, Convert]
@@ -71,7 +75,7 @@ games:
       <<: *matrix
       ToM: &stom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025, knows: [AllC, AllD, GTFT, WSLS, TFT]}
       S-min3: {<<: *stom, kind: history_planner, alpha: 0.1, care: 1, depth: 4, partner_priors: [0.5], knows: [AllC, AllD, TFT], stranger: 0.01, if_returned: true, hazard: 0.02, hazard_in_plan: true}
-    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V1-neutral, V1-no-experience, V1-fixed, V1-depth2, V1-draw1, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT]
+    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V1-neutral, V1-no-experience, V1-fixed, V1-depth2, V1-draw1, Types, Next-move, Next-move-neutral, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT]
     groups:
       known: [AllC, AllD, Random, TFT, GTFT, WSLS, Grim, STFT]
       changing: [Turncoat, Repentant, Sleeper, Convert]
@@ -98,7 +102,7 @@ games:
       Robust-h: {<<: *ctom, kind: history_planner, alpha: 0.02, care: 1, depth: 4, stranger: 0.01, if_returned: true, hazard: 0.02}
       Reactive-h: {kind: reactive, alpha: 0.02, hazard: 0.02, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
       Old-net: {kind: learned_planner, run: outputs/learned_planner/learned_shared/coin_game/base, min_noise: 0.025, seed: 0, trained_at: 0.1}
-    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V1-neutral, V1-no-experience, V1-fixed, V1-depth2, V1-draw1, V2, V3, V4, Named-types, Robust-h, ToM, Reactive-h, TFT]
+    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V1-neutral, V1-no-experience, V1-fixed, V1-depth2, V1-draw1, Types, Next-move, Next-move-neutral, V2, V3, V4, Named-types, Robust-h, ToM, Reactive-h, TFT]
     groups:
       known: [AllC, AllD, Random, TFT, GTFT, Opportunist, Grim]
       changing: [Turncoat, Repentant, Sleeper, Convert]

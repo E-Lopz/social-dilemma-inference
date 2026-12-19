@@ -19,6 +19,7 @@ from sdi.inference.machines import (
     Machines,
     answer_tables,
     memory_one_machines,
+    named_rules,
     random_machines,
     reaction_rules,
     reweighted,
@@ -37,7 +38,10 @@ def read_model(model: str, **changes: Any) -> dict[str, Any]:
 def draw_machines(game: RoundGame, model: Mapping[str, Any]) -> Machines:
     """The opponents that a model's settings describe."""
     family = dict(model["family"])
-    kind, n, seed = family.pop("kind"), family.pop("n"), family.pop("seed")
+    kind = family.pop("kind")
+    if kind == "named":
+        return named_rules(game, **family)
+    n, seed = family.pop("n"), family.pop("seed")
     if kind == "reaction_rules":
         return reaction_rules(game, n, seed, **family)
     if kind == "random_machines":

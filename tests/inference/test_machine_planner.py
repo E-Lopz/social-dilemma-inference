@@ -209,3 +209,15 @@ def test_answer_tables_predict_like_one_belief_per_situation(rounds):
         seen[history] = row / row.sum()
         belief = p.update(belief, np.array([x0]), np.array([x1]))
         history = (*history, 2 * int(x0) + x1)[-rounds:]
+
+
+@pytest.mark.parametrize("rounds", [1, 2])
+def test_answer_tables_need_not_reward_harm(rounds):
+    tables = answer_tables(200, 0, rounds=rounds, neutral=False)
+    cells = tables.kind.shape[1]
+    kind = {m: tables.kind[:, m] for m in range(cells)}
+    for m in range(1, cells):
+        if (m - 1) % 4 < 2:  # we were kind last round; m + 2: the same, but we were not
+            assert np.all(kind[m] >= kind[m + 2])
+    drawn = answer_tables(200, 0, rounds=rounds)
+    assert np.allclose(np.sort(drawn.kind), np.sort(tables.kind))
