@@ -125,9 +125,14 @@ def targets(
     history = torch.arange(obs.numel(), device=obs.device).repeat_interleave(n * n)
     then, chance, reward = world.ahead(obs.flatten()[history], pair // n, pair % n)
     row, which = chance.nonzero(as_tuple=True)
-    read = slow.read_one(world.views[then[row, which]], memory[history[row]])
-    v = value_of(slow.values(read), slow.act(read).log_softmax(-1), alpha)
-    v = v * chance[row, which]
+    parts = []  # some 400,000 boards to read in the Coin Game: in parts, to save memory
+    for seen, i in zip(
+        then[row, which].split(2**16), history[row].split(2**16), strict=True
+    ):
+        read = slow.read_one(world.views[seen], memory[i])
+        log_next_pi = slow.act(read).log_softmax(-1)
+        parts.append(value_of(slow.values(read), log_next_pi, alpha))
+    v = torch.cat(parts) * chance[row, which]
     worth = reward + world.gamma * torch.zeros_like(reward).index_add(0, row, v)
     by_act = (worth.view(*obs.shape, n, n) * answers[..., None, :]).sum(-1)
     backup = by_act @ world.errors.T

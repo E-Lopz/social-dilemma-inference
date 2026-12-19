@@ -10,7 +10,7 @@ import yaml
 
 from sdi.agents.crowd import CrowdAgent
 from sdi.agents.one_model import CoinOneModelAgent, OneModelAgent
-from sdi.agents.one_network import OneNetworkAgent, load
+from sdi.agents.one_network import CoinOneNetworkAgent, OneNetworkAgent, load
 from sdi.envs import CoinGame, Env, IteratedMatrixGame
 from sdi.evaluation.tournament import Player
 from sdi.inference.machine_planner import MachinePlanner, seen_from_outside
@@ -116,5 +116,7 @@ def one_network_player(
     ``trained_at`` says another."""
     noise = max(env.noise, 0.025) if trained_at is None else trained_at
     network, _ = load(REPO / run / f"noise{noise:g}" / f"seed{seed}.pt")
+    if isinstance(env, CoinGame) and network.sizes["n_actions"] == 2:
+        return Player(name, lambda: CoinOneNetworkAgent(network, env))
     seen = torch.as_tensor(views(env))
     return Player(name, lambda: OneNetworkAgent(network, seen))

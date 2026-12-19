@@ -24,6 +24,11 @@ def main() -> None:
     parser.add_argument("--game", required=True)
     parser.add_argument("--noise", type=float, required=True)
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument(
+        "--moves",
+        action="store_true",
+        help="learn every move of the Coin Game, not one choice per coin",
+    )
     parser.add_argument("--device", default="cuda")
     parser.add_argument(
         "--memory",
@@ -54,11 +59,12 @@ def main() -> None:
             noise=max(args.noise, model["min_noise"]),
             device=device,
             seed=args.seed,
+            moves=args.moves,
         )
         for device in (args.device, "cpu")
     )
-    # The exact agent's temperature is for a round. A step of the env is a part of one.
-    alpha = model["alpha"] * game.payoff_range / game.steps
+    # The temperature is for one choice. A move is a part of one.
+    alpha = model["alpha"] * game.payoff_range / (game.steps if args.moves else 1)
     folder = Path(args.out) / args.game / f"noise{args.noise:g}"
     began, rows = time.time(), []
 

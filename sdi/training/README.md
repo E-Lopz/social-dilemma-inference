@@ -107,6 +107,18 @@ With 32 opponents instead of 2048, the naive baseline learned almost the same po
 iterations (one seed). That says little about AdAlign: naive past agents hardly react to the
 learner, so defecting pays against all of them.
 
+## The one model's network
+
+`one_network.py` trains the network of `docs/one_model_report.md` with one recipe for all games:
+
+    uv run python scripts/train_one_network.py --game coin_game --noise 0.1 --seed 0
+
+It learns to predict the opponent's next move, what each of our actions is worth, and what to
+do. The targets for the second part use the rules of the game, as the exact planner does, so
+they average over everything that could have happened instead of what did happen. Half of the
+games are played by a drawn opponent in our seat: a network that only sees its own games
+never finds out what a long friendship pays.
+
 ## Good to know
 
 - **Randomness.** One numpy `Generator` drives both the env and the players' actions. The seed also

@@ -5,7 +5,9 @@ the same prior, with the same hazard and the same errors. So both solve the same
 Everything is in torch, so thousands of games run at once on a GPU.
 
 - ``RoundWorld``: matrix games. One step is one round.
-- ``BoardWorld``: the Coin Game. One step is one move. The opponent chooses its act
+- ``CoinWorld``: the Coin Game as the exact agent sees it. One step is one coin, which its
+  owner gets or is robbed of; the walking is left to fixed walks.
+- ``BoardWorld``: the Coin Game move by move, a harder problem. The opponent chooses its act
   (leave our coin or go for it) when our coin appears and walks with that behaviour's move
   table until someone has the coin. Its memory moves when a coin is taken.
 
@@ -183,6 +185,76 @@ class RoundWorld:
         return 1 + 2 * a0 + a1, self.ours[x0, x1], a1
 
 
+class CoinWorld:
+    """The Coin Game, one coin per step, against ``machines`` (module docstring).
+
+    The coins alternate between the two colours. When the coin is the other's we mean to
+    leave it (0) or to take it (1), and when it is ours the other does; the other side's
+    choice is then empty. Observations: 0, 1 the first coin is theirs, ours; 2 + x0 their
+    coin is gone, and what we did; 4 + x1 ours is gone, and what it did.
+    """
+
+    def __init__(
+        self,
+        game: RoundGame,
+        machines: Machines,
+        hazard: float,
+        *,
+        device: str,
+        seed: int,
+    ) -> None:
+        generator = torch.Generator(device).manual_seed(seed)
+        self.them = _Crowd(machines, hazard, device, generator)
+        self.us = _Crowd(machines, hazard, device, generator)
+        self.n_actions, self.gamma = 2, game.gamma**0.5  # a round is two coins
+        self.payoff_range = game.payoff_range
+        self.views = torch.eye(6, device=device)
+        ours = torch.as_tensor(game.ours, dtype=torch.float32, device=device)
+        self.from_theirs, self.from_ours = ours[:, 0] - ours[0, 0], ours[0]
+        self.errors = torch.as_tensor(game.executed, dtype=torch.float32, device=device)
+
+    @staticmethod
+    def is_theirs(obs: Tensor) -> Tensor:
+        """Whether the coin on the board is the other's."""
+        return (obs == 0) | (obs >= 4)
+
+    def ahead(
+        self, obs: Tensor, x0: Tensor, x1: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        theirs = self.is_theirs(obs)
+        paid = torch.where(theirs, self.from_theirs[x0], self.from_ours[x1])
+        then = torch.where(theirs, 2 + x0, 4 + x1)
+        return then[:, None], torch.ones_like(paid)[:, None], paid
+
+    def reset(self, batch: int) -> Tensor:
+        self.them.reset(batch)
+        self.us.reset(batch)
+        self.obs = (self.them.uniform(batch) < 0.5).long()
+        self.x0, self.x1 = torch.zeros_like(self.obs), torch.zeros_like(self.obs)
+        return self.obs
+
+    def suggest(self) -> tuple[Tensor, Tensor]:
+        kind = self.us.kind[self.us.k, self.us.m]
+        return self.us.choose(), torch.stack([kind, 1 - kind], -1)
+
+    def _comes_out(self, act: Tensor) -> Tensor:
+        return (self.them.uniform(len(act)) < self.errors[act, 1]).long()
+
+    def step(self, actions: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        theirs = self.is_theirs(self.obs)
+        x0 = self._comes_out(actions)
+        x1 = torch.where(theirs, 0, self._comes_out(self.them.choose()))
+        self.x0 = torch.where(theirs, x0, self.x0)
+        self.them.hear_other(self.x0, theirs)
+        self.us.hear_itself(self.x1, self.x0, theirs)
+        self.x1 = torch.where(theirs, self.x1, x1)
+        self.them.hear_itself(self.x0, self.x1, ~theirs)
+        self.us.hear_other(self.x1, ~theirs)
+        then, _, paid = self.ahead(self.obs, x0, x1)
+        self.obs = then[:, 0]
+        return self.obs, paid, x1
+
+
 class BoardWorld:
     """The Coin Game against ``machines`` (module docstring)."""
 
@@ -330,8 +402,11 @@ def make_world(
     noise: float,
     device: str,
     seed: int,
+    moves: bool = False,
 ) -> World:
-    """The simulator of the one model for ``env``."""
-    if isinstance(env, CoinGame):
+    """The simulator of the one model for ``env``. ``moves``: the Coin Game move by move."""
+    if isinstance(env, CoinGame) and moves:
         return BoardWorld(env, machines, hazard, noise=noise, device=device, seed=seed)
+    if isinstance(env, CoinGame):
+        return CoinWorld(game, machines, hazard, device=device, seed=seed)
     return RoundWorld(env, game, machines, hazard, device=device, seed=seed)

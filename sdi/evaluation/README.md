@@ -58,3 +58,10 @@ difference between every two candidates over all opponents, and on how many seed
 was ahead. Pairing by seed removes the luck that two candidates share, so a difference can be
 clear even when the two intervals overlap. `--noise` runs one error rate and `--candidate` one
 candidate, so several can run in parallel; `--report` then prints them together.
+
+## The one model
+
+`configs/one_model_evaluation.yaml` describes the robust test and the round-robin of
+`docs/one_model_report.md`; `scripts/evaluate_one_model.py` runs and reports them, one process per
+player. `solvers.py` asks whether the network and the exact agent predict, choose and earn the same
+(`scripts/compare_solvers.py`).

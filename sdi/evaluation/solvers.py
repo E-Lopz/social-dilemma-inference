@@ -11,8 +11,8 @@ games that one of them plays, both say what they would do and what they expect:
   the two would rather do opposite things. Opposite choices between near-equal acts cost
   nothing, so also the **cost**: what the network's choice loses per decision by the exact
   agent's own values, as a share of the payoff range.
-- **payoff**: what each earns, against the same kind of opponents. The exact agent is near
-  the best possible there, so this is the cost of the approximation. The script also plays
+- **payoff**: what each earns, against the same kind of opponents, in games long enough to
+  see the goal that both have: steps discounted by the chance that the game is still on. The script also plays
   three simple strategies there, because in a game where they all earn about the same a
   similar payoff says little.
 """
@@ -29,19 +29,20 @@ from sdi.inference.machine_worlds import World
 def play_world(
     world: World, driver: Any, batch: int, steps: int, seed: int, watch: Callable
 ) -> float:
-    """Our payoff per step when ``driver`` plays. ``watch(obs, rng)`` is called before
-    each of its actions."""
+    """Our discounted payoff per step when ``driver`` plays,
+    ``(1 - gamma) sum_t gamma^t r_t / (1 - gamma^steps)``. ``watch(obs, rng)`` is called
+    before each of its actions."""
     rng = np.random.default_rng(seed)
     obs = world.reset(batch)
     driver.reset(batch)
     total = 0.0
-    for _ in range(steps):
+    for t in range(steps):
         seen = obs.cpu().numpy()
         actions = driver.act(seen, rng)
         watch(seen, rng)
         obs, reward, _ = world.step(torch.as_tensor(actions, device=world.views.device))
-        total += reward.mean().item()
-    return total / steps
+        total += world.gamma**t * reward.mean().item()
+    return total * (1 - world.gamma) / (1 - world.gamma**steps)
 
 
 def compare_solvers(
@@ -51,10 +52,14 @@ def compare_solvers(
     *,
     batch: int = 500,
     steps: int = 50,
+    payoff_steps: int = 200,
     seed: int = 0,
 ) -> dict[str, float]:
-    """The numbers of the module docstring. ``make_world(seed)`` gives a fresh simulator."""
+    """The numbers of the module docstring, the payoffs over ``payoff_steps`` and the rest
+    over ``steps``. ``make_world(seed)`` gives a fresh simulator."""
     rows: list[tuple[np.ndarray, ...]] = []
+
+    def nothing(obs: np.ndarray, rng: np.random.Generator) -> None: ...
 
     def watch(obs: np.ndarray, rng: np.random.Generator) -> None:
         network.act(obs, rng)
@@ -63,13 +68,16 @@ def compare_solvers(
             chance = network.policy[:, exact.action[0]]
             q = exact.q.cpu().numpy()
             chosen = chance * q[:, 0] + (1 - chance) * q[:, 1]
-            decisions.append((exact.chance_kind, chance, q.max(1) - chosen))
+            asked = getattr(exact, "deciding", np.ones(len(obs), dtype=bool))
+            row = exact.chance_kind, chance, q.max(1) - chosen
+            decisions.append(tuple(x[asked] for x in row))
 
     decisions: list[tuple[np.ndarray, ...]] = []
     network.reset(batch)
-    paid_exact = play_world(make_world(seed), exact, batch, steps, seed, watch)
-    paid_network = play_world(
-        make_world(seed), network, batch, steps, seed, lambda obs, rng: None
+    play_world(make_world(seed), exact, batch, steps, seed, watch)
+    paid_exact, paid_network = (
+        play_world(make_world(seed), player, batch, payoff_steps, seed, nothing)
+        for player in (exact, network)
     )
     p, q = (np.stack([r[i] for r in rows]) for i in (0, 1))
     mean = p.mean(axis=(0, 1))
@@ -87,7 +95,7 @@ def compare_solvers(
         "prediction_kl_average_opponent": kl(np.broadcast_to(mean, p.shape)),
     }
     if decisions:
-        ours, theirs, lost = (np.stack(x) for x in zip(*decisions, strict=True))
+        ours, theirs, lost = (np.concatenate(x) for x in zip(*decisions, strict=True))
         out["kind_exact"], out["kind_network"] = (
             float(ours.mean()),
             float(theirs.mean()),

@@ -20,6 +20,9 @@ import numpy as np
 import torch
 from torch import Tensor, nn
 
+from sdi.agents.coin_baselines import always_cooperate, always_defect
+from sdi.envs import CoinGame
+
 
 def _head(hidden: int, out: int) -> nn.Sequential:
     return nn.Sequential(
@@ -134,3 +137,40 @@ class OneNetworkAgent:
         self.policy = log_pi[:, 0].double().softmax(-1).numpy()
         draws = rng.random((len(obs), 1))
         return (draws > self.policy.cumsum(axis=1)[:, :-1]).sum(axis=1)
+
+
+class CoinOneNetworkAgent:
+    """Plays a ``OneNetwork`` that was trained coin by coin (``CoinWorld``) on the board.
+    It decides once per coin, like the exact agent, and walks the same walks."""
+
+    def __init__(self, network: OneNetwork, game: CoinGame) -> None:
+        self.network, self.game = network, game
+        self.walks = np.stack([always_cooperate(game), always_defect(game)])
+        self.views = torch.eye(network.sizes["n_inputs"])
+
+    def reset(self, batch_size: int) -> None:
+        self.memory = torch.zeros(batch_size, self.network.sizes["hidden"])
+        self.plan = np.ones(batch_size, dtype=int)
+        self.last = None
+
+    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        me, other, coin, owner, _, _ = self.game.unpack(np.asarray(obs))
+        if self.last is None:
+            new, seen = np.ones(len(obs), dtype=bool), 1 - owner
+        else:
+            was, whose = self.last
+            we, they = me == was, other == was
+            new, seen = we | they, np.where(whose == 1, 2 + we, 4 + they)
+        self.last = coin, owner
+        if new.any():
+            with torch.no_grad():
+                read = self.network.read_one(
+                    self.views[torch.as_tensor(seen[new])], self.memory[new]
+                )
+                leaves = self.network.act(read).softmax(-1)[:, 0].numpy()
+            self.memory[new] = read[:, : self.memory.shape[1]]
+            takes = rng.random(len(leaves)) >= leaves
+            self.plan[new] = np.where(owner[new] == 1, takes, 1)  # ours: go and get it
+        moves = self.walks[self.plan, obs]
+        draws = rng.random((len(obs), 1))
+        return (draws > moves.cumsum(axis=1)[:, :-1]).sum(axis=1)

@@ -17,6 +17,7 @@ a round is read:
 """
 
 import numpy as np
+import torch
 
 from sdi.agents.bayesian_tom import execution_likelihood
 from sdi.agents.bayesian_tom_coin import read_moves
@@ -140,3 +141,53 @@ class CoinOneModelAgent:
         walks = self.tables[:, self.game.observe(self.last, 1)]
         moves = np.einsum("ga,agm->gm", weight, walks)
         return moves @ noise_kernel(self.game.n_actions, self.noise)
+
+
+class CoinByCoinAgent:
+    """Plays ``planner`` in ``CoinWorld``, where a step is a whole coin: the network's
+    training ground, so that both solvers can be asked the same questions.
+
+    Attributes:
+        deciding: whether the coin on the board is the other's, so that we choose.
+        chance_kind, q: our chance of leaving it and the value of each act, then.
+        action: the actions of the world that are the kind and the unkind act.
+    """
+
+    action = (0, 1)
+
+    def __init__(self, planner: MachinePlanner) -> None:
+        self.planner = planner
+
+    def reset(self, batch_size: int) -> None:
+        self.belief = self.planner.start(batch_size)
+        self.ours = np.zeros(batch_size, dtype=int)
+
+    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        went, came = (obs == 2) | (obs == 3), obs >= 4
+        self.ours[went] = obs[went] - 2
+        if went.any():
+            self.belief[went] = self.planner.after_our_act(
+                self.belief[went], self.ours[went]
+            )
+        if came.any():
+            x1, kind = obs[came] - 4, self.planner.kind
+            likely = self.planner.executed[:, torch.as_tensor(x1)]  # [act, game]
+            self.belief[came] = self.planner.after_their_act(
+                self.belief[came],
+                self.ours[came],
+                x1,
+                likely[0][:, None] * kind + likely[1][:, None] * (1 - kind),
+            )
+        self.deciding = (obs == 0) | came
+        self.q = self.planner.action_values(self.belief)
+        chance = (self.q / self.planner.alpha).softmax(-1)
+        self.chance_kind = chance[:, 0].cpu().numpy().astype(float)
+        return (rng.random(len(obs)) >= self.chance_kind).astype(int)
+
+    def predict(self) -> np.ndarray:
+        """``P(x1 | all we saw)``, ``[game, x1]``: what the other does about our coin. It
+        does nothing (0) about its own."""
+        kind = self.belief @ self.planner.kind
+        seen = torch.stack([kind, 1 - kind], -1) @ self.planner.executed
+        seen = seen.cpu().numpy().astype(float)
+        return np.where(self.deciding[:, None], [1.0, 0.0], seen)

@@ -140,6 +140,20 @@ two descriptions, a difference in score could be bad learning or just another go
     uv run python scripts/compare_solvers.py --config configs/learned_shared.yaml \
         --game prisoners_dilemma --noise 0.025 --player exact --seed 0 --against 0
 
+## The one model: no list of opponents
+
+The newest design, for all three games (`docs/one_model_report.md`, `configs/one_model.yaml`).
+Every opponent is a small machine that remembers what we did to it (`machines.py`). The
+machines are draws from one reaction rule with unknown numbers, so no strategy is named.
+
+- `round_game.py`: what both solvers know of a game. Kind and unkind are read from payoffs.
+- `machine_planner.py`: the exact solver, a belief over the machines and a planning tree. Checked
+  against brute force.
+- `machine_worlds.py`: the same model as a simulator, from which the network learns.
+
+Why machines: a finite memory lets one filter and one planner serve every opponent, from
+Always Defect to a learner, and lets the plan see what a defection does to trust.
+
 ## Soft Bellman backup
 
 `soft_bellman.py` computes, for a fixed opponent, our policy by a backward pass over the

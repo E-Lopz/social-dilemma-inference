@@ -5,6 +5,9 @@ import pytest
 import torch
 
 from sdi.agents.crowd import CrowdAgent
+from sdi.agents.one_model import CoinByCoinAgent
+from sdi.agents.one_network import CoinOneNetworkAgent
+from sdi.inference.machine_planner import MachinePlanner
 from sdi.inference.machine_worlds import make_world
 from sdi.inference.machines import memory_one_machines, named_rules, reaction_rules
 from sdi.inference.round_game import round_game
@@ -16,11 +19,19 @@ COIN = dict(game="coin_game", height=3, width=3, n_rounds=50, penalty=2)
 
 
 def build(settings: dict, names=None, noise=0.1, hazard=0.0, seed=0):
+    """The env, its opponents and its simulator (the Coin Game's move by move)."""
     env = make_env(**settings, noise=noise)
     game = round_game(env)
     machines = named_rules(game, names) if names else reaction_rules(game, 50, seed=0)
     world = make_world(
-        env, game, machines, hazard=hazard, noise=noise, device="cpu", seed=seed
+        env,
+        game,
+        machines,
+        hazard=hazard,
+        noise=noise,
+        device="cpu",
+        seed=seed,
+        moves=True,
     )
     return env, machines, world
 
@@ -115,3 +126,65 @@ def test_a_guest_in_our_seat_plays_like_the_crowd(settings):
     ours = torch.stack(ours, 1).numpy().mean(1)
     error = np.hypot(ours.std(), played.mean(1).std()) / np.sqrt(3000)
     assert abs(ours.mean() - played.mean()) < 4 * error
+
+
+def test_coin_by_coin_follows_its_own_rules_and_the_filter_knows_it():
+    """Every step is one that ``ahead`` describes, the coins alternate, and the exact
+    agent's predictions there are right on average."""
+    env = make_env(**COIN, noise=0.1)
+    game = round_game(env)
+    machines = reaction_rules(game, 50, seed=0)
+    world = make_world(
+        env, game, machines, hazard=0.02, noise=0.1, device="cpu", seed=0
+    )
+    agent = CoinByCoinAgent(
+        MachinePlanner(game, machines, alpha=0.1, hazard=0.02, depth=1)
+    )
+    rng, n = np.random.default_rng(0), 4000
+    obs = world.reset(n)
+    agent.reset(n)
+    said, seen = [], []
+    for _ in range(20):
+        actions = agent.act(obs.numpy(), rng)
+        theirs = world.is_theirs(obs)
+        nxt, paid, x1 = world.step(torch.as_tensor(actions))
+        x0 = torch.where(theirs, nxt - 2, 0)
+        then, _, reward = world.ahead(obs, x0, x1)
+        torch.testing.assert_close(then[:, 0], nxt)
+        torch.testing.assert_close(reward, paid)
+        assert (world.is_theirs(nxt) == ~theirs).all()
+        said.append(agent.predict()[:, 1][~theirs.numpy()])
+        seen.append(x1.numpy()[~theirs.numpy()])
+        obs = nxt
+    said, seen = np.concatenate(said), np.concatenate(seen)
+    for low, high in ((0, 0.2), (0.2, 0.5), (0.5, 1)):
+        among = (said >= low) & (said < high)
+        assert seen[among].mean() == pytest.approx(said[among].mean(), abs=0.03)
+
+
+def test_a_coin_by_coin_network_plays_tit_for_tat_on_the_board():
+    """With "take its coin if it took ours" written into the network, the agent earns
+    what tit for tat earns: it reads the right coins and walks the right walks."""
+    env = make_env(**COIN, noise=0.1)
+
+    class Copies:
+        sizes = {"hidden": 1, "n_inputs": 6}
+
+        def read_one(self, views, memory):
+            return views
+
+        def act(self, views):
+            return torch.where(views[:, 5:] > 0, 50.0, -50.0) * torch.tensor([-1, 1])
+
+    tft, rivals = named_rules(round_game(env), ["TFT"]), memory_one_machines(50, seed=1)
+    means = []
+    for make in (
+        lambda: CoinOneNetworkAgent(Copies(), env),  # type: ignore[arg-type]
+        lambda: CrowdAgent(env, tft),
+    ):
+        games = play(
+            env, [make(), CrowdAgent(env, rivals)], 4000, np.random.default_rng(3)
+        ).rewards
+        means.append(games.mean(1))
+    error = np.hypot(*(m[:, 0].std() for m in means)) / np.sqrt(4000)
+    assert abs(means[0][:, 0].mean() - means[1][:, 0].mean()) < 4 * error

@@ -294,6 +294,16 @@ forgives unless such a type is on the list.
 
     uv run python scripts/tournament.py --config configs/tournament_ipd_filter.yaml --seed 0
 
+## The one model's agents
+
+`one_model.py` is the exact agent of `docs/one_model_report.md`, `one_network.py` the network that
+learns from the same model, and `crowd.py` plays a different drawn opponent in every game, for
+tests against players that nobody has seen. In a config: `kind: one_model`,
+`kind: one_network` (with `run` and `seed`) and `kind: crowd` (with `drawn_from`).
+
+In the Coin Game the exact agent decides once per coin whether to leave it or take it. Deciding
+again at every step gave it many chances to change its mind, and it robbed too often.
+
 ## LOQA
 
 LOQA (Aghajohari et al., ICLR 2024) models the opponent as a softmax over its Q-values. It shapes the
