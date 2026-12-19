@@ -30,10 +30,13 @@ PAIRS = [
     ("teaching_H1", "TFT"),
     ("teaching_H3", "TFT"),
     ("teaching_H5", "TFT"),
+    ("teaching_H20", "TFT"),
     ("adaptive", "TFT"),
     ("teaching_H1", "adaptive"),
     ("teaching_H3", "adaptive"),
     ("teaching_H5", "adaptive"),
+    ("teaching_H20", "adaptive"),
+    ("teaching_H20", "teaching_H1"),
     ("TFT", "TFT-D6"),
 ]
 
