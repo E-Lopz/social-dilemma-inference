@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 358" font-family="system-ui, sans-serif" font-size="12" fill="#191919">
+<rect width="940" height="358" fill="#ffffff"/>
+<circle cx="195" cy="20" r="5" fill="#257de0"/>
+<text x="206" y="24">its own payoff</text>
+<circle cx="315" cy="20" r="5" fill="#f47230"/>
+<text x="326" y="24">its partner's payoff</text>
+<text x="176" y="104.0" text-anchor="end">V1: reaction rule, selfish</text>
+<text x="176" y="136.0" text-anchor="end">V1, network</text>
+<text x="176" y="168.0" text-anchor="end">V2: random machines</text>
+<text x="176" y="200.0" text-anchor="end">V3: half act as we do</text>
+<text x="176" y="232.0" text-anchor="end">V4: caring</text>
+<text x="176" y="264.0" text-anchor="end">List of named types</text>
+<text x="176" y="296.0" text-anchor="end">Tit for tat</text>
+<text x="190" y="60" font-weight="600" font-size="13">Prisoner's Dilemma</text><text x="190" y="76" fill="#666666">errors 0.025</text>
+<line x1="190.0" x2="190.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="190.0" y="326" fill="#666666" text-anchor="middle">0.0</text>
+<line x1="240.0" x2="240.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="240.0" y="326" fill="#666666" text-anchor="middle">0.5</text>
+<line x1="290.0" x2="290.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="290.0" y="326" fill="#666666" text-anchor="middle">1.0</text>
+<line x1="340.0" x2="340.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="340.0" y="326" fill="#666666" text-anchor="middle">1.5</text>
+<line x1="390.0" x2="390.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="390.0" y="326" fill="#666666" text-anchor="middle">2.0</text>
+<text x="290.0" y="346" fill="#666666" text-anchor="middle">payoff per round</text>
+<line x1="314.2" x2="295.8" y1="100.0" y2="100.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="295.8" cy="104.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V1: 1.06</title></circle>
+<circle cx="314.2" cy="96.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V1: 1.24</title></circle>
+<line x1="308.4" x2="306.7" y1="132.0" y2="132.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="306.7" cy="136.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V1-net: 1.17</title></circle>
+<circle cx="308.4" cy="128.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V1-net: 1.18</title></circle>
+<line x1="275.1" x2="197.3" y1="164.0" y2="164.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="197.3" cy="168.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V2: 0.07</title></circle>
+<circle cx="275.1" cy="160.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V2: 0.85</title></circle>
+<line x1="314.8" x2="311.0" y1="196.0" y2="196.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="311.0" cy="200.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V3: 1.21</title></circle>
+<circle cx="314.8" cy="192.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V3: 1.25</title></circle>
+<line x1="297.2" x2="382.4" y1="228.0" y2="228.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="382.4" cy="232.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V4: 1.92</title></circle>
+<circle cx="297.2" cy="224.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V4: 1.07</title></circle>
+<line x1="316.8" x2="297.1" y1="260.0" y2="260.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="297.1" cy="264.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Named-types: 1.07</title></circle>
+<circle cx="316.8" cy="256.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Named-types: 1.27</title></circle>
+<line x1="310.1" x2="312.3" y1="292.0" y2="292.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="312.3" cy="296.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TFT: 1.22</title></circle>
+<circle cx="310.1" cy="288.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>TFT: 1.20</title></circle>
+<text x="440" y="60" font-weight="600" font-size="13">Stag Hunt</text><text x="440" y="76" fill="#666666">errors 0.025</text>
+<line x1="440.0" x2="440.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="440.0" y="326" fill="#666666" text-anchor="middle">2.0</text>
+<line x1="490.0" x2="490.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="490.0" y="326" fill="#666666" text-anchor="middle">2.5</text>
+<line x1="540.0" x2="540.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="540.0" y="326" fill="#666666" text-anchor="middle">3.0</text>
+<line x1="590.0" x2="590.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="590.0" y="326" fill="#666666" text-anchor="middle">3.5</text>
+<line x1="640.0" x2="640.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="640.0" y="326" fill="#666666" text-anchor="middle">4.0</text>
+<text x="540.0" y="346" fill="#666666" text-anchor="middle">payoff per round</text>
+<line x1="555.2" x2="571.9" y1="100.0" y2="100.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="571.9" cy="104.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V1: 3.32</title></circle>
+<circle cx="555.2" cy="96.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V1: 3.15</title></circle>
+<line x1="552.6" x2="582.2" y1="132.0" y2="132.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="582.2" cy="136.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V1-net: 3.42</title></circle>
+<circle cx="552.6" cy="128.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V1-net: 3.13</title></circle>
+<line x1="497.2" x2="474.5" y1="164.0" y2="164.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="474.5" cy="168.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V2: 2.34</title></circle>
+<circle cx="497.2" cy="160.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V2: 2.57</title></circle>
+<line x1="555.1" x2="575.2" y1="196.0" y2="196.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="575.2" cy="200.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V3: 3.35</title></circle>
+<circle cx="555.1" cy="192.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V3: 3.15</title></circle>
+<line x1="548.4" x2="592.5" y1="228.0" y2="228.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="592.5" cy="232.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V4: 3.53</title></circle>
+<circle cx="548.4" cy="224.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V4: 3.08</title></circle>
+<line x1="556.1" x2="557.2" y1="260.0" y2="260.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="557.2" cy="264.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Named-types: 3.17</title></circle>
+<circle cx="556.1" cy="256.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Named-types: 3.16</title></circle>
+<line x1="536.5" x2="537.0" y1="292.0" y2="292.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="537.0" cy="296.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TFT: 2.97</title></circle>
+<circle cx="536.5" cy="288.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>TFT: 2.97</title></circle>
+<text x="690" y="60" font-weight="600" font-size="13">Coin Game</text><text x="690" y="76" fill="#666666">errors 0.1</text>
+<line x1="690.0" x2="690.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="690.0" y="326" fill="#666666" text-anchor="middle">-0.1</text>
+<line x1="730.0" x2="730.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="730.0" y="326" fill="#666666" text-anchor="middle">0.0</text>
+<line x1="770.0" x2="770.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="770.0" y="326" fill="#666666" text-anchor="middle">0.1</text>
+<line x1="810.0" x2="810.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="810.0" y="326" fill="#666666" text-anchor="middle">0.2</text>
+<line x1="850.0" x2="850.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="850.0" y="326" fill="#666666" text-anchor="middle">0.3</text>
+<line x1="890.0" x2="890.0" y1="84" y2="308" stroke="#e6e6e6"/><text x="890.0" y="326" fill="#666666" text-anchor="middle">0.4</text>
+<text x="790.0" y="346" fill="#666666" text-anchor="middle">payoff per step</text>
+<line x1="799.2" x2="788.9" y1="100.0" y2="100.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="788.9" cy="104.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V1: 0.15</title></circle>
+<circle cx="799.2" cy="96.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V1: 0.17</title></circle>
+<line x1="794.4" x2="789.4" y1="132.0" y2="132.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="789.4" cy="136.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V1-net: 0.15</title></circle>
+<circle cx="794.4" cy="128.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V1-net: 0.16</title></circle>
+<line x1="797.2" x2="700.4" y1="164.0" y2="164.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="700.4" cy="168.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V2: -0.07</title></circle>
+<circle cx="797.2" cy="160.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V2: 0.17</title></circle>
+<line x1="797.2" x2="804.7" y1="196.0" y2="196.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="804.7" cy="200.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V3: 0.19</title></circle>
+<circle cx="797.2" cy="192.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V3: 0.17</title></circle>
+<line x1="777.4" x2="852.4" y1="228.0" y2="228.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="852.4" cy="232.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>V4: 0.31</title></circle>
+<circle cx="777.4" cy="224.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>V4: 0.12</title></circle>
+<line x1="800.4" x2="796.4" y1="260.0" y2="260.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="796.4" cy="264.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Named-types: 0.17</title></circle>
+<circle cx="800.4" cy="256.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Named-types: 0.18</title></circle>
+<line x1="794.2" x2="819.0" y1="292.0" y2="292.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="819.0" cy="296.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>TFT: 0.22</title></circle>
+<circle cx="794.2" cy="288.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>TFT: 0.16</title></circle>
+</svg>
