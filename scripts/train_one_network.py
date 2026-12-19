@@ -39,19 +39,23 @@ def main() -> None:
 
     if args.device == "cuda":
         torch.cuda.set_per_process_memory_fraction(args.memory)
+    torch.set_num_threads(4)
     model = read_model(args.model)
     changes = {k: json.loads(v) for k, v in (s.split("=") for s in args.set)}
     recipe = Recipe(**(model["train"] | changes))
     env = make_env(**model["games"][args.game], noise=args.noise)
     game = round_game(env, min_noise=model["min_noise"])
-    world = make_world(
-        env,
-        game,
-        draw_machines(game, model),
-        hazard=model["hazard"],
-        noise=max(args.noise, model["min_noise"]),
-        device=args.device,
-        seed=args.seed,
+    world, play = (
+        make_world(
+            env,
+            game,
+            draw_machines(game, model),
+            hazard=model["hazard"],
+            noise=max(args.noise, model["min_noise"]),
+            device=device,
+            seed=args.seed,
+        )
+        for device in (args.device, "cpu")
     )
     # The exact agent's temperature is for a round. A step of the env is a part of one.
     alpha = model["alpha"] * game.payoff_range / game.steps
@@ -62,7 +66,7 @@ def main() -> None:
         rows.append(row | {"seconds": round(time.time() - began)})
         print(rows[-1], flush=True)
 
-    network = train(world, recipe, alpha=alpha, seed=args.seed, log=log)
+    network = train(world, recipe, play=play, alpha=alpha, seed=args.seed, log=log)
     save(network, folder / f"seed{args.seed}.pt", alpha=alpha)
     (folder / f"seed{args.seed}.json").write_text(json.dumps(rows, indent=1))
     print("saved", folder, "peak MB", torch.cuda.max_memory_allocated() >> 20)

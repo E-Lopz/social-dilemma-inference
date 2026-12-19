@@ -145,13 +145,15 @@ def sample(world: World, network: OneNetwork, recipe: Recipe) -> tuple[Tensor, .
     """Games played by the network, or by a guest, with some random actions:
     ``obs[game, 0..T]``, and ``[game, t]`` our actions, the chance each had, our
     payoffs and the opponent's actions."""
-    obs, memory, rows = world.reset(recipe.batch), None, []
+    obs, rows = world.reset(recipe.batch), []
+    memory = world.views.new_zeros(recipe.batch, network.sizes["hidden"])
     seen = [obs]
     guest = torch.arange(recipe.batch, device=obs.device) < recipe.guests * recipe.batch
     for _ in range(recipe.steps):
-        log_pi, _, memory = network(world.views[obs][:, None], memory)
+        read = network.read_one(world.views[obs], memory)
+        memory = read[:, : memory.shape[1]]
         actions, chance = world.suggest()
-        own = log_pi[:, 0].exp()
+        own = network.act(read).softmax(-1)
         actions = torch.where(guest, actions, torch.multinomial(own, 1)[:, 0])
         chance = torch.where(guest[:, None], chance, own)
         random = torch.rand(len(obs), device=obs.device) < recipe.epsilon
@@ -171,9 +173,12 @@ def train(
     *,
     alpha: float,
     seed: int,
+    play: World | None = None,
     log: Callable[[dict], None] | None = None,
 ) -> OneNetwork:
-    """Train a network in ``world`` on its device. Returns the slow copy: it is an average
+    """Train a network in ``world`` on its device. ``play`` is the same world for playing
+    the games, if they should be played elsewhere: one step of 1,000 games is so little
+    work that a CPU does it faster than a GPU. Returns the slow copy: it is an average
     of the last weights, so it plays more steadily than any one of them."""
     torch.manual_seed(seed)
     device = world.views.device
@@ -186,12 +191,15 @@ def train(
     ).to(device)
     slow = copy.deepcopy(network)
     slow.gru.flatten_parameters()
+    play = world if play is None else play
+    player = copy.deepcopy(slow).to(play.views.device)
     optimiser = torch.optim.Adam(network.parameters(), lr=recipe.lr)
     total = recipe.iterations * recipe.updates
     falling = torch.optim.lr_scheduler.LinearLR(optimiser, 1.0, 0.1, total)
     kept: list[tuple[Tensor, ...]] = []
     for i in range(recipe.iterations):
-        games = sample(world, slow, recipe)
+        player.load_state_dict(slow.state_dict())
+        games = tuple(x.to(device) for x in sample(play, player, recipe))
         own = games[3][int(recipe.guests * recipe.batch) :].mean().item()
         kept = [*kept, games][-recipe.replay :]
         pool = [torch.cat(x) for x in zip(*kept, strict=True)]
