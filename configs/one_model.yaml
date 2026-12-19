@@ -1,0 +1,16 @@
+# The one model: the same for every game, for the exact agent and for the network.
+# What it means: sdi/inference/machines.py (opponents) and machine_planner.py (belief, plan).
+
+family:                    # who we may meet
+  kind: reaction_rules
+  n: 400                   # opponents drawn once from the priors below
+  seed: 0
+  disposition: 3.0         # spread of how kind they are by themselves (log-odds)
+  reciprocity: 3.0         # average weight of how they were treated
+  learning: 1.5            # average weight of what paid for them
+
+hazard: 0.02               # chance per round that the opponent becomes someone new
+min_noise: 0.025           # errors assumed even when the game has none
+care: 0.0                  # weight on the other's payoff, times its regard for ours
+alpha: 0.025               # temperature, as a share of the payoff range
+depth: 4                   # rounds planned ahead by the exact agent

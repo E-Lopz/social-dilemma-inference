@@ -1,0 +1,118 @@
+"""The one model's exact agent, in matrix games and on the Coin Game board.
+
+Both keep the belief of ``MachinePlanner`` and play its policy. They only differ in how
+a round is read:
+
+- **Matrix games**: a round is a round. An act is seen as it came out, so it was meant
+  with the chance that the game's error rate gives.
+- **Coin Game**: a round is the other's coin (we decide: leave it or go for it), then our
+  coin (it decides). The act seen is who got the coin. How it *walked* tells more than
+  that about what it meant: with z the steps while our coin lay on the board,
+
+      P(walk | it meant act a) = prod_z P(move_z | state_z, a),
+
+  from the move tables of the two behaviours. While our own coin is on the board there is
+  nothing to decide, we walk to it.
+"""
+
+import numpy as np
+
+from sdi.agents.bayesian_tom import execution_likelihood
+from sdi.agents.bayesian_tom_coin import read_moves
+from sdi.agents.coin_baselines import always_cooperate, always_defect
+from sdi.envs import START, CoinGame, IteratedMatrixGame
+from sdi.inference.machine_planner import MachinePlanner
+from sdi.inference.round_game import coin_race, kind_actions
+
+
+class OneModelAgent:
+    """Plays ``planner`` in a two-action matrix game."""
+
+    def __init__(self, env: IteratedMatrixGame, planner: MachinePlanner) -> None:
+        self.planner = planner
+        self.action = kind_actions(env)  # action[act]
+        self.act_of = np.argsort(self.action)  # act_of[action]
+        self.belief = None
+
+    def reset(self, batch_size: int) -> None:
+        self.belief = self.planner.start(batch_size)
+
+    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        if self.belief is None:
+            raise RuntimeError("call reset first")
+        obs = np.asarray(obs)
+        if obs[0] != START:
+            ours, theirs = self.act_of[(obs - 1) // 2], self.act_of[(obs - 1) % 2]
+            self.belief = self.planner.update(self.belief, ours, theirs)
+        kind = self.planner.policy(self.belief)[:, 0]
+        return self.action[(rng.random(len(obs)) >= kind).astype(int)]
+
+
+class CoinOneModelAgent:
+    """Plays ``planner``, whose rounds are pairs of coins, on the board.
+
+    Args:
+        noise: the error rate assumed when reading moves; positive.
+    """
+
+    def __init__(self, game: CoinGame, planner: MachinePlanner, *, noise: float):
+        if not 0 < noise < 1:
+            raise ValueError(f"noise must be in (0, 1), got {noise}")
+        self.game, self.planner, self.noise = game, planner, noise
+        self.tables = np.stack([always_cooperate(game), always_defect(game)])
+        self.robbed = coin_race(game, noise)
+        self.belief = None
+
+    def reset(self, batch_size: int) -> None:
+        self.belief = self.planner.start(batch_size)
+        self.last = None
+        self.ours = np.zeros(batch_size, dtype=int)  # our last act that was seen
+        self.walk = np.ones((batch_size, 2))  # P(its walk so far | it means act a)
+
+    def _learn(self, before: np.ndarray, after: np.ndarray) -> None:
+        """Take in one step: its move, and who got the coin, if someone did."""
+        games = np.arange(len(before))
+        moves = read_moves(self.game, before, after)
+        view = self.game.observe(before, 1)
+        likely = execution_likelihood(self.tables[:, view], self.noise)
+        self.walk *= likely[:, games, moves[:, 1]].T
+        _, _, coin, owner, _, _ = self.game.unpack(before)
+        p0, p1 = self.game.unpack(after)[:2]
+        over = (p0 == coin) | (p1 == coin)
+
+        done = over & (owner == 1)  # its coin: our act is seen
+        self.ours[done] = (p0 == coin)[done]
+        if done.any():
+            self.belief[done] = self.planner.after_our_act(
+                self.belief[done], self.ours[done]
+            )
+        done = over & (owner == 0)  # our coin: its act is seen
+        if done.any():
+            kind = self.planner.kind
+            walk = kind.new_tensor(self.walk[done])
+            self.belief[done] = self.planner.after_their_act(
+                self.belief[done],
+                self.ours[done],
+                (p1 == coin)[done].astype(int),
+                walk[:, :1] * kind + walk[:, 1:] * (1 - kind),
+            )
+        self.walk[over] = 1.0
+
+    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        if self.belief is None:
+            raise RuntimeError("call reset first")
+        obs = np.asarray(obs)
+        if self.last is not None:
+            self._learn(self.last, obs)
+        self.last = obs.copy()
+        moves = self.tables[1, obs].copy()
+        choose = self.game.unpack(obs)[3] == 1
+        if choose.any():
+            robs = self.robbed[:, obs[choose]].T
+            executed = np.stack([1 - robs, robs], axis=-1)
+            p = self.planner.policy(
+                self.belief[choose], self.planner.kind.new_tensor(executed)
+            )
+            moves[choose] = np.einsum("ga,agm->gm", p, self.tables[:, obs[choose]])
+        draws = rng.random((len(moves), 1))
+        return (draws > moves.cumsum(axis=1)[:, :-1]).sum(axis=1)
