@@ -1,0 +1,102 @@
+# The robust test and the round-robin of the one model in its three games
+# (scripts/evaluate_one_model.py; results in docs/one_model_report.md).
+#
+# Screening used seeds 100-102 and only the opponents in the groups "known" and "shift" and
+# "learners". Seeds 200+ and the group "unseen" were not looked at before this test.
+
+seeds: [200, 201, 202]
+n_games: 100
+error_rates: {prisoners_dilemma: [0.0, 0.025, 0.1], stag_hunt: [0.0, 0.025, 0.1], coin_game: [0.0, 0.1]}
+
+# Players that exist in every game.
+every_game:
+  V1: &one {kind: one_model}                                   # reaction rule, selfish
+  V1-net: &net {kind: one_network, run: outputs/one_model/GAME, seed: 0}
+  V1-net-s1: {<<: *net, seed: 1}
+  V1-net-s2: {<<: *net, seed: 2}
+  V2: {<<: *one, family: {kind: random_machines, n: 400, seed: 0, cells: 4}}   # no assumption on people
+  V3: {<<: *one, like_me: 0.5}                                 # half the prior acts as we do
+  V4: {<<: *one, care: 1.0}                                    # cares as much as it is cared for
+  Named-types: {kind: shared_model, model: configs/shared_model.yaml, depth: 4}
+  # 100 different opponents per seed each, none seen before.
+  Crowd-memory1: {kind: crowd, drawn_from: memory_one, n: 2000, seed: 11}
+  Crowd-machines: {kind: crowd, drawn_from: random_machines, n: 2000, seed: 12, cells: 3}
+  Crowd-rules: {kind: crowd, drawn_from: reaction_rules, n: 2000, seed: 13}
+
+matrix: &matrix
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  STFT: {kind: memory_one, p: [0, 1, 0, 1, 0]}
+  Turncoat: {kind: switcher, first: TFT, then: AllD, at: 20}
+  Repentant: {kind: switcher, first: AllD, then: TFT, at: 20}
+  Sleeper: {kind: switcher, first: AllC, then: AllD, at: 30}
+  Convert: {kind: switcher, first: AllD, then: AllC, at: 10}
+  Learner: {kind: q_learner, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+  Myopic: {kind: q_learner, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+  SlowLearner: {kind: q_learner, lr: 0.1, gamma: 0.95, epsilon: 0.05, q0: 0.0}
+  # learners of another kind than any used in screening
+  Modeller: {kind: learner, rule: model, gamma: 0.9, alpha: 0.1}
+  PolicyGradient: {kind: learner, rule: pg, gamma: 0.9, lr: 1.0}
+  Reactive-h: {kind: reactive, alpha: 0.1, hazard: 0.02, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+
+games:
+  prisoners_dilemma:
+    players:
+      <<: *matrix
+      Extort2: {kind: extortion, chi: 2}
+      ToM: &tom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025, knows: [AllC, AllD, GTFT, WSLS, TFT, Extort2]}
+      S-min3: {<<: *tom, kind: history_planner, alpha: 0.1, care: 1, depth: 4, partner_priors: [0.5], knows: [AllC, AllD, TFT], stranger: 0.01, if_returned: true, hazard: 0.02, hazard_in_plan: true}
+      Old-net: {kind: learned_planner, run: outputs/learned_planner/learned_shared/prisoners_dilemma/base, min_noise: 0.025, seed: 0, trained_at: 0.025}
+    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT]
+    groups:
+      known: [AllC, AllD, Random, TFT, GTFT, WSLS, Grim, STFT, Extort2]
+      changing: [Turncoat, Repentant, Sleeper, Convert]
+      learning: [Learner, Myopic, SlowLearner, Modeller, PolicyGradient]
+      planners: [ToM, S-min3, Named-types, Reactive-h, V1]
+      unseen: [Crowd-memory1, Crowd-machines, Crowd-rules]
+    round_robin: [V1, V1-net, V2, V3, V4, Named-types, S-min3, Old-net, ToM, Reactive-h, TFT, GTFT, WSLS, Grim, AllC, AllD, Random, Learner, SlowLearner, Extort2]
+  stag_hunt:
+    players:
+      <<: *matrix
+      ToM: &stom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025, knows: [AllC, AllD, GTFT, WSLS, TFT]}
+      S-min3: {<<: *stom, kind: history_planner, alpha: 0.1, care: 1, depth: 4, partner_priors: [0.5], knows: [AllC, AllD, TFT], stranger: 0.01, if_returned: true, hazard: 0.02, hazard_in_plan: true}
+    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT]
+    groups:
+      known: [AllC, AllD, Random, TFT, GTFT, WSLS, Grim, STFT]
+      changing: [Turncoat, Repentant, Sleeper, Convert]
+      learning: [Learner, Myopic, SlowLearner, Modeller, PolicyGradient]
+      planners: [ToM, S-min3, Named-types, Reactive-h, V1]
+      unseen: [Crowd-memory1, Crowd-machines, Crowd-rules]
+    round_robin: [V1, V1-net, V2, V3, V4, Named-types, S-min3, ToM, Reactive-h, TFT, GTFT, WSLS, Grim, AllC, AllD, Random, Learner, SlowLearner]
+  coin_game:
+    players:
+      AllC: {kind: coin_baseline, strategy: always_cooperate}
+      AllD: {kind: coin_baseline, strategy: always_defect}
+      Random: {kind: coin_baseline, strategy: uniform_random}
+      TFT: {kind: coin_baseline, strategy: tit_for_tat}
+      GTFT: {kind: coin_baseline, strategy: generous_tit_for_tat}
+      Opportunist: {kind: coin_baseline, strategy: opportunist}
+      Grim: {kind: coin_baseline, strategy: grim}
+      Turncoat: {kind: switcher, first: TFT, then: AllD, at: 20}
+      Repentant: {kind: switcher, first: AllD, then: TFT, at: 20}
+      Sleeper: {kind: switcher, first: AllC, then: AllD, at: 30}
+      Convert: {kind: switcher, first: AllD, then: AllC, at: 10}
+      AdAlign: {kind: trained, run: outputs/adalign_rnn/adalign_rnn_coin_game_self_play/seed0}
+      Naive: {kind: trained, run: outputs/naive_rnn/naive_rnn_coin_game_self_play/seed0}
+      ToM: &ctom {kind: bayesian_tom, prior: 0.5, min_noise: 0.025}
+      Robust-h: {<<: *ctom, kind: history_planner, alpha: 0.02, care: 1, depth: 4, stranger: 0.01, if_returned: true, hazard: 0.02}
+      Reactive-h: {kind: reactive, alpha: 0.02, hazard: 0.02, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+      Old-net: {kind: learned_planner, run: outputs/learned_planner/learned_shared/coin_game/base, min_noise: 0.025, seed: 0, trained_at: 0.1}
+    candidates: [V1, V1-net, V1-net-s1, V1-net-s2, V2, V3, V4, Named-types, Robust-h, ToM, Reactive-h, TFT]
+    groups:
+      known: [AllC, AllD, Random, TFT, GTFT, Opportunist, Grim]
+      changing: [Turncoat, Repentant, Sleeper, Convert]
+      trained: [AdAlign, Naive]
+      planners: [ToM, Robust-h, Named-types, Reactive-h, V1]
+      unseen: [Crowd-memory1, Crowd-machines, Crowd-rules]
+    round_robin: [V1, V1-net, V2, V3, V4, Named-types, Robust-h, Old-net, AdAlign, Naive, ToM, Reactive-h, TFT, GTFT, Grim, Opportunist, AllC, AllD, Random]
