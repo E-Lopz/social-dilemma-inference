@@ -70,6 +70,40 @@ def test_each_player_acts_on_its_own_view(tables, obs, actions, rewards):
         assert batch.rewards[b].tolist() == rewards
 
 
+class Recorder:
+    """Plays a table, and keeps what it is given to learn from."""
+
+    def __init__(self, table):
+        self.agent, self.rounds = deterministic(table), []
+
+    def reset(self, batch_size):
+        self.agent.reset(batch_size)
+
+    def act(self, obs, rng):
+        return self.agent.act(obs, rng)
+
+    def learn(self, obs, actions, rewards, next_obs, done):
+        row = [x[0].item() for x in (obs, actions, rewards, next_obs)]
+        self.rounds.append((*row, done))
+
+
+def test_agents_that_learn_see_every_round_from_their_own_side():
+    env = IteratedMatrixGame(PD, n_rounds=3)
+    learners = [Recorder(ALLD), Recorder(TFT)]
+    play(env, learners, 2, np.random.default_rng(0))
+    # (before, own action, own payoff, after, whether the episode is over)
+    assert learners[0].rounds == [
+        (START, D, T, DC, False),
+        (DC, D, P, DD, False),
+        (DD, D, P, DD, True),
+    ]
+    assert learners[1].rounds == [
+        (START, C, S, CD, False),
+        (CD, D, P, DD, False),
+        (DD, D, P, DD, True),
+    ]
+
+
 def test_rollouts_have_an_entry_for_each_episode_round_and_player():
     env = IteratedMatrixGame(PD, n_rounds=3)
     batch = play(

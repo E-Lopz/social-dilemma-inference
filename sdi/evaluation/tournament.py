@@ -16,6 +16,12 @@ How to read one:
 Exact before approximate: a pair of fixed policies in a ``FiniteEnv`` is scored with
 ``expected_returns``, with no sampling. Every other pair is played with
 ``sdi.training.rollout.play``.
+
+A player may also learn during its matches (``MatchLearner``). It starts from nothing in
+every match, and plays many games in a row, learning from each. The payoffs are averages
+over all of these games, not only the last ones, because how a player does while the
+other one is still learning counts too. Only learners change during a match, and when two
+of them meet, both do.
 """
 
 import zlib
@@ -25,7 +31,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from sdi.agents import FixedAgent
-from sdi.agents.policy_agent import Agent
+from sdi.agents.policy_agent import Agent, MatchLearner
 from sdi.envs import Env, FiniteEnv
 from sdi.training.rollout import play
 
@@ -41,6 +47,7 @@ class Player:
         name: unique in a tournament; also seeds the player's matches.
         make: returns a new agent. It is called once per seat, because an agent keeps
             its own side of the episodes, so a player needs two agents to meet itself.
+            For a player that learns during its matches, a new agent has learned nothing.
         table: for a fixed policy, its table ``pi[obs, action]``. Two players with
             tables are scored exactly.
         note: anything a reader of the table should know, such as which opponents the
@@ -94,20 +101,49 @@ def match_seed(seed: int, first: str, second: str) -> np.random.SeedSequence:
 
 
 def _sampled_match(
-    env: Env, first: Player, second: Player, n_games: int, rng: np.random.Generator
+    env: Env,
+    first: Player,
+    second: Player,
+    rng: np.random.Generator,
+    *,
+    n_games: int,
+    learning_games: int | None,
+    n_learners: int | None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Mean and standard error of each seat's payoff per round, over ``n_games``."""
-    rewards = play(env, [first.make(), second.make()], n_games, rng).rewards
-    per_game = rewards.mean(axis=1)  # [game, seat]
+    """Mean and standard error of each seat's payoff per round, as in ``tournament``.
+
+    The match is repeated in parallel. Each repetition gives one sample per seat: its
+    payoff per round, averaged over the repetition's games. With a learner those games
+    depend on each other, so they are not separate samples.
+    """
+    agents = [first.make(), second.make()]
+    repetitions, games_in_a_row = n_games, 1
+    if any(isinstance(agent, MatchLearner) for agent in agents):
+        if learning_games is None or n_learners is None:
+            raise ValueError(
+                f"{first.name} against {second.name}: matches with a player that learns "
+                "during them need learning_games and n_learners"
+            )
+        repetitions, games_in_a_row = n_learners, learning_games
+    samples = np.zeros((repetitions, 2))
+    for _ in range(games_in_a_row):
+        samples += play(env, agents, repetitions, rng).rewards.mean(axis=1)
+    samples /= games_in_a_row
     if first is second:
-        # Both seats are the same player, so each game gives one number: their mean.
-        # (The two seats of a game are correlated, so they are not 2 * n_games samples.)
-        per_game = per_game.mean(axis=1, keepdims=True).repeat(2, axis=1)
-    return per_game.mean(axis=0), per_game.std(axis=0, ddof=1) / np.sqrt(n_games)
+        # Both seats are the same player, so each repetition gives one number: their
+        # mean. (The two seats are correlated, so they are not two samples.)
+        samples = samples.mean(axis=1, keepdims=True).repeat(2, axis=1)
+    return samples.mean(axis=0), samples.std(axis=0, ddof=1) / np.sqrt(repetitions)
 
 
 def tournament(
-    env: Env, players: Sequence[Player], *, seed: int, n_games: int
+    env: Env,
+    players: Sequence[Player],
+    *,
+    seed: int,
+    n_games: int,
+    learning_games: int | None = None,
+    n_learners: int | None = None,
 ) -> Tournament:
     """Play every pair of players, including each player against a copy of itself.
 
@@ -119,13 +155,23 @@ def tournament(
         env: the game. Its execution noise is the tournament's action-error rate.
         players: the field.
         seed: seeds every sampled match, through ``match_seed``.
-        n_games: episodes per sampled match.
+        n_games: episodes per sampled match between two players that don't learn.
+        learning_games: episodes in a row in a match with a player that learns during
+            it. The longer the match, the less the learner's first games count.
+        n_learners: how often such a match is repeated, each time with new learners.
+            These two are only needed if the field has a learner.
     """
     names = tuple(player.name for player in players)
     if len(set(names)) != len(names):
         raise ValueError(f"player names must be unique, got {names}")
     if n_games < 2:
         raise ValueError(f"need at least 2 games for a standard error, got {n_games}")
+    if n_learners is not None and n_learners < 2:
+        raise ValueError(
+            f"need at least 2 learners for a standard error, got {n_learners}"
+        )
+    if learning_games is not None and learning_games < 1:
+        raise ValueError(f"learning_games must be at least 1, got {learning_games}")
 
     n = len(players)
     payoffs, sem = np.zeros((n, n)), np.zeros((n, n))
@@ -144,7 +190,15 @@ def tournament(
                 exact[i, j] = exact[j, i] = True
             else:
                 rng = np.random.default_rng(match_seed(seed, first.name, second.name))
-                mean, error = _sampled_match(env, first, second, n_games, rng)
+                mean, error = _sampled_match(
+                    env,
+                    first,
+                    second,
+                    rng,
+                    n_games=n_games,
+                    learning_games=learning_games,
+                    n_learners=n_learners,
+                )
             payoffs[i, j], payoffs[j, i] = mean
             sem[i, j], sem[j, i] = error
     notes = {player.name: player.note for player in players if player.note}

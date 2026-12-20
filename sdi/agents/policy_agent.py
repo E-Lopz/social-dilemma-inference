@@ -1,7 +1,7 @@
 """The interface that every agent shares, and the agent that plays a policy network."""
 
 from collections.abc import Callable
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 import torch
@@ -23,6 +23,35 @@ class Agent(Protocol):
         """One action per episode, given this seat's observations.
 
         Both arrays have one row per episode.
+        """
+        ...
+
+
+@runtime_checkable
+class MatchLearner(Agent, Protocol):
+    """An agent that learns during its matches, such as those in ``match_learners.py``.
+
+    A match is many episodes in a row against the same opponent. ``rollout.play`` calls
+    ``learn`` after every round, and ``reset`` starts the next episodes but keeps what the
+    agent has learned. Agents that learn in training, such as AdAlign, don't need this.
+    """
+
+    def learn(
+        self,
+        obs: np.ndarray,
+        actions: np.ndarray,
+        rewards: np.ndarray,
+        next_obs: np.ndarray,
+        done: bool,
+    ) -> None:
+        """Learn from the round just played, seen from this seat.
+
+        Args:
+            obs: what the agent saw before acting.
+            actions: the actions it chose, before any execution noise.
+            rewards: its own payoffs.
+            next_obs: what it sees now.
+            done: whether the episodes are over. Then nothing follows ``next_obs``.
         """
         ...
 

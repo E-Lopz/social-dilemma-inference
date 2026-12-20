@@ -14,6 +14,12 @@ noise: [0.0]
 
 n_games: 5000         # per sampled match; matches between two fixed strategies are exact
 
+# Matches with a player that learns during them (the last two below). The learner
+# starts from nothing against each opponent, and the payoffs are averages over the whole
+# match, its first games included. So they depend on how long it is.
+learning_games: 1000  # games in a row
+n_learners: 500       # separate learners, each with a match of its own
+
 # The field. The ranking depends on it, so say why each player is here.
 players:
   # The memory-1 strategies of the ToM paper (configs/tom_ipd.yaml). p is the
@@ -46,3 +52,23 @@ players:
   # Ours: opponent shaping derived by control as inference (docs/sdi_agent.md). Trained
   # like the two learners above: same game, batches and number of updates, seed 0.
   sdi-agent: {kind: trained, run: outputs/sdi_agent_tabular/sdi_agent_tabular_donation_game/seed0}
+  # Ours: two opponents that learn during their matches (sdi/agents/match_learners.py).
+  # Everyone else keeps one policy, also AdAlign and the sdi-agent, which learned in
+  # training. Opponent shaping is about opponents like these two: they only go after their
+  # own payoff, so how well you do depends on what you teach them.
+  # The settings are ours. With them, both learners come close to the best reply to every
+  # hand-written strategy above by about the middle of a match.
+  REINFORCE:
+    kind: match_learner
+    algorithm: reinforce
+    gamma: 0.9        # as the trained learners above
+    lr: 0.03
+    baseline_lr: 0.1
+  Q-learner:
+    kind: match_learner
+    algorithm: q_learning
+    gamma: 0.9
+    lr: 0.1
+    epsilon: 1.0      # random moves at first, 1 in 100 from about game 460 on
+    epsilon_decay: 0.99
+    min_epsilon: 0.01

@@ -7,12 +7,15 @@ A config (see ``configs/tournament_ipd.yaml``) has:
   the ranking: tit for tat does well without them and badly with them, since one
   mistake starts a feud.
 - ``n_games``: episodes per sampled match.
+- ``learning_games`` and ``n_learners``: the same for matches with a player that learns
+  during them (``tournament``). Only needed if the field has one.
 - ``players``: name to settings. ``kind`` picks a builder from ``PLAYER_KINDS`` and the
   other settings are that builder's.
 
 To enter a new agent (AdAlign, LOQA, our own), write a builder that returns a
 ``Player`` and add it to ``PLAYER_KINDS``. Nothing else changes. Agents that
-``sdi.training`` trained enter with ``kind: trained`` and their saved run.
+``sdi.training`` trained enter with ``kind: trained`` and their saved run. Agents that
+learn during their matches enter with ``kind: match_learner``.
 """
 
 from collections.abc import Callable, Mapping
@@ -25,8 +28,9 @@ from sdi.agents import extortion, memory_one
 from sdi.agents.bayesian_tom import BayesianReciprocator, SymmetricGameBeliefs
 from sdi.agents.bayesian_tom_coin import CoinGameReciprocator
 from sdi.agents.coin_baselines import always_cooperate, always_defect, uniform_random
+from sdi.agents.match_learners import QLearner, Reinforce
 from sdi.agents.policy_agent import PolicyAgent
-from sdi.envs import CoinGame, Env, IteratedMatrixGame
+from sdi.envs import CoinGame, Env, FiniteEnv, IteratedMatrixGame
 from sdi.evaluation.tournament import (
     Player,
     Tournament,
@@ -47,6 +51,8 @@ COIN_BASELINES = {
     "always_defect": always_defect,
     "uniform_random": uniform_random,
 }
+
+MATCH_LEARNERS = {"q_learning": QLearner, "reinforce": Reinforce}
 
 
 def _two_action_matrix_game(env: Env, kind: str) -> IteratedMatrixGame:
@@ -198,12 +204,36 @@ def trained_player(
     return Player(name, lambda: PolicyAgent(network, saved.encode), note=note)
 
 
+def match_learner_player(
+    name: str, env: Env, others: Mapping[str, Player], *, algorithm: str, **settings
+) -> Player:
+    """An agent that learns during its matches (``sdi.agents.match_learners``).
+
+    Args:
+        algorithm: ``q_learning`` or ``reinforce``.
+        settings: that algorithm's own, such as its learning rate.
+    """
+    if not isinstance(env, FiniteEnv):
+        raise ValueError("match_learner players need a game with finitely many states")
+    if algorithm not in MATCH_LEARNERS:
+        raise ValueError(
+            f"{name}: unknown algorithm {algorithm}; have {list(MATCH_LEARNERS)}"
+        )
+    learner, size = MATCH_LEARNERS[algorithm], (env.n_states, env.n_actions)
+    return Player(
+        name,
+        lambda: learner(*size, **settings),
+        note="learns during its matches, from nothing against each opponent",
+    )
+
+
 PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "memory_one": memory_one_player,
     "extortion": extortion_player,
     "coin_baseline": coin_baseline_player,
     "bayesian_tom": bayesian_tom_player,
     "trained": trained_player,
+    "match_learner": match_learner_player,
 }
 
 
@@ -229,7 +259,14 @@ def run(config: dict, seed: int) -> dict[float, Tournament]:
     for noise in config["noise"]:
         env = make_env(**config["env"], noise=noise)
         players = make_players(env, config["players"])
-        results[noise] = tournament(env, players, seed=seed, n_games=config["n_games"])
+        results[noise] = tournament(
+            env,
+            players,
+            seed=seed,
+            n_games=config["n_games"],
+            learning_games=config.get("learning_games"),
+            n_learners=config.get("n_learners"),
+        )
     return results
 
 

@@ -38,6 +38,16 @@ trained with other action errors than a table's, and the note under the table sa
 tabular policy plays its table, so its matches against fixed strategies are exact. A GRU policy is
 sampled.
 
+Agents that learn during their matches enter with `kind: match_learner`: REINFORCE and a Q-learner,
+from `sdi/agents/match_learners.py`. Against each opponent, they start from nothing and play
+`learning_games` in a row, learning from each one. Only they change during a match, and when two
+learners meet, both learn. The payoffs are averages over all the games of the match, so they also
+count what happens while the learner is still learning, and they depend on how long the match is.
+Each match is repeated with `n_learners` separate learners, which gives the standard error. These
+matches are our addition: AdAlign's paper has none (precedents in
+[`docs/sdi_agent.md`](../../docs/sdi_agent.md)). They take most of the time, about 8 minutes on a
+laptop for the IPD tournament.
+
 Each pair plays once and fills both of its cells, which assumes a symmetric game. A match's
 random numbers depend only on the seed and the two names, so adding a player changes no other
 cell.

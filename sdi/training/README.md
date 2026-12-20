@@ -5,7 +5,7 @@ Playing episodes, the training loop, and running experiments from configs. It us
 
 | File | What it does |
 |---|---|
-| `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. |
+| `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. Agents that learn during their matches learn after every round. |
 | `loop.py` | `one_side` turns one player's side of a batch into encoded PyTorch tensors. `learning_step` updates both players in the order of AdAlign's Algorithm 1, and `train` repeats it. |
 | `self_play.py` | `PastAgents`, a replay buffer of past agents, and `train_self_play`, which trains one player against it. |
 | `exact.py` | `every_episode` plays every possible episode of a short game, and `train_exact` trains on them with AdAlign's exact gradients. This is the ground truth for AdAlign on sampled episodes. |

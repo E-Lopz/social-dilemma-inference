@@ -185,15 +185,55 @@ can't be trusted there. 0.3 is also what AdAlign's paper uses for its $\beta$ (T
 Even at 0.3 it exaggerates: at the end of training, it puts the opponent's next update at
 0.41, and the exact value is 0.09.
 
-**Tournament** (`configs/tournament_ipd.yaml`, seed 0). The sdi-agent averages 1.46 per
-round, third of 13 behind Grim and ToM (both 1.49), next to TFT and AdAlign (both 1.46).
-Over the learners' five training seeds, it gets 1.458 to 1.463 and AdAlign 1.451 to 1.457.
-That gap is not a better strategy. Both learned the same one, and the sdi-agent just slips
-less often after CC (it cooperates with probability 0.9996 instead of 0.9991).
+**Tournament** (`configs/tournament_ipd.yaml`, seed 0). Among the 13 players that don't
+change during a match, the sdi-agent averages 1.46 per round, third behind Grim and ToM
+(both 1.49), next to TFT and AdAlign (both 1.46). Over five training seeds each, it gets
+1.458 to 1.463 and AdAlign 1.451 to 1.457. That gap is not a better strategy. Both learned
+the same one, and the sdi-agent just slips less often after CC (it cooperates with
+probability 0.9996 instead of 0.9991).
 
-**Still open: does it steer an opponent that learns?** That is the model's main claim, and
-the tournament can't test it, because its players no longer learn. First checks against a
-naive learner, with exact gradients (not in the repo), say that it depends on who learns:
+**Against opponents that learn.** The tournament also has REINFORCE and a Q-learner, which
+start from nothing and learn during their matches. Such a match is the learning game above:
+our policy stays as it is, the opponent learns from episode to episode, and every episode
+counts. Only the details differ: the learners have their own update rules, and every round
+of the 1000 episodes counts the same. Payoff per round over the whole match, the player's
+first and then the learner's:
+
+|           | against REINFORCE | against the Q-learner |
+| --------- | ----------------- | --------------------- |
+| sdi-agent | 1.98, 1.96        | 1.92, 1.80            |
+| AdAlign   | 1.98, 1.95        | 1.94, 1.74            |
+| TFT       | 1.97, 1.97        | 1.88, 1.88            |
+| ToM       | 1.36, 1.88        | 1.80, 1.75            |
+| Extort2   | 2.17, 0.99        | 1.92, 0.88            |
+| itself    | 0.09              | 1.30                  |
+
+So the sdi-agent does teach a selfish learner to cooperate, while the two learners mostly
+defect with each other (0.07 and 0.16). But so do AdAlign and TFT: against all three, always
+cooperating is the learner's best reply. AdAlign even gets slightly more from the learners,
+in all five training seeds. After DC it goes back to cooperating less often than we do (0.36
+against 0.52, seed 0), so it earns more while they still play almost at random.
+
+With all 15 players, the sdi-agent averages 1.527, AdAlign 1.523 and TFT 1.521, the first
+three. Over five training seeds each, the sdi-agent gets 1.522 to 1.528 and AdAlign 1.518 to
+1.525, so their order says little.
+
+REINFORCE itself comes eighth (1.42), which may look high for a naive learner. But 13 of the
+15 players don't change during a match, so against them it only has to find the best reply.
+Naive learners fail against each other, and there it gets 0.09.
+
+These matches are our addition. AdAlign's paper scores its trained policy, fixed, against
+other policies (Sec. 5), such as those of the Coin Game league in its Fig. 2, and it has no
+opponent that learns during a match. Here AdAlign plays them on the same terms as the
+sdi-agent, with the policy it learned in training. The closest precedent is The Good Shepherd
+(Balaguer et al., 2022, Sec. 4). It reports what a fixed agent earns in each episode while its
+co-player learns from scratch, also for strategies such as tit for tat. In M-FOS (Lu et al.,
+2022, Algorithm 1), opponents learn after every episode too, but there the shaping agent also
+changes its policy after every episode.
+
+**Still open: what if both learn at once?** In the tournament, the sdi-agent has finished
+training before it meets a learner. First checks against a naive learner during training,
+with exact gradients (not in the repo), say that it depends on who learns:
 
 - _Only the opponent learns_, as the model assumes. We train against its starting policy,
   then freeze ours. The pair ends close to mutual cooperation, with 2.0 to 2.1 per round

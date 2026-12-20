@@ -92,6 +92,64 @@ def test_adding_a_player_changes_no_other_cell():
     assert not np.array_equal(small.payoffs, other_seed.payoffs)
 
 
+class Turncoat:
+    """Cooperates in its first game and defects in all later ones, so its payoffs show
+    which games a match is made of."""
+
+    def __init__(self):
+        self.games = 0
+
+    def reset(self, batch_size):
+        pass
+
+    def act(self, obs, rng):
+        return np.full(len(obs), int(self.games > 0))
+
+    def learn(self, obs, actions, rewards, next_obs, done):
+        self.games += done
+
+
+def test_learners_start_anew_in_every_match_and_all_their_games_count():
+    game = IteratedMatrixGame(PD, n_rounds=8)
+    players = [
+        fixed_player("AllC", ALLC),
+        Player("Turncoat", Turncoat),
+        fixed_player("TFT", TFT),
+    ]
+    result = tournament(
+        game, players, seed=0, n_games=2, learning_games=4, n_learners=3
+    )
+    R, S, T, P = 3.0, -2.0, 5.0, 0.5
+    # One game of cooperation and three of defection, in every match. TFT loses one round
+    # of S in each of the three, and then both defect.
+    against_tft = (R + 3 * (T + 7 * P) / 8) / 4
+    assert result.payoffs[1] == pytest.approx(
+        [(R + 3 * T) / 4, (R + 3 * P) / 4, against_tft]
+    )
+    assert result.payoffs[:, 1] == pytest.approx(
+        [(R + 3 * S) / 4, (R + 3 * P) / 4, (R + 3 * (S + 7 * P) / 8) / 4]
+    )
+    assert result.exact.tolist() == [
+        [True, False, True],
+        [False, False, False],
+        [True, False, True],
+    ]
+
+
+def test_matches_with_learners_need_their_own_settings():
+    game = IteratedMatrixGame(PD, n_rounds=8)
+    players = [fixed_player("AllC", ALLC), Player("Turncoat", Turncoat)]
+    for settings in ({}, {"learning_games": 4}, {"n_learners": 3}):
+        with pytest.raises(ValueError, match="learning_games and n_learners"):
+            tournament(game, players, seed=0, n_games=2, **settings)
+    for settings in (
+        {"learning_games": 0, "n_learners": 3},
+        {"learning_games": 4, "n_learners": 1},
+    ):
+        with pytest.raises(ValueError, match="at least"):
+            tournament(game, players, seed=0, n_games=2, **settings)
+
+
 def test_names_must_be_unique():
     game = IteratedMatrixGame(PD, n_rounds=8)
     players = [fixed_player("TFT", TFT), fixed_player("TFT", WSLS)]
@@ -143,6 +201,48 @@ def test_run_plays_one_tournament_per_error_rate():
     # Without errors two reciprocators cooperate throughout: R = 2 every round.
     assert results[0.0].payoffs[4, 4] == pytest.approx(2.0)
     assert "action-error rate 0.05" in report(results)
+
+
+LEARNERS = {
+    "Q-learner": {
+        "kind": "match_learner",
+        "algorithm": "q_learning",
+        "gamma": 0.9,
+        "lr": 0.1,
+        "epsilon": 1.0,
+        "epsilon_decay": 0.9,
+        "min_epsilon": 0.01,
+    },
+    "REINFORCE": {
+        "kind": "match_learner",
+        "algorithm": "reinforce",
+        "gamma": 0.9,
+        "lr": 0.03,
+        "baseline_lr": 0.1,
+    },
+}
+
+
+def test_learners_enter_from_a_config_without_changing_other_cells():
+    without = run({**CONFIG, "noise": [0.0]}, seed=0)[0.0]
+    config = {
+        **CONFIG,
+        "noise": [0.0],
+        "learning_games": 100,
+        "n_learners": 50,
+        "players": {**CONFIG["players"], **LEARNERS},
+    }
+    result = run(config, seed=0)[0.0]
+    assert result.names == (*without.names, "Q-learner", "REINFORCE")
+    assert np.array_equal(result.payoffs[:5, :5], without.payoffs)
+    assert not result.exact[5:].any()
+    assert "from nothing against each opponent" in result.notes["REINFORCE"]
+    # The same seed gives the same table.
+    assert np.array_equal(run(config, seed=0)[0.0].payoffs, result.payoffs)
+    # Both learn that nothing beats defection against AllD, which pays P = 0. Uniform
+    # play, their start, pays (S + P) / 2 = -0.5.
+    alld = result.names.index("AllD")
+    assert np.all(result.payoffs[5:, alld] > -0.3)
 
 
 def test_coin_game_players():
@@ -204,6 +304,8 @@ def test_make_players_rejects_bad_configs():
                 "TFT": {"kind": "memory_one", "p": [1, 1, 0, 1, 0]},
             },
         )
+    with pytest.raises(ValueError, match="unknown algorithm"):
+        make_players(game, {"X": {"kind": "match_learner", "algorithm": "nope"}})
     with pytest.raises(ValueError, match="Coin Game"):
         make_players(
             game, {"AC": {"kind": "coin_baseline", "strategy": "always_cooperate"}}

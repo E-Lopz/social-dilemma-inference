@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from sdi.agents.policy_agent import Agent
+from sdi.agents.policy_agent import Agent, MatchLearner
 from sdi.envs import Env
 
 
@@ -33,6 +33,8 @@ def play(
 ) -> Rollout:
     """Play ``batch_size`` whole episodes, with one agent per seat.
 
+    Agents that learn during their matches (``MatchLearner``) learn after every round.
+
     Args:
         env: the game.
         agents: the agents for seat 0 and seat 1. They must be two objects, because
@@ -43,6 +45,9 @@ def play(
     obs = env.reset(seed=rng, batch_size=batch_size)
     for agent in agents:
         agent.reset(batch_size)
+    learners = [
+        (i, agent) for i, agent in enumerate(agents) if isinstance(agent, MatchLearner)
+    ]
     steps = []
     done = False
     while not done:
@@ -50,6 +55,8 @@ def play(
             [agent.act(obs[:, i], rng) for i, agent in enumerate(agents)], axis=1
         )
         next_obs, rewards, done, _ = env.step(actions)
+        for i, agent in learners:
+            agent.learn(obs[:, i], actions[:, i], rewards[:, i], next_obs[:, i], done)
         steps.append((obs, actions, rewards))
         obs = next_obs
     return Rollout(*(np.stack(x, axis=1) for x in zip(*steps, strict=True)))
