@@ -14,8 +14,9 @@ A. How good is the first-order approximation? The share of what Exact gains over
 B. Does it shape, and what if the assumption is wrong? Ten episodes, slow and fast learner.
    Each policy's discounted payoff per round, sum_t gamma^t r_t / sum_t gamma^t, against the
    learner the shapers planned for and, joined to it, the mean against learners that start
-   elsewhere. In this unit mutual cooperation is worth R, the solid line. One row knows
-   where every learner starts. The dashed line is the best fixed strategy.
+   elsewhere. In this unit mutual cooperation is worth R, the solid line. The dashed line
+   is the best fixed strategy. With ``--panel-b curves``: the same payoff in each of the ten
+   episodes instead, against the learner the shapers planned for.
 
 The config names the runs; every number is read from their results files. Every family of
 methods has one colour in all panels. matplotlib is only needed here, so it is not a
@@ -92,9 +93,9 @@ def read_ablation(spec: dict) -> list[dict]:
 
 def read_tournament(spec: dict, learner: dict) -> dict:
     """For each row of the figure, by its label: ``right``, its score against the learner
-    the shapers planned for, and ``wrong``, its mean against the others, both
-    ``(mean, std)`` over seeds. A row that is told every start has no ``wrong``: its
-    ``right`` is the mean over all the starts, each faced by the plan made for it. Also
+    the shapers planned for, ``wrong``, its mean against the others, both ``(mean, std)``
+    over seeds, and ``curve``, ``right`` episode by episode. Also ``oracle``: the mean over
+    all the starts when each is faced by the plan made for it, and whether all converged,
     ``reference``: the best fixed strategy against the learner the shapers planned for, as
     ``(name, score)``, ``reference_all``: the best one on the mean over all the starts, and
     ``mutual``: what mutual cooperation pays.
@@ -124,30 +125,41 @@ def read_tournament(spec: dict, learner: dict) -> dict:
             out.append(dict(zip(config["columns"], values, strict=True)))
         return out
 
-    found = {}
-    for row in all_rows(spec):
-        if "told" in row:  # every start is faced by its own plan
-            told = [plans[c][row["told"]] for c in starts]
-            score = statistics.fmean(
-                t["scores"][c] / rounds for c, t in zip(starts, told, strict=True)
+    def curves_of(player: str) -> list[list[float]]:
+        """Per seed, the score in each episode against the ``right`` learner."""
+        out = []
+        for run in runs:
+            config = run["config"]
+            row = run["by_episode"][str(learner["eta"])][config["rows"].index(player)]
+            out.append(
+                [v / rounds for v in row[config["columns"].index(spec["right"])]]
             )
-            found[row["label"]] = {
-                "right": (score, 0.0),
-                "wrong": None,
-                "converged": all(t["converged"] for t in told),
-            }
-            continue
+        return out
+
+    told = [plans[c][spec["oracle"]] for c in starts]
+    found = {
+        "oracle": (
+            statistics.fmean(
+                t["scores"][c] / rounds for c, t in zip(starts, told, strict=True)
+            ),
+            all(t["converged"] for t in told),
+        )
+    }
+    for row in all_rows(spec):
         if "plan" in row:
             plan = plans[spec["right"]][row["plan"]]
             per_seed = [{c: v / rounds for c, v in plan["scores"].items()}]
             converged = plan["converged"]
+            curves = [[v / rounds for v in plan["by_episode"][spec["right"]]]]
         else:
             per_seed, converged = scores_of(row["row"]), True
+            curves = curves_of(row["row"])
         found[row["label"]] = {
             "right": mean_std([s[spec["right"]] for s in per_seed]),
             "wrong": mean_std(
                 [statistics.fmean(s[c] for c in spec["wrong"]) for s in per_seed]
             ),
+            "curve": [mean_std(list(k)) for k in zip(*curves, strict=True)],
             "converged": converged,
         }
     fixed = {
@@ -392,14 +404,6 @@ def draw_tournament(axes, spec: dict, found: list[dict]) -> None:
             value["bbox"] = value_box()
             if ax is axes[0]:
                 row_name(ax, y, row_label(row, found), fontsize=LABEL - 3)
-            if got["wrong"] is None:
-                dot(ax, right, y, row["kind"], rs)
-                text(ax, right, y, f"{right:.2f}", 14, ha="left", **value)
-                name, score = f["reference_all"]
-                text(ax, spec["xlim"][1], y - 0.42, ha="right", fontsize=TINY - 2,
-                     color=MUTED, bbox=value_box(),
-                     words=f"mean of all {1 + len(spec['wrong'])} starts; best fixed: {name} {score:.2f}")  # fmt: skip
-                continue
             wrong, ws = got["wrong"]
             ax.plot([right, wrong], [y, y], color=colour, lw=2.5, zorder=2)
             dot(ax, right, y, row["kind"], rs)
@@ -424,21 +428,104 @@ def draw_tournament(axes, spec: dict, found: list[dict]) -> None:
     )  # fmt: skip
 
 
-def note(spec: dict, points: list[dict]) -> str:
+def draw_curves(axes, spec: dict, found: list[dict]) -> None:
+    """Panel B as curves: the payoff in each episode, against the ``right`` learner."""
+    kinds = {row["label"]: row["kind"] for row in all_rows(spec)}
+    heading(
+        axes[0], "B", "10-ep exact shaping steers both learners past mutual C, Ignore collapses",
+        f"Ten episodes against the learner that the shapers plan for: it starts "
+        f"{spec['right']} and updates after each episode.\nDiscounted payoff per round in "
+        "each episode; mean ± std over 5 seeds.", top=188,
+    )  # fmt: skip
+    handles = []
+    for line in spec["curves"]:
+        colour = line.get("colour", STYLE[kinds[line["row"]]][0])
+        look = {"color": colour, "lw": 4, "ls": line.get("style", "-"), "marker": "o",
+                "ms": 11, "mec": "white", "mew": 1.5}  # fmt: skip
+        handles.append(Line2D([], [], label=line["row"], **look))
+        for ax, f in zip(axes, found, strict=True):
+            means, stds = zip(*f[line["row"]]["curve"], strict=True)
+            k = range(len(means))
+            low = [m - s for m, s in zip(means, stds, strict=True)]
+            high = [m + s for m, s in zip(means, stds, strict=True)]
+            ax.fill_between(k, low, high, color=colour, alpha=0.2, lw=0, zorder=2)
+            ax.plot(k, means, zorder=3, clip_on=False, **look)
+            if line.get("value"):  # only where no other line ends nearby
+                text(ax, k[-1], means[-1], f"{means[-1]:.2f}".replace("-", "−"), dy=20, color=colour,
+                     fontweight="bold", fontsize=LABEL - 3)  # fmt: skip
+    mutual = {"color": INK, "lw": 2, "ls": (0, (6, 4))}
+    name = f"mutual C ({found[0]['mutual']:.1f})"
+    handles.append(Line2D([], [], label=name, **mutual))
+    axes[0].legend(
+        handles=handles, ncols=3, loc="lower left", frameon=False, borderpad=0,
+        bbox_to_anchor=(LEFT, 1), borderaxespad=0,
+        bbox_transform=under_heading(axes[0], 46), handlelength=2.6,
+        columnspacing=1.6, fontsize=TINY, labelcolor=INK,
+    )  # fmt: skip
+    for ax, learner, f in zip(axes, spec["learners"], found, strict=True):
+        clean(ax)
+        ax.set_title(learner["name"], fontsize=LABEL, color=INK, pad=12, loc="left")
+        ax.axhline(f["mutual"], zorder=1, **mutual)
+        ax.set_xlim(-0.3, 9.5)
+        ax.set_xticks(range(10))
+        ax.set_xlabel("Episode", fontsize=SMALL, color=MUTED, labelpad=10)
+        ax.set_ylim(-0.1, 2.75)
+        ax.set_yticks(spec["xticks"])
+        ax.grid(axis="y", color=GUIDE, lw=2)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis="y", labelsize=SMALL, labelcolor=MUTED, length=0)
+
+
+def spread(rows: list[dict], found: list[dict]) -> str:
+    """The lowest and highest ``wrong`` score of these rows over both learners."""
+    scores = [f[row["label"]]["wrong"][0] for f in found for row in rows]
+    return f"{min(scores):.2f}–{max(scores):.2f}"
+
+
+def note(spec: dict, points: list[dict], found: list[dict], panel_b: str) -> str:
     exact = ", ".join(
         f"η={p['eta']:g}: J {p['ignore']:.1f} → {p['exact']:.1f}" for p in points
     )
-    return (
-        "All panels: 49-round donation game (2, −1, 3, 0), γ=0.9, α=0.2, no action errors.\n"
+    lines = [
+        "Both panels: 49-round donation game (2, −1, 3, 0), γ=0.9, α=0.2, no action errors.",
         "The approximations (first order, q$_2$ term) estimate the learner's policy from its "
-        "moves.\n"
-        f"J of Ignore → Exact in A: {exact}.\n"
-        f"Starts elsewhere: {', '.join(spec['wrong'])}.   Best fixed: of "
-        f"{', '.join(spec['fixed'])}.\n"
-        f"Knows learner's start: a separate 10-ep plan for each of the "
-        f"{1 + len(spec['wrong'])} starts, each scored against its own.\n"
-        f"{DAGGER} Best found: the exact climb did not converge.   Std not drawn is "
-        "narrower than the markers."
+        "moves.",
+        "Std not drawn is narrower than the markers.",
+        f"J of Ignore → Exact in A: {exact}.",
+    ]
+    if not all(p["converged"] for p in points):
+        lines.append(f"{DAGGER} Best found: the exact climb did not converge.")
+    if panel_b == "curves":
+        shapers = spread(spec["groups"][0]["rows"], found)
+        steady = [r for r in all_rows(spec) if r["label"] in spec["steady"]]
+        names = "/".join(s.split(" (")[0] for s in spec["steady"])
+        return "\n".join(
+            [
+                f"When tested on {len(spec['wrong'])} non-{spec['right']} starts, "
+                f"single-opponent shapers drop to {shapers} while\n"
+                f"{names} stay {spread(steady, found)}, "
+                "motivating self-play (right).",
+                *lines,
+            ]
+        )
+    scores = " and ".join(
+        f"{f['oracle'][0]:.2f} ({name})"
+        for f, name in zip(found, ("slow", "fast"), strict=True)
+    )
+    best = " and ".join(f"{f['reference_all'][1]:.2f}" for f in found)
+    bound = [
+        n for f, n in zip(found, ("slow", "fast"), strict=True) if not f["oracle"][1]
+    ]
+    limit = f"\n({', '.join(bound)}: a lower bound, not every climb converged)"
+    return "\n".join(
+        [
+            f"Told each learner's start, Exact 10-ep averages {scores} across all "
+            f"{1 + len(spec['wrong'])} starts vs. best fixed {best}"
+            f"{limit if bound else ''}.",
+            *lines,
+            f"Starts elsewhere: {', '.join(spec['wrong'])}.   Best fixed: of "
+            f"{', '.join(spec['fixed'])}.",
+        ]
     )
 
 
@@ -446,6 +533,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--panel-b", choices=["dumbbell", "curves"], default="dumbbell",
+        help="dumbbell: right and wrong starts; curves: payoff in each episode",
+    )  # fmt: skip
     parser.add_argument("--png", type=Path, help="also save a PNG copy here")
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
@@ -459,22 +550,28 @@ def main() -> None:
         "mathtext.default": "regular",  # subscripts in the same font
         "pdf.fonttype": 42,  # text stays text, for the poster's editor
     }
-    width, height = (cm / 2.54 for cm in config["size_cm"])
+    curves = args.panel_b == "curves"
+    layout = config["layout"][args.panel_b]
+    width, height = (cm / 2.54 for cm in layout["size_cm"])
     figure = plt.figure(figsize=(width, height), facecolor="white")
-    grid = figure.add_gridspec(
-        2, 2, height_ratios=[1.3, 2.2], left=0.335, right=0.97, top=0.885,
-        bottom=0.152, hspace=0.66, wspace=0.13,
-    )  # fmt: skip
+    grid = figure.add_gridspec(2, 2, left=0.335, right=0.97, **layout["grid"])
     top = figure.add_subplot(grid[0, :])
-    # A has no row names, so it starts further left than B and fills the same width.
+    axes = [figure.add_subplot(grid[1, i]) for i in range(2)]
+    # Only the dumbbell has row names to its left; everything else fills the width.
     box = top.get_position()
     top.set_position([0.08, box.y0, box.x1 - 0.08, box.height])
+    if curves:
+        half = (box.x1 - 0.06 - 0.06) / 2
+        for i, ax in enumerate(axes):
+            low = ax.get_position()
+            ax.set_position([0.06 + i * (half + 0.06), low.y0, half, low.height])
     draw_ablation(top, config["ablation"], points)
-    draw_tournament([figure.add_subplot(grid[1, i]) for i in range(2)], spec, found)
-    figure.text(LEFT, 0.02, note(spec, points), fontsize=TINY, color=MUTED)
+    (draw_curves if curves else draw_tournament)(axes, spec, found)
+    words = note(spec, points, found, args.panel_b)
+    figure.text(LEFT, 0.02, words, fontsize=TINY, color=MUTED)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Cropped to what is drawn plus a margin, so nothing is cut at the edge.
-    tight = {"bbox_inches": "tight", "pad_inches": 0.12}
+    tight = {"bbox_inches": "tight", "pad_inches": 0.15}
     # No date in the file, so the same numbers give the same bytes.
     figure.savefig(args.out, metadata={"CreationDate": None}, **tight)
     print(f"saved {args.out}")

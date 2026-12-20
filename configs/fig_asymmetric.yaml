@@ -2,7 +2,14 @@
 # number in the figure is read from their results files. One game everywhere: the 49-round
 # donation game (R 2, S -1, T 3, P 0), memory last_count, gamma 0.9, alpha 0.2, no errors. The
 # shapers plan against one learner that starts uniform.
-size_cm: [34, 53.5]
+# One layout for each --panel-b of the script; grid goes to matplotlib's gridspec.
+layout:
+  dumbbell:
+    size_cm: [34, 51.5]
+    grid: {height_ratios: [1.3, 2.0], top: 0.885, bottom: 0.162, hspace: 0.69, wspace: 0.13}
+  curves:
+    size_cm: [34, 47]
+    grid: {height_ratios: [1.0, 1.15], top: 0.875, bottom: 0.15, hspace: 0.95, wspace: 0.13}
 
 # A: scripts/shaping_ablation.py. Share of the gain, (J - J ignore) / (J exact - J ignore), with
 # J the exact one-update objective. Ignore and exact: the climb that does best on its own
@@ -37,20 +44,30 @@ tournament:
       results: outputs/learning_tournament/learning_tournament_fast
       plans: "outputs/learning_tournament/learning_tournament_fast/seed42/assume_{start}_tft_eta1.0_steps6000-6000.json"
   # Top to bottom, in groups. ``row``: a row of the tournament. ``plan``: an entry of the plans
-  # file of the ``right`` start. ``told``: that entry of every start's file, each against its
-  # start.
+  # file of the ``right`` start.
   groups:
     - label: SHAPERS
       rows:
         - {label: "Exact Shaped Backup (10-ep)", kind: exact, plan: ten episodes}
         - {label: "Exact Shaped Backup (1-step)", kind: exact, row: Exact}
         - {label: "First-order approximation", kind: first_order, row: First-order-est}
-        - {label: "10-ep, knows learner's start", kind: exact, told: ten episodes}
     - label: BASELINES
       rows:
         - {label: "Grim", kind: baseline, row: Grim}
         - {label: "AdAlign (self-play)", kind: adalign, row: AdAlign-tab}
         - {label: "TFT", kind: baseline, row: TFT}
         - {label: "Ignore learning", kind: baseline, row: Ignore}
+  # The same entry of every start's file, each against its own start: only in the note.
+  oracle: ten episodes
+  # --panel-b curves: the rows drawn, and those whose score elsewhere the note quotes.
+  # value: print the last episode's payoff.
+  curves:
+    - {row: "Exact Shaped Backup (10-ep)", value: true}
+    - {row: "Exact Shaped Backup (1-step)", colour: "#A569BD"}
+    - {row: "First-order approximation"}
+    - {row: "AdAlign (self-play)"}
+    - {row: "Grim", colour: "#1F2328", style: ":"}
+    - {row: "Ignore learning", value: true}
+  steady: [Grim, AdAlign (self-play)]
   xlim: [-0.2, 2.9]
   xticks: [0, 0.5, 1, 1.5, 2, 2.5]
