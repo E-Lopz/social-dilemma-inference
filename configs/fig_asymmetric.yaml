@@ -1,0 +1,56 @@
+# docs/figures/fig_asymmetric.pdf (scripts/plot_asymmetric.py). This file names the runs; every
+# number in the figure is read from their results files. One game everywhere: the 49-round
+# donation game (R 2, S -1, T 3, P 0), memory last_count, gamma 0.9, alpha 0.2, no errors. The
+# shapers plan against one learner that starts uniform.
+size_cm: [34, 53.5]
+
+# A: scripts/shaping_ablation.py. Share of the gain, (J - J ignore) / (J exact - J ignore), with
+# J the exact one-update objective. Ignore and exact: the climb that does best on its own
+# objective; eq7 and first_order: mean and std over the config's seeds. Both estimate the
+# learner's policy from its moves.
+ablation:
+  config: configs/shaping_ablation_estimated.yaml
+  results: outputs/shaping_ablation/shaping_ablation_estimated
+  game: IPD
+  lines:
+    - {method: first_order, kind: first_order, label: "First-order approximation (q$_2$+q$_1$+w)"}
+    - {method: eq7, kind: adalign, label: "q$_2$ term only (AdAlign Eq. 7)", label_side: -1}
+  named: {0.2: slow, 1.0: fast}  # the learners of B and C
+
+# B: scripts/learning_tournament.py. Discounted payoff per round (the files' total per episode
+# over the sum of gamma^t), mean of ten episodes; the learner updates after each. ``results`` is the per-seed file (in seed<seed>/). ``plans``
+# are the control runs, one per start, with --assume <start> --start tft --steps 6000 6000:
+# exact plans for a learner that starts there, climbed from near TFT.
+tournament:
+  seeds: [42, 1337, 2024, 3407, 12345]
+  right: Uniform
+  wrong: [AllD, AllC, TFT, WSLS, Grim]
+  # The dashed line is the best of ``fixed`` against the ``right`` learner.
+  fixed: [TFT, GTFT, Grim, WSLS, AllC, AllD]
+  learners:
+    - name: "Slow learner (η=0.2)"
+      eta: 0.2
+      results: outputs/learning_tournament/learning_tournament_slow
+      plans: "outputs/learning_tournament/learning_tournament_slow/seed42/assume_{start}_tft_eta0.2_steps6000-6000.json"
+    - name: "Fast learner (η=1)"
+      eta: 1.0
+      results: outputs/learning_tournament/learning_tournament_fast
+      plans: "outputs/learning_tournament/learning_tournament_fast/seed42/assume_{start}_tft_eta1.0_steps6000-6000.json"
+  # Top to bottom, in groups. ``row``: a row of the tournament. ``plan``: an entry of the plans
+  # file of the ``right`` start. ``told``: that entry of every start's file, each against its
+  # start.
+  groups:
+    - label: SHAPERS
+      rows:
+        - {label: "Exact Shaped Backup (10-ep)", kind: exact, plan: ten episodes}
+        - {label: "Exact Shaped Backup (1-step)", kind: exact, row: Exact}
+        - {label: "First-order approximation", kind: first_order, row: First-order-est}
+        - {label: "10-ep, knows learner's start", kind: exact, told: ten episodes}
+    - label: BASELINES
+      rows:
+        - {label: "Grim", kind: baseline, row: Grim}
+        - {label: "AdAlign (self-play)", kind: adalign, row: AdAlign-tab}
+        - {label: "TFT", kind: baseline, row: TFT}
+        - {label: "Ignore learning", kind: baseline, row: Ignore}
+  xlim: [-0.2, 2.9]
+  xticks: [0, 0.5, 1, 1.5, 2, 2.5]
