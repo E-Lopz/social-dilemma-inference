@@ -4,27 +4,54 @@
 # sdi/training/meltingpot_adalign.py.
 #
 # Their train.py is not changed. This file lists the Hydra overrides we put on top of their
-# configs/meltingpot_new.yaml. Sources: "paper" = arXiv 2406.14662v3 (6 Feb 2025, the ICLR
-# 2025 version), "repo" = their configs/meltingpot_new.yaml. Where the two differ, the paper
-# wins. The comparison, setting by setting, is in docs/decisions.md (2026-12-19).
+# configs/meltingpot_new.yaml (the final yaml of the repo, 2025). Sources:
+#   paper  = arXiv 2406.14662v3 (6 Feb 2025, the ICLR 2025 version)
+#   sweeps = their deleted launch scripts, read with
+#            git -C third_party/advantage-alignment show e5242e5^:sweep/<file>
+#            (v106 naive and sumrewards: run ids iclr2025_naive_<seed> and
+#            iclr2025_sumrewards_<seed>, seeds 42..51, `sbatch --time=24:0:0
+#            --gres=gpu:l40s:1`, commit aa93cb0, 2024-09-30)
+#   yaml128 = their configs/meltingpot.yaml at 128c567 (2024-09-30, tag ICLR_2025)
+# The comparison, setting by setting, is in docs/decisions.md (2026-12-19).
 
 substrate: commons_harvest__open # paper Sec. 5.4; repo env.scenario
 
-# Applied in every mode, after the repo's yaml.
+# Applied in every profile and mode, after the repo's yaml.
 overrides:
-  # paper Table 4 (App. B.4): "Batch Size 512". The repo's yaml has training.batch_size 128.
-  training.batch_size: 512
-  # paper Sec. 5.4: "We train a GTrXL transformer ... for 34k steps". The repo's yaml has
-  # 10,000,000 (it runs until stopped). We read "steps" as optimisation steps, which is the
-  # unit of the repo's training.total_steps; the paper does not say so (guess, flagged).
-  training.total_steps: 34000
-  # Everything else in the paper's Table 4 already equals the repo's yaml, so no override:
-  #   self_play True, lr 1e-5 (actor, critic), entropy_beta 0.1, aa_weight 1.0,
-  #   clip_grad_norm 10, 3 layers, d_model 192, feedforward 192, gamma 0.99, clip 0.1,
-  #   updates_per_batch 2, normalize_advantages True, max_cxt_len 15,
-  #   env.batch 6 (App. B.4 "6 copies"), env.num_agents 7 (Sec. 5.4),
-  #   num_on_policy_agents 5 and a replay buffer of past agents (App. B.4: 2 sampled
-  #   agents play against 5 self-play agents), max_seq_len 1000 (App. B.4).
+  # paper Sec. 5.4: "34k steps". Their loop is range(total_steps) and saves a checkpoint
+  # BEFORE the update of every step with step % save_every (100) == 0, so 34001 makes
+  # step_34000 the last one. (The authors evaluated step_33200 of their runs.)
+  training.total_steps: 34001
+  # NOT overridden: training.batch_size stays 128. Table 4's "Batch Size 512" is the
+  # top-level `batch_size` key of their yaml (512 in yaml128), which train.py never reads;
+  # training.batch_size (128 in yaml128 and now) only sizes the replay-buffer sample and
+  # the self-supervised loss.
+  # The rest of Table 4 already equals their yaml, so no override: self_play True, lr 1e-5
+  # (actor, critic), entropy_beta 0.1, aa_weight 1.0, clip_grad_norm 10, 3 layers, d_model
+  # 192, feedforward 192, gamma 0.99, clip 0.1, updates_per_batch 2, normalize_advantages
+  # True, max_cxt_len 15, env.batch 6, env.num_agents 7, num_on_policy_agents 5,
+  # max_seq_len 1000.
+
+# Profiles: ADALIGN_PROFILE=paper (default) or repo.
+profiles:
+  # What the paper's runs used, as far as their history shows.
+  paper:
+    overrides:
+      # sweeps (v105 AdAlign: use_ss_loss False; v106 naive: True with optimizer_ss.lr 0, so
+      # the module never trains; yaml128: False). We switch it off for every mode.
+      use_ss_loss: false
+      optimizer_ss.lr: 0 # sweeps: optimizer_ss.lr=0
+      agent_rb_size: 200 # sweeps and yaml128; the final yaml has 4000
+      rb_size: 840 # yaml128; the final yaml has 84000
+      # aa_weight stays 1.0 (paper Table 4). yaml128 has 1.5 and the sweep for the AdAlign
+      # runs was not found (v105 sampled 0.5 to 2.0).
+    mode_overrides:
+      ppo:
+        training.kl_threshold: 0.01 # v106 naive; sumrewards used 0.05, which is the yaml's
+  # Their final yaml as it is (the self-supervised loss on, buffers of 4000 and 84000).
+  repo:
+    overrides: {}
+    mode_overrides: {}
 
 # What differs between the methods. Selected with the mode argument.
 modes:
@@ -32,7 +59,8 @@ modes:
   adalign:
     training.actor_loss_mode: integrated_aa
   # The paper's "ppo": same code, no alignment term (repo: actor_loss_mode naive).
-  # This is where another actor loss would plug in (a branch of actor_losses in train.py).
+  # This is where another actor loss would plug in (a branch of actor_losses in train.py,
+  # which we cannot edit: it would need a patch from our side).
   ppo:
     training.actor_loss_mode: naive
   # The paper's "ppo_p": PPO with summed rewards (Sec. 5.4 and Fig. 4 "PPO with summed
@@ -50,6 +78,5 @@ run:
 evaluation:
   # paper Fig. 4 caption: "select the best agent out of 10 seeds and evaluate it 100 times".
   repeats: 100
-  # All scenarios of the substrate, as their evaluation.py main() does. (Their train.py
-  # evaluates only the first 3 by number, line ~824.)
-  scenarios: all
+  # their sweeps: seeds 42 to 51
+  seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
