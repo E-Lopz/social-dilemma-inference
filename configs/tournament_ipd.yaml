@@ -8,9 +8,9 @@ env:
   payoffs: {R: 2, S: -1, T: 3, P: 0}
   n_rounds: 49        # as in configs/tom_ipd.yaml
 
-# Action-error rates, one table each. 0 is the classic setting; 0.025 is the rate of
-# configs/tom_ipd.yaml; 0.1 is ours, to see what more errors do.
-noise: [0.0, 0.025, 0.1]
+# Action-error rates, one table each. Our main results have no errors (docs/decisions.md,
+# 2026-12-19). To see what errors do, add rates, such as the 0.025 of configs/tom_ipd.yaml.
+noise: [0.0]
 
 n_games: 5000         # per sampled match; matches between two fixed strategies are exact
 
@@ -43,3 +43,6 @@ players:
   # iteration instead of the paper's 1 (ours; see their configs).
   AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed0}
   Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed0}
+  # Ours: opponent shaping derived by control as inference (docs/sdi_agent.md). Trained
+  # like the two learners above: same game, batches and number of updates, seed 0.
+  sdi-agent: {kind: trained, run: outputs/sdi_agent_tabular/sdi_agent_tabular_donation_game/seed0}

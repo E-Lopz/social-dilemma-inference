@@ -12,9 +12,7 @@ env:
   # (2025) with benefit 3 and cost 1, so R, S, T, P = b - c, -c, b, 0.
   payoffs: {R: 2, S: -1, T: 3, P: 0}
   n_rounds: 49  # as in configs/tournament_ipd.yaml
-  # The tournament's table without errors. Its other tables have errors that these
-  # learners never saw.
-  noise: 0.0
+  noise: 0.0  # as in the tournament's main table
 
 network:
   hidden_size: 64  # paper, for the actor and the critic

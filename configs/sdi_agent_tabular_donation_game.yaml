@@ -1,0 +1,41 @@
+# Two sdi-agents with tabular policies, trained on the game of the IPD tournament
+# (configs/tournament_ipd.yaml) to enter it. The model and its equations are in
+# docs/sdi_agent.md.
+#
+# The game, the learning rates, the batches and the number of updates are those of
+# adalign_tabular_donation_game.yaml and naive_tabular_donation_game.yaml, so no learner
+# in the tournament gets more training than another. Like AdAlign's, each learner sees
+# both players' moves and payoffs, and not the other's probabilities. "ours" values were
+# picked for this one.
+
+env:
+  game: prisoners_dilemma
+  # The game of configs/tournament_ipd.yaml: the donation game of Kleiman-Weiner et al.
+  # (2025) with benefit 3 and cost 1, so R, S, T, P = b - c, -c, b, 0.
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49  # as in configs/tournament_ipd.yaml
+  noise: 0.0  # as in the tournament's main table
+
+network:
+  init_std: 0.0  # ours: both players start from uniform policies
+
+train:
+  gamma: 0.9  # as in the configs above: AdAlign's paper, Sec. 5.1
+  # ours: small, but the model needs alpha > 0. With exact gradients, 0.01 and 0.5 give
+  # nearly the same policy.
+  alpha: 0.05
+  # ours: the largest we tried at which the first-order objective and the exact one learn
+  # the same behaviour (docs/sdi_agent.md). AdAlign's paper also has 0.3 (Table 1).
+  beta: 0.3
+  parts: [q2, q1, w]  # the whole gradient
+  # ours: its targets carry less of the critic's own error than those of TD(0), which the
+  # other two learners use. 0, 0.5 and 1 end at nearly the same payoffs, 1.94 to 1.96
+  # (seed 0).
+  critic_lambda: 0.9
+  actor_lr: 0.02
+  critic_lr: 0.2
+  critic_updates: 10
+  batch_size: 2048
+  iterations: 400
+  critic_warmup: 100
+  log_every: 20

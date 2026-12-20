@@ -49,17 +49,17 @@ by the probability of cooperating after each observation: `memory_one(start, cc,
 The observation is (own last action, other's last action), in the (p_cc, p_cd, p_dc, p_dd)
 notation of Press & Dyson (2012), plus a first move.
 
-| Strategy | START | CC | CD | DC | DD |
-|---|---|---|---|---|---|
-| `ALLC` | 1 | 1 | 1 | 1 | 1 |
-| `ALLD` | 0 | 0 | 0 | 0 | 0 |
-| `TFT` (tit for tat) | 1 | 1 | 0 | 1 | 0 |
-| `WSLS` (win-stay, lose-shift) | 1 | 1 | 0 | 0 | 1 |
-| `GRIM` | 1 | 1 | 0 | 0 | 0 |
-| `RANDOM` | ½ | ½ | ½ | ½ | ½ |
-| `FORGIVER` | 1 | 1 | 0 | 1 | 1 |
-| `gtft(q)` (generous TFT) | 1 | 1 | q | 1 | q |
-| `extortion(R, S, T, P, χ)` | 0 | p_cc | p_cd | p_dc | 0 |
+| Strategy                      | START | CC   | CD   | DC   | DD  |
+| ----------------------------- | ----- | ---- | ---- | ---- | --- |
+| `ALLC`                        | 1     | 1    | 1    | 1    | 1   |
+| `ALLD`                        | 0     | 0    | 0    | 0    | 0   |
+| `TFT` (tit for tat)           | 1     | 1    | 0    | 1    | 0   |
+| `WSLS` (win-stay, lose-shift) | 1     | 1    | 0    | 0    | 1   |
+| `GRIM`                        | 1     | 1    | 0    | 0    | 0   |
+| `RANDOM`                      | ½     | ½    | ½    | ½    | ½   |
+| `FORGIVER`                    | 1     | 1    | 0    | 1    | 1   |
+| `gtft(q)` (generous TFT)      | 1     | 1    | q    | 1    | q   |
+| `extortion(R, S, T, P, χ)`    | 0     | p_cc | p_cd | p_dc | 0   |
 
 - WSLS repeats its own action after CC or DC (a win) and switches after CD or DD (a loss).
 - GRIM cooperates until anyone defects, then defects. Without noise that is "defect forever":
@@ -97,19 +97,20 @@ Networks, gradients and optimisers use PyTorch. This folder holds the agents and
 learns. [`sdi/training/`](../training/README.md) plays the games and runs the learning: it imports
 from this folder, but nothing here imports from it.
 
-| File | What it does |
-|---|---|
-| `networks.py` | Tabular and GRU policies and critics. `Networks` holds one player's policy, critic and `encode`, which turns observations into its networks' inputs. `NETWORKS` gives them by the names that scripts and saved runs use: `tabular` and `rnn`. |
-| `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations. |
-| `population.py` | `PopulationAgent`, which lets several agents share one seat, each in its own block of episodes. |
-| `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
-| `adalign.py` | AdAlign (Duque et al., 2024). `exact_values` and `shaping_objective` are exact on short games, where every episode can be listed. `adalign_weights` are its weights for sampled episodes. |
-| `loqa.py` | LOQA's losses, `QCritic`, `EpsilonGreedy` and `LOQALearner`. |
+| File              | What it does                                                                                                                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `networks.py`     | Tabular and GRU policies and critics. `Networks` holds one player's policy, critic and `encode`, which turns observations into its networks' inputs. `NETWORKS` gives them by the names that scripts and saved runs use: `tabular` and `rnn`.                                                                                                  |
+| `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations.                                                                                                                                                                                                       |
+| `population.py`   | `PopulationAgent`, which lets several agents share one seat, each in its own block of episodes.                                                                                                                                                                                                                                                |
+| `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner.                                                                                                                                                                                                                                                                |
+| `adalign.py`      | AdAlign (Duque et al., 2024). `exact_values` and `shaping_objective` are exact on short games, where every episode can be listed. `adalign_weights` are its weights for sampled episodes.                                                                                                                                                      |
+| `loqa.py`         | LOQA's losses, `QCritic`, `EpsilonGreedy` and `LOQALearner`.                                                                                                                                                                                                                                                                                   |
+| `sdi_agent.py`    | The sdi-agent: opponent shaping derived by control as inference. [`docs/sdi_agent.md`](../../docs/sdi_agent.md) has the model and the results. It has its own learner, because its gradient needs the values of pairs of actions. In training it sees both players' moves and payoffs, like AdAlign, and not the other player's probabilities. |
 
-Every algorithm updates its policy with the same `actor_loss` and changes only the weights, through
-a `WeightsFn`. The naive baseline uses `naive_weights`. AdAlign uses `adalign_weights`, which also
-use the other player's advantages. The tabular and GRU versions of an algorithm therefore share all
-of their code except their networks.
+The naive baseline and AdAlign update their policy with the same `actor_loss` and change only the
+weights, through a `WeightsFn`. The baseline uses `naive_weights`. AdAlign uses `adalign_weights`,
+which also use the other player's advantages. The tabular and GRU versions of an algorithm
+therefore share all of their code except their networks.
 
 `PolicyAgent` follows the agent interface proposed on `feat/fixed-strategies`, so learned and fixed
 agents can play each other.

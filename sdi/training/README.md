@@ -11,6 +11,7 @@ Playing episodes, the training loop, and running experiments from configs. It us
 | `exact.py` | `every_episode` plays every possible episode of a short game, and `train_exact` trains on them with AdAlign's exact gradients. This is the ground truth for AdAlign on sampled episodes. |
 | `experiment.py` | Runs a config from start to finish and saves the run, and `load_run` loads a saved run again. The scripts call its `main`. |
 | `loqa.py` | LOQA's loop (`loqa_step`, `train_loqa`) and `run_loqa`, which runs a config and saves it. It has its own `main`, with a required `--iterations`. |
+| `sdi_agent.py` | The sdi-agent's loop (`train_sdi`) and `run_sdi`, which runs a config and saves it like `run`. `train_exact_sdi` trains two memory-1 players with exact gradients instead, the ground truth for training on samples. |
 
 ## Configs
 
@@ -32,6 +33,7 @@ versions apart:
 | Naive learners | `naive_tabular` | `naive_rnn` |
 | AdAlign | `adalign_tabular` | `adalign_rnn` |
 | LOQA | `loqa_tabular` | `loqa_rnn` (not written yet) |
+| sdi-agent | `sdi_agent_tabular` | `sdi_agent_rnn` (no script yet) |
 
 For example, `naive_rnn` means `scripts/train_naive_rnn.py`, `configs/naive_rnn_<game>.yaml` and
 `outputs/naive_rnn/`:
@@ -69,7 +71,7 @@ Running the same config and seed again overwrites it.
 |---|---|
 | `config.yaml` | The config. |
 | `run.yaml` | The name of the networks in `NETWORKS` (`tabular` or `rnn`), and the seed. |
-| `metrics.npz` | Every `log_every` iterations and after the last one: `iteration`, `payoffs` (each player's average payoff per round, shape (L, 2)) and `critic_bias` (how far each critic's values are from the returns in each round, shape (L, 2, T); see `critic_bias` in `loop.py`). In self-play, side 1 is the past agents' own critics. Older runs have no `critic_bias`. |
+| `metrics.npz` | Every `log_every` iterations and after the last one: `iteration`, `payoffs` (each player's average payoff per round, shape (L, 2)) and `critic_bias` (how far each critic's values are from the returns in each round, shape (L, 2, T); see `critic_bias` in `loop.py`). In self-play, side 1 is the past agents' own critics. Older runs have no `critic_bias`. The sdi-agent's runs also have the fields of `SDILog`. |
 | `final_play.npz` | One more batch of episodes, played by the final policies. |
 | `policy0.pt`, `policy1.pt` | The final policies. In self-play there is only `policy0.pt`, which plays both seats. |
 

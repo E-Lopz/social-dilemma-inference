@@ -17,3 +17,14 @@ log-sum-exp over the opponent's moves and the noise (so it is optimistic about t
 variational takes their plain expectation.
 
     uv run python scripts/soft_bellman_ipd.py --config configs/soft_bellman_ipd.yaml
+
+## Learning game
+
+`learning_game.py` links the episodes of a game: between them, the opponent learns by the same
+inference, from its side. `LearningGame` computes both players' values, the opponent's next policy
+and our objectives exactly, with gradients, for memory-1 policies in games of any length and for any
+policy in short ones. It is the ground truth for the sdi-agent
+([`docs/sdi_agent.md`](../../docs/sdi_agent.md)). This trains two players with those exact gradients,
+to compare the weights beta on what the opponent learns:
+
+    uv run python scripts/learning_game_ipd.py --config configs/learning_game_ipd.yaml

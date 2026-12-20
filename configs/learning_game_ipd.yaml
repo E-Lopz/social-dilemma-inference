@@ -1,0 +1,21 @@
+# The learning game on the IPD tournament's game, with exact gradients: how much should
+# the sdi-agent care about what its opponent learns?
+#
+# Every setting is that of sdi_agent_tabular_donation_game.yaml, so the row with
+# first_order and beta 0.3 is the exact counterpart of its runs.
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+  noise: 0.0
+
+gamma: 0.9
+alpha: 0.05
+lr: 0.02
+iterations: 400
+
+# first_order is what the sdi-agent maximises. look_ahead is our exact value after one
+# update of the opponent, with eta = beta. They agree if beta is small enough.
+objectives: [first_order, look_ahead]
+betas: [0.0, 0.1, 0.3, 0.5, 1.0]  # ours. With 0, both players are naive
