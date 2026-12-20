@@ -5,7 +5,8 @@
 Rows are policies that are played unchanged in every episode, as in the model. Columns are
 learners: each starts from a strategy and after every episode takes the model's step,
 phi <- phi + eta Q2, against the row's policy. A cell is the row's average payoff per round
-over all the episodes, computed exactly (no sampling). Saves ``results.json`` in
+over all the episodes, computed exactly (no sampling); ``by_episode`` holds the discounted
+total of each episode, in order, so its mean is ``discounted``. Saves ``results.json`` in
 ``outputs/learning_tournament/<config name>/seed<seed>/``.
 
 The shapers were trained by ``scripts/train_shapers.py`` against one learner only (uniform
@@ -68,9 +69,11 @@ def main() -> None:
         return
 
     out: dict = {"config": config, "ours": {}, "theirs": {}, "discounted": {}}
+    out["by_episode"] = {}
     for eta in config["eta"] if args.eta is None else [args.eta]:
         ours = np.zeros((len(config["rows"]), len(config["columns"])))
-        theirs, discounted = np.zeros_like(ours), np.zeros_like(ours)
+        theirs = np.zeros_like(ours)
+        by_episode = np.zeros((*ours.shape, config["episodes"]))
         for j, column in enumerate(config["columns"]):
             # gamma 1: the score is the plain payoff. The learner's own gamma is below.
             game = learning_game(
@@ -85,9 +88,11 @@ def main() -> None:
                 score = np.mean([payoffs(plain, pi, p) for p in policies], axis=0)
                 ours[i, j], theirs[i, j] = score / env.n_rounds
                 # What the shapers maximise, without the entropy: rounds count gamma^t.
-                discounted[i, j] = np.mean([payoffs(game, pi, p)[0] for p in policies])
+                by_episode[i, j] = [payoffs(game, pi, p)[0] for p in policies]
+        discounted = by_episode.mean(axis=2)
         out["ours"][eta], out["theirs"][eta] = ours.tolist(), theirs.tolist()
         out["discounted"][eta] = discounted.tolist()
+        out["by_episode"][eta] = by_episode.tolist()
         print(f"\neta {eta}, our payoff per round, {config['episodes']} episodes")
         show(config["rows"], config["columns"], ours)
         print("the same, discounted total of an episode (gamma as in training)")
@@ -134,15 +139,15 @@ def assumed(config: dict, env, players: dict, args) -> dict:
     )
     out = {}
     for name, plan in (("one update", one), ("ten episodes", ten)):
-        scores = {}
+        scores, by_episode = {}, {}
         for column in config["columns"]:
             other = game_for(column)
             policies, _ = opponents(other, plan.pi)
-            scores[column] = float(
-                np.mean([payoffs(other, plan.pi, p)[0] for p in policies])
-            )
+            totals = [float(payoffs(other, plan.pi, p)[0]) for p in policies]
+            by_episode[column], scores[column] = totals, float(np.mean(totals))
         out[name] = {
             "scores": scores,
+            "by_episode": by_episode,
             "objective": objective(game, plan.pi),
             "converged": plan.converged,
         }
