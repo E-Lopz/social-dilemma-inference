@@ -1,0 +1,278 @@
+# The robustness study (docs/robustness_report.md): one change at a time to the standard
+# model, on the field of configs/final_ipd.yaml plus four learners that plan or follow a
+# policy gradient. Screening seeds 0-2; what is chosen here is confirmed on new seeds in
+# configs/study_final_ipd.yaml.
+
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+
+noise: [0.0, 0.025, 0.1]
+seeds: [0, 1, 2]
+n_games: 100
+
+candidates:
+  # references
+  - ToM
+  - Reactive-h
+  - Base
+  - Astar
+  # the standard model S: Base with one partner type, and one change at a time
+  - S
+  - S-depth2
+  - S-depth3
+  - S-depth5
+  - S-tail5
+  - S-d3-tail5
+  - S-min4
+  - S-min3
+  - S-min2
+  - S-noExtort
+  - S-noStranger
+  - S-noReactive
+  - S-noUncond
+  - S-noToM
+  - S-grim
+  - S-prior0.3
+  - S-prior0.7
+  - S-selfish
+  - S-care-always
+  - S-alpha0.05
+  - S-alpha0.2
+  - S-h0
+  - S-noHazardPlan
+  - S-EM
+  - S-EM-disjoint
+  - S-EM-nasty
+  - S-EM-nice
+  - S-flat
+  - S-assume0.01
+  - S-assume0.05
+  - S-assume0.2
+  - S-trust0.8
+  - S-trust-both
+  # learners among the types: 12 (the handout's grid), 2, or 1, with settings off the test opponents'
+  - S+Lm
+  - S+Lq
+  - S+L2
+  - S+L12
+  # is care a patch for a missing unforgiving type? and an agent that does not know the end
+  - S-selfish-grim0.1
+  - S-selfish-grim0.3
+  - S-noEnd
+  - S-min3-grim
+  - S-min3+Lm
+  - S-min3-depth2
+  - S-min3-trust0.8
+  - S-min3-trust0.8+Lm
+  - S-even
+  - S-min3-prior0.3
+  - S-min3-even
+  - S-min3-h0.005
+  - S-min3-h0.01
+  - S-min3-h0.05
+  - S-min3-h0.1
+  # the fragile Base: what moved its opening
+  - T-noExtort
+  - T-min4
+  - T-min2
+  - T-oneToM
+  - P-depth2
+  - P-depth3
+  - P-depth5
+  - P-tail5
+  - Pr-flat
+  - Pr-nasty
+  - Pr-nice
+  - Pr-disjoint
+  - Pr-centred20
+  - P-selfish
+  # only at error rate 0 (the first screen): T-noToM T-noStranger T-noReactive T-noUncond
+  # T-min3 P-depth1 P-tail2 P-tail10 P-tail20 P-d2-tail5 P-d3-tail5 P-care-always
+  # P-alpha0.05 P-alpha0.2 P-noHazardPlan Pr-centred5 Pr-centred80 N-assume0.01
+  # N-assume0.05 N-assume0.2
+
+groups:
+  listed: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  off-list: [Grim, Random, WaryToM]
+  shift: [Turncoat, Repentant, Sleeper]
+  learner: [Learner, Myopic]
+  held-out: [STFT, Alternator, Firm, MostlyC, Extort3, TrustingToM, Burnout, Convert, Defector15, SlowLearner, MaxEnt-EM-h]
+  candidates: [ToM, Caring, Robust, Reactive, Reactive-h]
+  learning-planner: [Patient, Hasty, Patient-0.8, PG]
+
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  Turncoat: {kind: switcher, first: TFT, then: AllD, at: 20}
+  Repentant: {kind: switcher, first: AllD, then: TFT, at: 20}
+  Sleeper: {kind: switcher, first: AllC, then: AllD, at: 30}
+  Learner: {kind: q_learner, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+  Myopic: {kind: q_learner, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+  STFT: {kind: memory_one, p: [0, 1, 0, 1, 0]}
+  Alternator: {kind: memory_one, p: [1, 0, 0, 1, 1]}
+  Firm: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  MostlyC: {kind: memory_one, p: [0.8, 0.8, 0.8, 0.8, 0.8]}
+  Extort3: {kind: extortion, chi: 3}
+  ToM: &tom
+    kind: bayesian_tom
+    prior: 0.5
+    min_noise: 0.025
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  WaryToM: {<<: *tom, prior: 0.2}
+  TrustingToM: {<<: *tom, prior: 0.8}
+  Burnout: {kind: switcher, first: TFT, then: Random, at: 25}
+  Convert: {kind: switcher, first: AllD, then: AllC, at: 10}
+  Defector15: {kind: switcher, first: WSLS, then: AllD, at: 15}
+  SlowLearner: {kind: q_learner, lr: 0.1, gamma: 0.95, epsilon: 0.05, q0: 0.0}
+  Patient: {kind: learner, rule: model, gamma: 0.9, alpha: 0.1}
+  Hasty: {kind: learner, rule: model, gamma: 0.5, alpha: 0.5}
+  Patient-0.8: {kind: learner, rule: model, gamma: 0.8, alpha: 0.3}
+  PG: {kind: learner, rule: pg, lr: 0.5}
+  Caring: &planner
+    <<: *tom
+    kind: history_planner
+    alpha: 0.1
+    care: 1
+    depth: 4
+  Robust: &robust
+    <<: *planner
+    partner_priors: [0.5, 0.2]
+    stranger: 0.01
+    if_returned: true
+  Reactive: &reactive {kind: reactive, alpha: 0.1, hazard: 0.0, min_noise: 0.025, weights: [0.7, 0.1, 0.1, 0.1], strength: 20}
+  Reactive-h: {<<: *reactive, hazard: 0.02}
+  MaxEnt-EM-h: {kind: maxent_planner, values: [-3, 0, 3], min_noise: 0.025, alpha: 0.1, depth: 4, hazard: 0.02, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]}
+
+  # The standard model with the hand-set prior (the handout's "A-h, plan expects changes").
+  Base: &base {<<: *robust, hazard: 0.02, hazard_in_plan: true}
+  # A*: the same, prior by MAP-EM.
+  Astar: &astar {<<: *base, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20, pseudo_count: 20}
+
+  # --- type list ---
+  T-noToM: {<<: *base, prior: 0.001}                  # the reciprocator types keep 0.1%
+  T-oneToM: {<<: *base, partner_priors: [0.5]}
+  T-noStranger: {<<: *base, stranger: 0.0}
+  T-noReactive: {<<: *base, knows: [AllC, AllD]}
+  T-noUncond: {<<: *base, knows: [GTFT, WSLS, TFT, Forgiver, Extort2]}
+  T-noExtort: {<<: *base, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver]}
+  T-min4: {<<: *base, knows: [AllC, AllD, TFT, WSLS]}
+  T-min3: {<<: *base, knows: [AllC, AllD, TFT]}
+  T-min2: {<<: *base, knows: [AllD, TFT]}
+
+  # --- planner ---
+  P-depth1: {<<: *base, depth: 1}
+  P-depth2: {<<: *base, depth: 2}
+  P-depth3: {<<: *base, depth: 3}
+  P-depth5: {<<: *base, depth: 5}
+  P-depth6: {<<: *base, depth: 6}
+  P-tail2: {<<: *base, tail: 2}
+  P-tail5: {<<: *base, tail: 5}
+  P-tail10: {<<: *base, tail: 10}
+  P-tail20: {<<: *base, tail: 20}
+  P-d2-tail5: {<<: *base, depth: 2, tail: 5}
+  P-d3-tail5: {<<: *base, depth: 3, tail: 5}
+  P-selfish: {<<: *base, care: 0}
+  P-care-always: {<<: *base, if_returned: false}
+  P-alpha0.05: {<<: *base, alpha: 0.05}
+  P-alpha0.2: {<<: *base, alpha: 0.2}
+  P-noHazardPlan: {<<: *base, hazard_in_plan: false}
+
+  # --- prior ---
+  Pr-centred5: {<<: *astar, centred: true, pseudo_count: 5}
+  Pr-centred20: {<<: *astar, centred: true, pseudo_count: 20}
+  Pr-centred80: {<<: *astar, centred: true, pseudo_count: 80}
+  # learned from players that are in no other group's "listed" set
+  Pr-disjoint: {<<: *astar, learn_from: [STFT, Alternator, Firm, MostlyC, Extort3, TrustingToM]}
+  Pr-nasty: {<<: *astar, learn_from: [AllD, Extort2, Extort3, STFT]}
+  Pr-nice: {<<: *astar, learn_from: [AllC, MostlyC, Forgiver, GTFT]}
+  Pr-flat: {<<: *astar, learn_from: [AllC], pseudo_count: 100000}   # every type equal
+
+  # --- wrong error rate (the game's rate is the config's) ---
+  N-assume0.01: {<<: *base, assumed_noise: 0.01}
+  N-assume0.05: {<<: *base, assumed_noise: 0.05}
+  N-assume0.2: {<<: *base, assumed_noise: 0.2}
+
+  # --- the standard model S: one partner type (prior 0.5), not two (0.5 and 0.2) ---
+  S: &s {<<: *base, partner_priors: [0.5]}
+  S-depth2: {<<: *s, depth: 2}
+  S-depth3: {<<: *s, depth: 3}
+  S-depth5: {<<: *s, depth: 5}
+  S-tail5: {<<: *s, tail: 5}
+  S-d3-tail5: {<<: *s, depth: 3, tail: 5}
+  S-min4: {<<: *s, knows: [AllC, AllD, TFT, WSLS]}
+  S-min3: {<<: *s, knows: [AllC, AllD, TFT]}
+  S-min2: {<<: *s, knows: [AllD, TFT]}
+  S-noExtort: {<<: *s, knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver]}
+  S-noStranger: {<<: *s, stranger: 0.0}
+  S-noReactive: {<<: *s, knows: [AllC, AllD]}
+  S-noUncond: {<<: *s, knows: [GTFT, WSLS, TFT, Forgiver, Extort2]}
+  S-noToM: {<<: *s, prior: 0.001}
+  S-grim: {<<: *s, grim: 0.1}
+  S-prior0.3: {<<: *s, prior: 0.3}
+  S-prior0.7: {<<: *s, prior: 0.7}
+  S-selfish: {<<: *s, care: 0}
+  S-care-always: {<<: *s, if_returned: false}
+  S-alpha0.05: {<<: *s, alpha: 0.05}
+  S-alpha0.2: {<<: *s, alpha: 0.2}
+  S-h0: {<<: *s, hazard: 0.0, hazard_in_plan: false}
+  S-noHazardPlan: {<<: *s, hazard_in_plan: false}
+  S-EM: &sem {<<: *s, learn_from: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2, ToM], learn_partners: [Random, TFT, AllD], n_games: 20, pseudo_count: 20}
+  S-EM-disjoint: {<<: *sem, learn_from: [STFT, Alternator, Firm, MostlyC, Extort3, TrustingToM]}
+  S-EM-nasty: {<<: *sem, learn_from: [AllD, Extort2, Extort3, STFT]}
+  S-EM-nice: {<<: *sem, learn_from: [AllC, MostlyC, Forgiver, GTFT]}
+  S-flat: {<<: *sem, learn_from: [AllC], pseudo_count: 100000}
+  S-assume0.01: {<<: *s, assumed_noise: 0.01}
+  S-assume0.05: {<<: *s, assumed_noise: 0.05}
+  S-assume0.2: {<<: *s, assumed_noise: 0.2}
+  # the partner we imagine is more trusting (0.8), or either (0.5 or 0.8)
+  S-trust0.8: {<<: *s, partner_priors: [0.8]}
+  S-trust-both: {<<: *s, partner_priors: [0.5, 0.8]}
+
+  # --- learner types on S. The short lists use settings that no test opponent has. ---
+  S+Lm: {<<: *s, learner_mass: 0.05, learners: [{rule: model, gamma: 0.8, alpha: 0.2, sweeps: 15}]}
+  S+Lq: {<<: *s, learner_mass: 0.05, learners: [{rule: q, lr: 0.2, gamma: 0.5, epsilon: 0.1, q0: 2.0}]}
+  S+L2: {<<: *s, learner_mass: 0.1, learners: [{rule: q, lr: 0.2, gamma: 0.5, epsilon: 0.1, q0: 2.0}, {rule: model, gamma: 0.8, alpha: 0.2, sweeps: 15}]}
+  S+L12:
+    <<: *s
+    learner_mass: 0.1
+    learners:
+      - {rule: q, lr: 0.1, gamma: 0.0, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.1, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.1, gamma: 0.9, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.1, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.3, gamma: 0.0, epsilon: 0.1, q0: 4.0}
+      - {rule: q, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 0.0}
+      - {rule: q, lr: 0.3, gamma: 0.9, epsilon: 0.1, q0: 4.0}
+      - {rule: model, gamma: 0.5, alpha: 0.1}
+      - {rule: model, gamma: 0.5, alpha: 0.5}
+      - {rule: model, gamma: 0.9, alpha: 0.1}
+      - {rule: model, gamma: 0.9, alpha: 0.5}
+
+  S-selfish-grim0.1: {<<: *s, care: 0, grim: 0.1}
+  S-selfish-grim0.3: {<<: *s, care: 0, grim: 0.3}
+  S-noEnd: {<<: *s, assumed_rounds: 1000}
+  S-min3-grim: {<<: *s, knows: [AllC, AllD, TFT], grim: 0.1}
+  S-min3+Lm: {<<: *s, knows: [AllC, AllD, TFT], learner_mass: 0.05, learners: [{rule: model, gamma: 0.8, alpha: 0.2, sweeps: 15}]}
+  S-min3-depth2: {<<: *s, knows: [AllC, AllD, TFT], depth: 2}
+  # the short list with a more trusting partner (see the other games)
+  S-min3-trust0.8: {<<: *s, knows: [AllC, AllD, TFT], partner_priors: [0.8]}
+  S-min3-trust0.8+Lm: {<<: *s, knows: [AllC, AllD, TFT], partner_priors: [0.8], learner_mass: 0.05, learners: [{rule: model, gamma: 0.8, alpha: 0.2, sweeps: 15}]}
+  # priors that lean less on the partner type, or on nothing at all
+  S-even: {<<: *s, flat: true}
+  S-min3-prior0.3: {<<: *s, knows: [AllC, AllD, TFT], prior: 0.3}
+  S-min3-even: {<<: *s, knows: [AllC, AllD, TFT], flat: true}
+  # how fast it expects the opponent to change
+  S-min3-h0.005: {<<: *s, knows: [AllC, AllD, TFT], hazard: 0.005}
+  S-min3-h0.01: {<<: *s, knows: [AllC, AllD, TFT], hazard: 0.01}
+  S-min3-h0.05: {<<: *s, knows: [AllC, AllD, TFT], hazard: 0.05}
+  S-min3-h0.1: {<<: *s, knows: [AllC, AllD, TFT], hazard: 0.1}
