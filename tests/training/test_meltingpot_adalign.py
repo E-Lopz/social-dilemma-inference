@@ -2,7 +2,10 @@
 
 import importlib.util
 import json
+import os
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -206,6 +209,8 @@ def test_run_train_builds_the_command_and_writes_launch_json(
     assert f"--config-name={BASE_CONFIG}" in cmd
     assert "training.actor_loss_mode=naive" in cmd and cmd[-1] == "env.batch=1"
     assert env["PYTHONDONTWRITEBYTECODE"] == "1" and env["WANDB_MODE"] == "disabled"
+    assert env["PYTHONPATH"].split(os.pathsep)[0] == str(mp.PATCHES)
+    assert (mp.PATCHES / "sitecustomize.py").is_file()
     base = tmp_path / "outputs" / "adalign_mp" / "x" / "ppo" / "seed7"
     launch = json.loads((base / "launch.json").read_text())
     assert launch["mode"] == "ppo" and launch["profile"] == "paper"
@@ -330,3 +335,32 @@ def test_both_state_dict_layouts_load():
     dst = Agent()
     load_agent_state(dst, src.state_dict())
     assert torch.equal(dst.critic.weight, src.critic.weight)
+
+
+def test_train_env_keeps_an_existing_pythonpath():
+    env = mp.train_env({"PYTHONPATH": "/x"})
+    assert env["PYTHONPATH"] == os.pathsep.join([str(mp.PATCHES), "/x"])
+    assert mp.train_env({})["PYTHONPATH"] == str(mp.PATCHES)
+
+
+def test_reset_keys_patch_aliases_the_public_property(monkeypatch):
+    """The patch restores torchrl <= 0.6's ``env._reset_keys`` (see sitecustomize.py)."""
+
+    class EnvBase:  # stands in for torchrl >= 0.7, which has no _reset_keys
+        @property
+        def reset_keys(self):
+            return ["_reset", ("agents", "_reset")]
+
+    common = types.ModuleType("torchrl.envs.common")
+    common.EnvBase = EnvBase
+    for name, mod in {
+        "torchrl": types.ModuleType("torchrl"),
+        "torchrl.envs": types.ModuleType("torchrl.envs"),
+        "torchrl.envs.common": common,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    spec = importlib.util.spec_from_file_location(
+        "adalign_sitecustomize", mp.PATCHES / "sitecustomize.py"
+    )
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    assert EnvBase()._reset_keys[0] == "_reset"

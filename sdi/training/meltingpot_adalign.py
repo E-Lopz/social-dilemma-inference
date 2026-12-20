@@ -169,6 +169,18 @@ def build_train_command(overrides: Sequence[str]) -> list[str]:
     ]
 
 
+PATCHES = Path(__file__).resolve().parent / "adalign_mp_patches"
+
+
+def train_env(base: dict | os._Environ) -> dict[str, str]:
+    """Environment of their ``train.py``: wandb off, no bytecode in the submodule, and our
+    compatibility patch (``adalign_mp_patches/sitecustomize.py``) on ``PYTHONPATH``."""
+    path = os.pathsep.join(p for p in (str(PATCHES), base.get("PYTHONPATH", "")) if p)
+    return dict(
+        base, PYTHONDONTWRITEBYTECODE="1", WANDB_MODE="disabled", PYTHONPATH=path
+    )
+
+
 def run_train(
     mode: str,
     seed: int,
@@ -188,6 +200,6 @@ def run_train(
     overrides = train_overrides(cfg, mode, seed, dirs, device, extra, profile)
     write_launch(dirs, mode, profile, seed, tag, overrides)
     cmd = build_train_command(overrides)
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", WANDB_MODE="disabled")
+    env = train_env(os.environ)
     print("running in", SUBMODULE, ":", " ".join(cmd), flush=True)
     return subprocess.call(cmd, cwd=SUBMODULE, env=env)
