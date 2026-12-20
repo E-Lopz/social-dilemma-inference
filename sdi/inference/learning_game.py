@@ -6,6 +6,10 @@ of executed joint actions. Our optimality variables are on with probability
 exp((r1 - R_max) / alpha), and the episode goes on to its next round with probability
 gamma (his Sec. 2.5).
 
+With action errors, a is what we choose, but b is what we see the opponent do. We can't
+see what it meant to do, so its errors are part of its policy pi2 (``with_errors``), as if
+it chose them. Our own errors are part of the game.
+
 What is new is the edge between episodes: the opponent learns. Its update is the same
 inference from its side, with optimality variables of inverse temperature eta and its
 current policy as the prior over its moves (``LearningGame.opponent_update``):
@@ -66,10 +70,11 @@ class LearningGame:
       short games.
 
     Throughout, "we" are the player in ``seat``, our action ``a`` comes before the
-    opponent's ``b``, and index 0 of a player axis is us. Everything is float64.
+    opponent's ``b``, and index 0 of a player axis is us. Everything is float64. The
+    opponent's policies are those that we see, with its errors.
 
     Args:
-        env: the game. Its execution noise is part of the model.
+        env: the game. Its execution noise gives both players' action errors.
         seat: our seat, 0 or 1.
         gamma: the probability that an episode goes on to its next round: the discount.
         alpha: the temperature of our optimality variables. The model needs
@@ -93,10 +98,16 @@ class LearningGame:
             raise ValueError(f"alpha must not be negative, got {alpha}")
         if nodes not in ("states", "histories"):
             raise ValueError(f"nodes must be 'states' or 'histories', got {nodes!r}")
-        n_joint = env.n_actions**2
-        # P(e | a, b), the executed joint action given the intended ones. The same stage
-        # game is played in every state, so START's row stands for all of them.
-        executed = torch.tensor(env.transitions[START, :, :, 1:])
+        n, n_joint = env.n_actions, env.n_actions**2
+        # P(executed | chosen) for one player, summed over what the other one does. The
+        # same stage game is played in every state, so START's row stands for all of them.
+        joint = torch.tensor(env.transitions[START, :, 0, 1:])
+        self._errors = joint.view(n, n, n).sum(dim=-1)
+        # P(e | a, b), the executed joint action given the action that we choose and the
+        # one that the opponent executes.
+        certain = torch.eye(n, dtype=torch.float64)
+        by_player = [self._errors if i == seat else certain for i in range(2)]
+        executed = torch.einsum("ac,bd->abcd", *by_player).reshape(n, n, n_joint)
         payoffs = torch.tensor(env.stage.payoffs.reshape(2, n_joint).T)
         if seat == 1:  # our action and our payoff come first
             executed, payoffs = executed.transpose(0, 1), payoffs.flip(-1)
@@ -122,10 +133,24 @@ class LearningGame:
     def memory_one(self, logits: Tensor, player: int) -> Policy:
         """A memory-1 policy at every node, from its table ``logits[obs, action]``.
 
-        ``player`` is who plays it: 0 for us, 1 for the opponent.
+        ``player`` is who plays it: 0 for us, 1 for the opponent, which gives its policy
+        as we see it, with its errors.
         """
         log_probs = logits.double().log_softmax(dim=-1)
+        if player == 1:
+            log_probs = self.with_errors(log_probs)
         return [log_probs[seen[:, player]] for seen in self.observations]
+
+    def with_errors(self, log_probs: Tensor) -> Tensor:
+        """The opponent's policy as we see it, from the one that it chooses with.
+
+        If it chooses c, its errors make it do b with probability P(b | c), so
+
+            pi2(b | h) = Σ_c P(c | h) P(b | c).
+
+        Both are log-probabilities of shape ``(..., A)``.
+        """
+        return torch.logsumexp(log_probs[..., None] + self._errors.log(), dim=-2)
 
     # --- one episode --------------------------------------------------------------------
 
@@ -136,8 +161,9 @@ class LearningGame:
             V1(h) = Σ_{a,b} pi(a | h) pi2(b | h) Q1(h, a, b) + alpha H(pi(. | h)),
             V2(h) = Σ_{a,b} pi(a | h) pi2(b | h) Q2(h, a, b).
 
-        Our entropy in round t is in V1(h_t) but not in Q1(h_t, a, b), whose actions are
-        already chosen. The opponent's value is its plain expected return.
+        e is the executed joint action: the opponent's b, and our a unless we make an
+        error. Our entropy in round t is in V1(h_t) but not in Q1(h_t, a, b), whose
+        actions are already chosen. The opponent's value is its plain expected return.
         """
         q_values, values = [], []
         for t in reversed(range(self.n_rounds)):

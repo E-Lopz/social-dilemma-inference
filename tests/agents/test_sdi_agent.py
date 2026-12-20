@@ -73,14 +73,14 @@ class Everything(NamedTuple):
 
     episodes: Episodes
     logits: torch.Tensor  # ours, which carry gradients
-    log_probs: torch.Tensor  # [n, t, i, a]: both players', which the learner isn't told
+    log_probs: torch.Tensor  # [n, t, i, a]: both players', before any errors
     probs: np.ndarray  # [n]: of the episode, under both policies and the errors
     nodes: np.ndarray  # [n, t]: the number of the history before round t
 
 
 def every_episode_with_errors(env):
-    """Observations, intended actions and rewards by seat, the chance of the errors, and
-    the number of each history, in the order of ``LearningGame``'s histories."""
+    """Observations, chosen and executed actions and rewards by seat, the chance of the
+    errors, and the number of each history, in the order of ``LearningGame``'s histories."""
     n_joint = env.n_actions**2
     kernel = env.transitions[START, :, :, 1:]
     rounds = np.argwhere(kernel > 0)  # (a0, a1, e) for every possible round
@@ -93,7 +93,9 @@ def every_episode_with_errors(env):
     obs = np.stack([env.observe(states, player) for player in range(2)], axis=-1)
     rewards = np.moveaxis(env.stage.payoffs.reshape(2, n_joint)[:, executed], 0, -1)
     chance = kernel[a0, a1, executed].prod(axis=1)
-    return obs, np.stack([a0, a1], axis=-1), rewards, chance, nodes
+    chosen = np.stack([a0, a1], axis=-1)
+    did = np.stack(np.divmod(executed, env.n_actions), axis=-1)
+    return obs, chosen, did, rewards, chance, nodes
 
 
 def logits_of(player, obs):
@@ -115,16 +117,18 @@ def make_players(env, build):
 
 
 def list_episodes(env, players, seat):
-    """``Everything`` from ``seat``, when ``players`` play."""
-    obs, actions, rewards, chance, nodes = every_episode_with_errors(env)
+    """``Everything`` from ``seat``, when ``players`` play. We know what we chose, and see
+    what the opponent did."""
+    obs, chosen, did, rewards, chance, nodes = every_episode_with_errors(env)
     order = [seat, 1 - seat]
     logits = [logits_of(players[i], obs[..., i]) for i in order]
     log_probs = torch.stack([x.log_softmax(dim=-1) for x in logits], dim=2).detach()
-    actions = torch.as_tensor(actions[..., order])
-    played = log_probs.gather(-1, actions[..., None]).sum(dim=(1, 2, 3)).exp()
+    chosen = torch.as_tensor(chosen[..., order])
+    played = log_probs.gather(-1, chosen[..., None]).sum(dim=(1, 2, 3)).exp()
+    theirs = torch.as_tensor(did[..., 1 - seat])
     episodes = Episodes(
         inputs=torch.as_tensor(players[seat].encode(obs[..., seat])),
-        actions=actions,
+        actions=torch.stack([chosen[..., 0], theirs], dim=-1),
         rewards=torch.as_tensor(rewards[..., order]),
         log_probs=log_probs[:, :, 0],
     )
@@ -190,7 +194,7 @@ def exact_gradients(env, players, seat, alpha):
     the others fixed. The baselines of A1 and A2 don't matter.
     """
     game = LearningGame(env, seat, GAMMA, alpha, nodes="histories")
-    obs, _, _, _, nodes = every_episode_with_errors(env)
+    obs, *_, nodes = every_episode_with_errors(env)
     policies = []
     for i in (seat, 1 - seat):
         log_probs = logits_of(players[i], obs[..., i]).log_softmax(dim=-1)
@@ -199,7 +203,8 @@ def exact_gradients(env, players, seat, alpha):
             first = np.unique(nodes[:, t], return_index=True)[1]  # one per history
             rounds.append(log_probs[first, t])
         policies.append(rounds)
-    ours, theirs = policies[0], [table.detach() for table in policies[1]]
+    ours = policies[0]
+    theirs = [game.with_errors(table.detach()) for table in policies[1]]
     visits, advantages = game.visits(ours, theirs), game.move_advantages(ours, theirs)
     totals = dict.fromkeys(PARTS, torch.zeros((), dtype=torch.float64))
     for w, their, a in zip(visits, theirs, advantages, strict=True):
@@ -230,7 +235,7 @@ def exact_gradients(env, players, seat, alpha):
 def test_action_values_give_the_exact_gradient(build, seat, alpha, noise):
     """Theorem 3: with exact critics, the policy gradient is that of V1 + beta Align, for
     any policy, and each part of it is the gradient through its own factor. The learner
-    only sees the opponent's moves, not its probabilities."""
+    only sees what the opponent did, not its probabilities or what it meant to do."""
     env = IteratedMatrixGame(PD, n_rounds=3, noise=noise)
     players = make_players(env, build)
     everything = list_episodes(env, players, seat)
@@ -255,11 +260,12 @@ def test_action_values_give_the_exact_gradient(build, seat, alpha, noise):
 
 
 @BOTH_SEATS
-def test_critic_values_are_consistent(seat):
+@pytest.mark.parametrize("noise", [0.0, 0.1])
+def test_critic_values_are_consistent(seat, noise):
     """The critic's values and ``move_advantages`` against the exact learning game, which
     knows both policies."""
     alpha = 0.4
-    env = IteratedMatrixGame(PD, n_rounds=3)
+    env = IteratedMatrixGame(PD, n_rounds=3, noise=noise)
     players = make_players(env, BUILDERS["tabular"])
     everything = list_episodes(env, players, seat)
     episodes = everything.episodes
@@ -270,7 +276,8 @@ def test_critic_values_are_consistent(seat):
         tables = []
         for t in range(3):
             first = np.unique(everything.nodes[:, t], return_index=True)[1]
-            tables.append(everything.log_probs[first, t, i])
+            table = everything.log_probs[first, t, i]
+            tables.append(table if i == 0 else game.with_errors(table))
         policies.append(tables)
     exact, advantages = game.values(*policies), game.move_advantages(*policies)
     values = critic.means + entropy_bonus(episodes.log_probs, alpha)

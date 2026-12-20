@@ -113,7 +113,7 @@ bad for it.
 
 ## It never sees the opponent's policy
 
-In training, each learner gets what AdAlign's learners get: both players' moves and
+In training, each learner gets what AdAlign's learners get: what both players did, and both
 payoffs. It never gets the opponent's probabilities, parameters or gradients. If it did,
 comparing it with AdAlign wouldn't be fair.
 
@@ -126,6 +126,16 @@ The price is noise. The gradient is typically 12 to 13% off the exact one, and i
 6 to 8% off with the opponent's true probabilities (seeds 0 and 1). Training ends at the
 same policies either way. The same happens with a model of the opponent learned from its
 moves (LOLA, Sec. 4.4), but that is one more network to train.
+
+**With action errors**, a player sometimes does something else than it chose, and the other
+player only sees what it did. AdAlign's learners don't use the other's choice either. So in
+our model $b$ is what we see the opponent do, and $\pi^2$ is its policy with its errors, as if
+it chose them. Our own $a$ is still what we chose, because we know that.
+
+The price is that the agent can't tell a slip from a betrayal, so it forgives less. Trained
+with 2.5% errors, two sdi-agents end at 1.2 per round. They would end at 1.8 to 1.9 if each
+could see what the other one meant to do (both with seeds 0 and 1). The results below are all
+without errors, so this doesn't affect them.
 
 Only the exact model in `learning_game.py` knows both policies, as exact inference must. It
 checks the agent, and the agent never uses it.

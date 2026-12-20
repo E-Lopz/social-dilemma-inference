@@ -16,10 +16,10 @@ into one number f_t(a) for each of our actions in each round. If the critics are
 
     ∇(V1 + beta Align) = E[Σ_t gamma^t Σ_a f_t(a) ∇pi(a | h_t)].
 
-The learner sees what AdAlign's learners see: both players' moves and payoffs. Nobody
-tells it the opponent's probabilities. Where the exact gradient averages over the
-opponent's moves, this one uses the move that the opponent made, which is a sample from
-its policy.
+The learner sees what AdAlign's learners see: what both players did, and their payoffs.
+Nobody tells it the opponent's probabilities, or what the opponent meant to do before an
+action error. Where the exact gradient averages over the opponent's moves, this one uses
+the move that was executed, which is a sample from its policy, errors included.
 
 "We" are the learner, and the opponent is the other player. If two of them train
 together, each takes both roles. Then the model is wrong about one thing: it takes the
@@ -98,7 +98,9 @@ class Episodes(NamedTuple):
 
     Attributes:
         inputs: our encoded observations, shape ``(B, T, ...)``.
-        actions: the actions both players chose, shape ``(B, T, 2)``.
+        actions: the action that we chose and the one that the opponent executed, shape
+            ``(B, T, 2)``. With action errors, the two can differ for each player. We know
+            what we chose, but we only see what the opponent did.
         rewards: both players' payoffs, shape ``(B, T, 2)``.
         log_probs: the log-probabilities of all of *our* actions after what we had seen,
             shape ``(B, T, A)``. We don't know the opponent's.
@@ -205,10 +207,10 @@ def entropy_bonus(log_probs: Tensor, alpha: float) -> Tensor:
 
 def against_played(pairs: Tensor, episodes: Episodes) -> Tensor:
     """Q(h_t, a, b_t), the values of our actions against the move b_t that the opponent
-    made, shape ``(B, T, 3, A)``.
+    executed, shape ``(B, T, 3, A)``.
 
-    b_t is a sample from pi2(. | h_t), so their mean given h_t is Σ_b pi2(b | h_t)
-    Q(h_t, a, b). That is why we don't need pi2 itself.
+    b_t is a sample from pi2(. | h_t), the opponent's policy with its errors, so their
+    mean given h_t is Σ_b pi2(b | h_t) Q(h_t, a, b). That is why we don't need pi2 itself.
     """
     moves = episodes.actions[:, :, 1, None, None, None]
     return pairs.gather(-1, moves.expand(*pairs.shape[:-1], 1))[..., 0]
@@ -282,7 +284,7 @@ def action_values(
     """f_t(a) for each of our actions in every round, shape ``(B, T, A)``.
 
     The policy gradient weights ∇pi(a | h_t) by f_t(a). This is Theorem 3, with the
-    entropy of (c). If b_t is the move that the opponent made,
+    entropy of (c). If b_t is the move that the opponent executed,
 
         f_t(a) = Q1(h_t, a, b_t) - alpha log pi(a | h_t)                         ∇V1
             + beta (g(h_t) + A1(h_t, b_t)) Q2(h_t, a, b_t)                       "q2"

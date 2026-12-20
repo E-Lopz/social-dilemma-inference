@@ -11,7 +11,7 @@ import torch
 
 from sdi.agents.adalign import exact_values
 from sdi.agents.networks import gru_networks, tabular_networks
-from sdi.envs import IteratedMatrixGame, prisoners_dilemma
+from sdi.envs import START, IteratedMatrixGame, prisoners_dilemma
 from sdi.inference.learning_game import LearningGame
 from sdi.training.exact import episode_log_probs, every_episode
 
@@ -31,7 +31,7 @@ def random_logits(seed=0):
 
 
 def memory_one_pair(game, logits):
-    """Our policy and the opponent's at every node."""
+    """Our policy and the opponent's as we see it, at every node."""
     return game.memory_one(logits[0], 0), game.memory_one(logits[1], 1)
 
 
@@ -96,6 +96,24 @@ def test_every_history_has_the_right_values(build):
         torch.testing.assert_close(
             values.q[t][node, a, b], expected_q[:, t], atol=1e-6, rtol=0
         )
+
+
+@BOTH_SEATS
+def test_the_opponents_move_is_the_one_that_we_see(seat):
+    """With 20% errors and one round, only our own move can still go wrong after (a, b).
+    The opponent's errors are part of its policy."""
+    env = IteratedMatrixGame(PD, n_rounds=1, noise=0.2)
+    game = LearningGame(env, seat, gamma=0.9, alpha=0.0)
+    logits = random_logits()
+    ours, theirs = memory_one_pair(game, logits)
+    own = torch.tensor(PD.payoffs[0])  # [own action, other's action], for either player
+    r = torch.stack([own, own.T], dim=-1)  # [our action, the opponent's, player]
+    q = game.values(ours, theirs).q[0][START]
+    torch.testing.assert_close(q, 0.8 * r + 0.2 * r.flip(0))
+    chosen = logits.softmax(dim=-1)[:, START]
+    torch.testing.assert_close(ours[0][START].exp(), chosen[0])
+    seen = 0.8 * chosen[1] + 0.2 * chosen[1].flip(0)
+    torch.testing.assert_close(theirs[0][START].exp(), seen)
 
 
 def test_our_entropy_is_in_our_value_but_not_in_our_action_values():

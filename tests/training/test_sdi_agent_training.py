@@ -72,6 +72,14 @@ def cooperation(logits):
     ]
 
 
+def sampled_cooperation(env, config):
+    """``cooperation`` after training on samples from uniform policies, and the last log
+    entry."""
+    learners = make_learners(env, "tabular", {"init_std": 0.0}, config, 0, "cpu")
+    (_, end) = train_sdi(env, learners, config, np.random.default_rng(0))
+    return cooperation([learner.policy.table for learner in learners]), end
+
+
 def exact_cooperation(env, config, start=UNIFORM):
     """``cooperation`` after training with exact gradients instead of samples."""
     games = [LearningGame(env, seat, config.gamma, config.alpha) for seat in range(2)]
@@ -109,10 +117,7 @@ def test_sampled_training_follows_the_exact_gradients(parts):
     sdi-agents cooperate with each other, and defect against a player that defects."""
     env = IteratedMatrixGame(DONATION, n_rounds=6)
     config = replace(CONFIG, parts=parts)
-    learners = make_learners(env, "tabular", {"init_std": 0.0}, config, 0, "cpu")
-    (_, end) = train_sdi(env, learners, config, np.random.default_rng(0))
-
-    sampled = cooperation([learner.policy.table for learner in learners])
+    sampled, end = sampled_cooperation(env, config)
     exact = exact_cooperation(env, config)
     torch.testing.assert_close(sampled, exact, atol=0.05, rtol=0)
     start, both_cooperated, exploited, _, both_defected = exact.T
@@ -128,6 +133,18 @@ def test_sampled_training_follows_the_exact_gradients(parts):
         assert (end.payoffs < 0.1).all()  # 0 is full defection
 
 
+def test_sampled_training_follows_the_exact_gradients_with_errors():
+    """With 20% action errors it matters which of the opponent's moves we read. These
+    learners see what it did, and learn to cooperate. With the same settings, learners
+    that were told what it meant to do would learn to defect."""
+    env = IteratedMatrixGame(DONATION, n_rounds=6, noise=0.2)
+    config = replace(CONFIG, beta=0.3, iterations=120)
+    sampled, _ = sampled_cooperation(env, config)
+    exact = exact_cooperation(env, config)
+    torch.testing.assert_close(sampled, exact, atol=0.05, rtol=0)
+    assert (exact[:, :2] > 0.95).all()  # at START and after CC
+
+
 def random_learners(env, seed):
     """Two learners with different policies."""
     return make_learners(env, "tabular", {"init_std": 1.0}, CONFIG, seed, "cpu")
@@ -139,22 +156,39 @@ def play_batch(env, learners):
 
 
 def test_each_learner_sees_the_batch_from_its_own_side():
-    env = IteratedMatrixGame(DONATION, n_rounds=4)
+    env = IteratedMatrixGame(DONATION, n_rounds=4, noise=0.3)
     learners = random_learners(env, seed=0)
     batch = play_batch(env, learners)
     for seat, learner in enumerate(learners):
         side = one_side(batch, seat, learner)
         seen = batch.obs[..., seat]
         np.testing.assert_array_equal(side.inputs, seen)
+        chosen, theirs = side.actions.unbind(dim=-1)
+        np.testing.assert_array_equal(chosen, batch.actions[..., seat])
+        # An observation after START is 1 + 2 * (own action) + (other's action).
+        np.testing.assert_array_equal(theirs[:, :-1], (seen[:, 1:] - 1) % 2)
+        np.testing.assert_array_equal(theirs, batch.executed[..., 1 - seat])
         for ours, player in enumerate([seat, 1 - seat]):
-            np.testing.assert_array_equal(
-                side.actions[..., ours], batch.actions[..., player]
-            )
             np.testing.assert_allclose(
                 side.rewards[..., ours], batch.rewards[..., player]
             )
         expected = learner.policy.table[torch.as_tensor(seen)].log_softmax(-1)
         torch.testing.assert_close(side.log_probs, expected.detach())
+
+
+def test_what_the_other_player_meant_to_do_stays_private():
+    """Player 0 learns the same whatever player 1 chose, as long as it did the same."""
+    env = IteratedMatrixGame(DONATION, n_rounds=4, noise=0.3)
+    learners, same = random_learners(env, seed=0), random_learners(env, seed=0)
+    batch = play_batch(env, learners)
+    choices = batch.actions.copy()
+    choices[..., 1] = 1 - choices[..., 1]
+    learning_step(learners, batch)
+    learning_step(same, replace(batch, actions=choices))
+    assert torch.equal(learners[0].policy.table, same[0].policy.table)
+    assert torch.equal(learners[0].critic.pairs, same[0].critic.pairs)
+    # Player 1 knows its own choices and learns from them.
+    assert not torch.equal(learners[1].policy.table, same[1].policy.table)
 
 
 def test_learners_learn_nothing_from_each_other():
@@ -175,12 +209,12 @@ def test_learners_learn_nothing_from_each_other():
 
 
 def test_swapping_the_seats_swaps_the_results():
-    env = IteratedMatrixGame(DONATION, n_rounds=4)
+    env = IteratedMatrixGame(DONATION, n_rounds=4, noise=0.3)
     first, second = random_learners(env, seed=0), random_learners(env, seed=0)[::-1]
     batch = play_batch(env, first)
     learning_step(first, batch)
-    mirrored = [x[..., ::-1].copy() for x in (batch.obs, batch.actions, batch.rewards)]
-    learning_step(second, Rollout(*mirrored))
+    mirrored = {name: x[..., ::-1].copy() for name, x in vars(batch).items()}
+    learning_step(second, Rollout(**mirrored))
     for a, b in zip(first, second[::-1], strict=True):
         assert torch.equal(a.policy.table, b.policy.table)
         assert torch.equal(a.critic.pairs, b.critic.pairs)

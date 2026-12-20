@@ -131,6 +131,7 @@ def test_one_side_is_a_players_own_data_ready_for_its_networks(build, seat):
     batch = Rollout(
         obs=rng.integers(5, size=(3, 4, 2)),
         actions=rng.integers(2, size=(3, 4, 2)),
+        executed=rng.integers(2, size=(3, 4, 2)),
         rewards=rng.normal(size=(3, 4, 2)),
     )
     side = one_side(batch, seat, player)
@@ -245,7 +246,7 @@ def test_average_payoffs_are_per_player_and_per_round():
     rewards = np.zeros((2, 3, 2))
     rewards[..., 0] = 1.0
     rewards[0, :, 1] = 4.0
-    payoffs = average_payoffs(Rollout(empty, empty, rewards))
+    payoffs = average_payoffs(Rollout(empty, empty, empty, rewards))
     assert payoffs.tolist() == [1.0, 2.0]
 
 

@@ -11,7 +11,8 @@ is all that sampling methods (policy gradient, RL baselines) use:
 - `obs = env.reset(seed=..., batch_size=B)` starts `B` episodes. `obs[b, i]` is what player `i`
   observes in episode `b`. The seed is required: it drives all of the env's randomness.
 - `obs, rewards, done, info = env.step(actions)` plays one step. `actions[b, i]` is player `i`'s
-  action and `rewards[b, i]` its payoff.
+  action and `rewards[b, i]` its payoff. `info["executed"][b, i]` is the action it ended up doing,
+  which can only differ from `actions[b, i]` if the game has execution noise.
 - `env.n_actions`: actions per player.
 - `env.encode(obs)`: the same observations as float32 input for neural networks, each of shape
   `env.input_shape`. Every agent gets the plain observations and encodes them itself if it needs to,

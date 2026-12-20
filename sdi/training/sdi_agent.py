@@ -1,9 +1,10 @@
 """Training two sdi-agents together (``sdi/agents/sdi_agent.py``), and saving the run.
 
 In each iteration, both learners learn from one batch: first their critics, then their
-policies. Each one only uses what AdAlign's learners see, both players' moves and payoffs,
-and nothing of the other learner. It has its own loop because a ``WeightsFn`` only weights
-the action played, and this agent weights all of its actions, with a joint critic's values.
+policies. Each one only uses what AdAlign's learners see, what both players did and their
+payoffs, and nothing of the other learner. It has its own loop because a ``WeightsFn`` only
+weights the action played, and this agent weights all of its actions, with a joint critic's
+values.
 
 Runs are saved in the same files as those of ``experiment.run``, so ``load_run`` loads
 them and tournaments take them (``kind: trained``).
@@ -86,16 +87,17 @@ def make_learners(
 
 
 def one_side(batch: Rollout, seat: int, learner: SDILearner) -> Episodes:
-    """What ``learner`` learns from when it played ``seat``: both players' moves and
-    payoffs, and only its own inputs and probabilities."""
-    order = [seat, 1 - seat]
+    """What ``learner`` learns from when it played ``seat``: what it chose and what the
+    other player did, both payoffs, and only its own inputs and probabilities."""
+    other = 1 - seat
     device = learner.device
     inputs = torch.as_tensor(learner.encode(batch.obs[:, :, seat]), device=device)
+    moves = np.stack([batch.actions[..., seat], batch.executed[..., other]], axis=-1)
     return Episodes(
         inputs=inputs,
-        actions=torch.as_tensor(batch.actions[..., order], device=device),
+        actions=torch.as_tensor(moves, device=device),
         rewards=torch.as_tensor(
-            batch.rewards[..., order], dtype=torch.float32, device=device
+            batch.rewards[..., [seat, other]], dtype=torch.float32, device=device
         ),
         log_probs=learner.log_probs(inputs),
     )

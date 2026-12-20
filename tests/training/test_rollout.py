@@ -109,20 +109,35 @@ def test_rollouts_have_an_entry_for_each_episode_round_and_player():
     batch = play(
         env, [deterministic(ALLC), deterministic(TFT)], 4, np.random.default_rng(0)
     )
-    for array in (batch.obs, batch.actions, batch.rewards):
+    for array in (batch.obs, batch.actions, batch.executed, batch.rewards):
         assert array.shape == (4, 3, 2)
-    assert batch.obs.dtype == batch.actions.dtype == np.int64
+    assert batch.obs.dtype == batch.actions.dtype == batch.executed.dtype == np.int64
     assert batch.rewards.dtype == np.float64
 
 
-def test_rollouts_store_the_sampled_actions_not_the_executed_ones():
+def test_rollouts_tell_chosen_actions_from_executed_ones():
     env = IteratedMatrixGame(PD, n_rounds=2, noise=1.0)  # every action is flipped
     batch = play(
         env, [deterministic(ALLC), deterministic(ALLC)], 3, np.random.default_rng(0)
     )
     assert np.all(batch.actions == C)
+    assert np.all(batch.executed == D)
     assert np.all(batch.rewards == P)  # both executed D
     assert np.all(batch.obs[:, 1] == DD)
+
+
+def test_payoffs_and_observations_follow_the_executed_actions():
+    env = IteratedMatrixGame(PD, n_rounds=6, noise=0.3)
+    agents = [agent(np.full((5, 2), 0.5)) for _ in range(2)]
+    batch = play(env, agents, 64, np.random.default_rng(0))
+    assert (batch.executed != batch.actions).mean() == pytest.approx(0.3, abs=0.05)
+    for i in range(2):
+        own, other = batch.executed[..., i], batch.executed[..., 1 - i]
+        np.testing.assert_array_equal(batch.rewards[..., i], PD.payoffs[0][own, other])
+        # Every observation after START is last round's (own action, other's action).
+        np.testing.assert_array_equal(
+            batch.obs[:, 1:, i], (1 + 2 * own + other)[:, :-1]
+        )
 
 
 @pytest.mark.parametrize("game", ["ipd", "coin-game"])

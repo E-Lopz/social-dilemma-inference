@@ -53,7 +53,9 @@ class Env(ABC):
             obs: the next observations, as in ``reset``.
             rewards: each player's payoff, floats of shape ``(batch_size, 2)``.
             done: whether the episodes are over. They all end together.
-            info: extra information, which depends on the game.
+            info: extra information. Every game gives ``executed``, the actions after
+                its execution noise, shape ``(batch_size, 2)``. The rest depends on the
+                game.
         """
 
     @abstractmethod

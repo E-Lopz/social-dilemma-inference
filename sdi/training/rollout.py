@@ -19,12 +19,15 @@ class Rollout:
         obs: ``obs[b, t, i]`` is what player ``i`` saw *before* acting in round ``t``,
             as the env gave it.
         actions: ``actions[b, t, i]`` is the action player ``i`` chose, before any
-            execution noise.
+            execution noise. If there is noise, only player ``i`` knows it.
+        executed: ``executed[b, t, i]`` is the action that player ``i`` ended up doing.
+            The payoffs and what both players see next follow from it.
         rewards: ``rewards[b, t, i]`` is player ``i``'s payoff for round ``t``.
     """
 
     obs: np.ndarray
     actions: np.ndarray
+    executed: np.ndarray
     rewards: np.ndarray
 
 
@@ -54,9 +57,9 @@ def play(
         actions = np.stack(
             [agent.act(obs[:, i], rng) for i, agent in enumerate(agents)], axis=1
         )
-        next_obs, rewards, done, _ = env.step(actions)
+        next_obs, rewards, done, info = env.step(actions)
         for i, agent in learners:
             agent.learn(obs[:, i], actions[:, i], rewards[:, i], next_obs[:, i], done)
-        steps.append((obs, actions, rewards))
+        steps.append((obs, actions, info["executed"], rewards))
         obs = next_obs
     return Rollout(*(np.stack(x, axis=1) for x in zip(*steps, strict=True)))
