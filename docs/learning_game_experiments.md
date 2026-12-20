@@ -169,6 +169,25 @@ against the Uniform learner, "wrong" is the mean against the five other starts.
   0.04), so its "wrong" column is close to playing fixed opponents.
 - AdAlign plays close to Grim: a little below it against the Uniform learner, level elsewhere.
 
+**Episode by episode** (`docs/figures/fig_asymmetric_curves.pdf`, the same policies against the
+Uniform learner). What the averages above hide is where each policy leads the learner. Payoff per round
+in the first and the last episode:
+
+| | slow, first | slow, last | fast, first | fast, last |
+|---|---|---|---|---|
+| Ignore | 1.49 | 0.42 | 1.49 | -0.01 |
+| First order | 1.34 | 1.90 | 1.23 | 1.75 |
+| Exact, one update | 1.36 | 1.99 | 1.40 | 2.34 |
+| Exact, ten episodes | 1.43 | 2.39 | 1.43 | 2.58 |
+| AdAlign (self-play) | 1.09 | 2.00 | 1.09 | 2.00 |
+| Grim | 1.32 | 2.00 | 1.32 | 2.00 |
+
+- Ignore earns the most in the first episode and the least in the last: it exploits the learner, who
+  learns to defect.
+- Grim and AdAlign teach the learner to cooperate and stop there, at what mutual cooperation pays.
+  Only Exact goes on to exploit it: ten episodes against both learners, one update only against the
+  fast one.
+
 **Estimated or told.** Told the learner's policy instead (`opponent: given`, the `First-order` row and
 `configs/shaping_ablation_unified.yaml`), first order scores the same to within 0.002 per round, and the
 shares in the first table do not change. This is an easy test of the estimate: the learner starts
@@ -207,3 +226,4 @@ Section 2, for each seed of the project (the `--assume` runs once per start, wit
     uv run python scripts/learning_tournament.py --config configs/learning_tournament_slow.yaml --seed 42 --eta 0.2
     uv run python scripts/learning_tournament.py --config configs/learning_tournament_slow.yaml --seed 42 --eta 0.2 --assume Grim --start tft --steps 6000 6000
     uv run scripts/plot_asymmetric.py --config configs/fig_asymmetric.yaml --out docs/figures/fig_asymmetric.pdf
+    uv run scripts/plot_asymmetric.py --config configs/fig_asymmetric.yaml --panel-b curves --out docs/figures/fig_asymmetric_curves.pdf
