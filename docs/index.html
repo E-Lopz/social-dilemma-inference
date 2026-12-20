@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can probabilistic inference unify and scale opponent shaping?</title>
+<title>Opponent Shaping via Multi-Episode Control as Inference</title>
 <!--
   Project page, Fall 2026. One static file, no build step: open it in a browser.
   Same colours and wording as the poster, and one question per section.
@@ -30,6 +30,7 @@ header { background: var(--brand); color: #fff; padding: 36px 16px 28px; }
 header > div { max-width: 1008px; margin: 0 auto; }
 main { max-width: 1040px; margin: 0 auto; }
 h1 { font: 700 36px/1.14 var(--sans); margin: 0 0 12px; letter-spacing: -0.015em; text-wrap: balance; max-width: 760px; }
+.ask { font-size: 20px; line-height: 1.35; font-weight: 600; margin: 0 0 10px; }
 .lede { font-size: 17.5px; line-height: 1.42; max-width: 820px; margin: 0 0 18px; color: #e9e8e2; text-wrap: pretty; }
 .authors { font-size: 14.5px; color: #d9d8d2; }
 .authors b { color: #fff; font-weight: 600; }
@@ -121,7 +122,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
 :focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
 
 @media (max-width: 820px) {
-  h1 { font-size: 27px; } .lede { font-size: 16px; } .sec { padding: 16px; } h2 { font-size: 20px; }
+  h1 { font-size: 27px; } .ask { font-size: 18px; } .lede { font-size: 16px; } .sec { padding: 16px; } h2 { font-size: 20px; }
   .row2, .take, .mp { grid-template-columns: 1fr; }
   .lim { columns: 1; }
   .ph, .ph.tall, .mp .ph, .mp .ph.tall { min-height: 170px; }
@@ -137,7 +138,8 @@ footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
 </head>
 <body>
 <header><div>
-  <h1>Can probabilistic inference unify and scale <em>opponent shaping</em>?</h1>
+  <h1>Opponent Shaping via Multi&#8209;Episode Control as Inference</h1>
+  <p class="ask">Can probabilistic inference unify and scale opponent shaping?</p>
   <p class="lede">One multi-episode graphical model unifies LOLA, POLA, LOQA and Advantage Alignment. It gives an exact
   solver for analysis, and an RL agent that never sees its opponent's policy, for tournaments and Melting Pot.</p>
   <div class="authors"><b>Francisco Emiliano Lopez, Kains Kavuluri, Vivaik Malik</b> · Université de Montréal and Mila, Fall 2026</div>
