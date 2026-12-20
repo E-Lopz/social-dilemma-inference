@@ -38,6 +38,7 @@ from sdi.agents.mixture_filter import MixtureFilterAgent
 from sdi.agents.planner_agent import PlannerAgent
 from sdi.agents.policy_agent import PolicyAgent
 from sdi.agents.reactive_agent import STRENGTHS, CoinReactiveAgent, ReactiveAgent
+from sdi.agents.state_agent import StateAgent
 from sdi.agents.stress_opponents import QLearner, Switcher
 from sdi.agents.table_filter import TableFilterAgent, pseudo_count_prior
 from sdi.agents.tom_type import CoinReciprocatorType, ReciprocatorType
@@ -752,6 +753,30 @@ def q_learner_player(
     )
 
 
+def shaper_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    run: str,
+    method: str,
+) -> Player:
+    """A policy of the learning game (``sdi/inference/learning_game.py``), saved by
+    ``scripts/train_shapers.py``: one per method and action-error rate."""
+    game = _two_action_matrix_game(env, "shaper")
+    path = REPO / run / f"{method}_noise{game.noise}.npz"
+    if not path.exists():
+        raise ValueError(f"{name}: no {path}. Run scripts/train_shapers.py first.")
+    with np.load(path) as saved:
+        pi, next_state = saved["pi"], saved["next_state"]
+    return Player(
+        name,
+        lambda: StateAgent(pi, next_state),
+        note=f"shaper, {method}, in {run}",
+        states=pi,
+    )
+
+
 def _recorded_states(
     game: IteratedMatrixGame,
     others: Mapping[str, Player],
@@ -884,6 +909,7 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "reactive": reactive_player,
     "switcher": switcher_player,
     "q_learner": q_learner_player,
+    "shaper": shaper_player,
 }
 
 

@@ -1,0 +1,32 @@
+# configs/tournament_ipd_shapers.yaml with the two pools added. Nobody learns between games.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+noise: [0.0]  # the pools were solved without action errors
+n_games: 1000
+
+players:
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  Forgiver: {kind: memory_one, p: [1, 1, 0, 1, 1]}
+  Extort2: {kind: extortion, chi: 2}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Random: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  ToM:
+    kind: bayesian_tom
+    prior: 0.5
+    min_noise: 0.025
+    knows: [AllC, AllD, GTFT, WSLS, TFT, Forgiver, Extort2]
+  AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed0}
+  Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed0}
+  Exact: {kind: shaper, method: exact, run: outputs/shapers/shapers_ipd/seed0}
+  Sampled: {kind: shaper, method: mixture, run: outputs/shapers/shapers_ipd/seed0}
+  Sampled-ratio: {kind: shaper, method: ratio, run: outputs/shapers/shapers_ipd/seed0}
+  First-order: {kind: shaper, method: linear, run: outputs/shapers/shapers_ipd/seed0}
+  Ignore: {kind: shaper, method: ignore, run: outputs/shapers/shapers_ipd/seed0}
+  Pool-4: {kind: shaper, method: best, run: outputs/shapers/shapers_pool4_ipd/seed0}
+  Pool-6: {kind: shaper, method: best, run: outputs/shapers/shapers_pool6_ipd/seed0}

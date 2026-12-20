@@ -1,0 +1,9 @@
+# One shaper per method, all trained on the same learning game: the tournament's 49-round
+# donation game, against a learner that starts uniform and updates once at rate eta.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game: {memory: last_count, gamma: 0.9, alpha: 0.2, eta: 1.0}
+solve: {n_starts: 1, iterations: 800, tol: 1.0e-6}
+train: {iterations: 600, batch_size: 512, lr: 0.05}

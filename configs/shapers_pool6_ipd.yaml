@@ -1,0 +1,21 @@
+# As configs/shapers_pool4_ipd.yaml with all six starts of configs/learning_tournament.yaml.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+# Ten episodes that count the same, as in configs/learning_tournament.yaml.
+game:
+  memory: last_count
+  gamma: 0.9
+  alpha: 0.2
+  eta: 1.0
+  weights: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+solve: {n_starts: 1, iterations: 400, tol: 1.0e-6}
+# Where the learner may start, each equally likely.
+pool:
+  Uniform: [0.5, 0.5, 0.5, 0.5, 0.5]
+  AllD: [0, 0, 0, 0, 0]
+  TFT: [1, 1, 0, 1, 0]
+  Grim: [1, 1, 0, 0, 0]
+  AllC: [1, 1, 1, 1, 1]
+  WSLS: [1, 1, 0, 0, 1]

@@ -1,0 +1,31 @@
+# Tournament against learners (scripts/learning_tournament.py). A row plays one policy in
+# every episode; a column starts from a strategy and learns after each episode.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}   # as configs/tournament_ipd.yaml
+  n_rounds: 49
+noise: 0.0
+gamma: 0.9       # the learner's discount
+episodes: 10     # the learner updates 9 times; every episode counts the same
+eta: [0.2, 1.0]  # the shapers were trained for 1.0
+
+rows: [Exact-10, Exact, Sampled, Sampled-ratio, First-order, Ignore, AdAlign-tab, Naive-tab, TFT, GTFT, Grim, WSLS, AllC, AllD]
+columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
+
+players:
+  Uniform: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed0}
+  Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed0}
+  # Planned for all ten episodes; the other shapers plan for one update.
+  Exact-10: {kind: shaper, method: exact, run: outputs/shapers/shapers_long_ipd/seed0}
+  Exact: {kind: shaper, method: exact, run: outputs/shapers/shapers_ipd/seed0}
+  Sampled: {kind: shaper, method: mixture, run: outputs/shapers/shapers_ipd/seed0}
+  Sampled-ratio: {kind: shaper, method: ratio, run: outputs/shapers/shapers_ipd/seed0}
+  First-order: {kind: shaper, method: linear, run: outputs/shapers/shapers_ipd/seed0}
+  Ignore: {kind: shaper, method: ignore, run: outputs/shapers/shapers_ipd/seed0}

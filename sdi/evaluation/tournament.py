@@ -45,12 +45,15 @@ class Player:
             tables are scored exactly.
         note: anything a reader of the table should know, such as which opponents the
             agent was told about.
+        states: for a policy on the states of a ``LearningGame``, its table ``pi[x, a]``.
+            Read by ``scripts/learning_tournament.py``; a tournament samples it.
     """
 
     name: str
     make: Callable[[], Agent]
     table: np.ndarray | None = None
     note: str = ""
+    states: np.ndarray | None = None
 
 
 def fixed_player(name: str, table: np.ndarray, note: str = "") -> Player:

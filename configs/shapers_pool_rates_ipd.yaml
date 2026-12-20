@@ -1,0 +1,26 @@
+# The four starts of configs/shapers_pool4_ipd.yaml, each at three learning rates. Rate 0
+# never learns: those four are fixed opponents.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game:
+  memory: last_count
+  gamma: 0.9
+  alpha: 0.2
+  eta: 1.0
+  weights: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+solve: {n_starts: 1, iterations: 400, tol: 1.0e-6}
+pool:
+  Uniform-0.0: {p: [0.5, 0.5, 0.5, 0.5, 0.5], eta: 0.0}
+  Uniform-0.2: {p: [0.5, 0.5, 0.5, 0.5, 0.5], eta: 0.2}
+  Uniform-1.0: {p: [0.5, 0.5, 0.5, 0.5, 0.5], eta: 1.0}
+  AllD-0.0: {p: [0, 0, 0, 0, 0], eta: 0.0}
+  AllD-0.2: {p: [0, 0, 0, 0, 0], eta: 0.2}
+  AllD-1.0: {p: [0, 0, 0, 0, 0], eta: 1.0}
+  TFT-0.0: {p: [1, 1, 0, 1, 0], eta: 0.0}
+  TFT-0.2: {p: [1, 1, 0, 1, 0], eta: 0.2}
+  TFT-1.0: {p: [1, 1, 0, 1, 0], eta: 1.0}
+  Grim-0.0: {p: [1, 1, 0, 0, 0], eta: 0.0}
+  Grim-0.2: {p: [1, 1, 0, 0, 0], eta: 0.2}
+  Grim-1.0: {p: [1, 1, 0, 0, 0], eta: 1.0}

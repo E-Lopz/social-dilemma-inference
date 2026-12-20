@@ -1,0 +1,18 @@
+# configs/shapers_pool4_ipd.yaml at gamma 0.98 (eta a fifth, since values
+# are larger, see configs/learning_game_matched.yaml): is the short horizon what hurts in a round robin?
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game:
+  memory: last_count
+  gamma: 0.98
+  alpha: 0.2
+  eta: 0.2
+  weights: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+solve: {n_starts: 1, iterations: 400, tol: 1.0e-6}
+pool:
+  Uniform: [0.5, 0.5, 0.5, 0.5, 0.5]
+  AllD: [0, 0, 0, 0, 0]
+  TFT: [1, 1, 0, 1, 0]
+  Grim: [1, 1, 0, 0, 0]

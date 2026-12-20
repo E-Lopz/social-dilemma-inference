@@ -1,0 +1,25 @@
+# configs/shapers_pool_rates_ipd.yaml at gamma 0.98, with a fifth of the rates.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game:
+  memory: last_count
+  gamma: 0.98
+  alpha: 0.2
+  eta: 0.2
+  weights: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+solve: {n_starts: 1, iterations: 400, tol: 1.0e-6}
+pool:
+  Uniform-0.0: {p: [0.5, 0.5, 0.5, 0.5, 0.5], eta: 0.0}
+  Uniform-0.04: {p: [0.5, 0.5, 0.5, 0.5, 0.5], eta: 0.04}
+  Uniform-0.2: {p: [0.5, 0.5, 0.5, 0.5, 0.5], eta: 0.2}
+  AllD-0.0: {p: [0, 0, 0, 0, 0], eta: 0.0}
+  AllD-0.04: {p: [0, 0, 0, 0, 0], eta: 0.04}
+  AllD-0.2: {p: [0, 0, 0, 0, 0], eta: 0.2}
+  TFT-0.0: {p: [1, 1, 0, 1, 0], eta: 0.0}
+  TFT-0.04: {p: [1, 1, 0, 1, 0], eta: 0.04}
+  TFT-0.2: {p: [1, 1, 0, 1, 0], eta: 0.2}
+  Grim-0.0: {p: [1, 1, 0, 0, 0], eta: 0.0}
+  Grim-0.04: {p: [1, 1, 0, 0, 0], eta: 0.04}
+  Grim-0.2: {p: [1, 1, 0, 0, 0], eta: 0.2}
