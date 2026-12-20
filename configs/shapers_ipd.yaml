@@ -6,4 +6,5 @@ env:
   n_rounds: 49
 game: {memory: last_count, gamma: 0.9, alpha: 0.2, eta: 1.0}
 solve: {n_starts: 1, iterations: 800, tol: 1.0e-6}
-train: {iterations: 600, batch_size: 512, lr: 0.05}
+# given: first order is told the learner's true policy (see sdi/training/shaped.py)
+train: {iterations: 600, batch_size: 512, lr: 0.05, opponent: given}

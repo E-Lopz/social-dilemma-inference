@@ -1,7 +1,0 @@
-# As configs/sampled_learner_tournament.yaml, for the pools. The rows other than the pools
-# are there again with the same random numbers, so the two tables can be read together.
-base: configs/learning_tournament_pool.yaml
-rows: [Pool-4, Pool-6, Exact, TFT, Grim]
-columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
-copies: 16
-updates: 99

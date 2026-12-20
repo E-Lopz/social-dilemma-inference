@@ -1,0 +1,15 @@
+# As configs/learning_game_estimated.yaml, with 16 episodes per step instead of 512: is the
+# estimate still good enough when the opponent is seen 32 times less?
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+gamma: 0.9
+alpha: 0.2
+
+agree:
+  settings:
+    - {n_rounds: 4, memory: full, eta: 1.0, start: [0.7, 0.8, 0.3, 0.6, 0.2]}
+    - {n_rounds: 16, memory: last_count, eta: 1.0, gamma: 0.95, start: [0.7, 0.8, 0.3, 0.6, 0.2]}
+  iterations: 600
+  batch_size: 16
+  lr: 0.05

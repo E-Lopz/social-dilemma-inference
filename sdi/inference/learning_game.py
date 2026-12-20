@@ -14,8 +14,8 @@ LOQA and AdAlign. We maximise our soft return, weighted over the episodes,
 ``episode_weights`` gives its multi-episode objective (Eq. 36).
 
 Every method reads the same ``LearningGame``: the same states, payoffs, opponent and
-learning rule. Only how they sum over the states differs (exactly here, over played
-episodes in ``sdi/agents/shaped.py``).
+learning rule. Here the opponent's learning and the sum over states are exact;
+``sdi/agents/shaped.py`` is first order in eta and averages over played episodes.
 
 The exact gradient (derivation: the chain rule, run backwards over episodes). With
 A1(x, b) = Q1(x, b) - mean, and w_k(x) the discounted chance of reaching x,
@@ -86,16 +86,8 @@ class LearningGame:
         last: ``[x]``, the last joint move in our view, numbered as the env's states.
         features: ``[x, f]``, the same state as inputs for a network.
         gamma, alpha: our (and its) discount, and our temperature.
-        eta, rho: the opponent's learning rate and how much of its policy it keeps. In a
-            pool of learners with different rates, eta is ``[x, 1]``, the rate of the
-            learner that state x belongs to.
+        eta, rho: the opponent's learning rate and how much of its policy it keeps.
         weights: ``c_k``; the opponent learns ``len(weights) - 1`` times.
-        initial: the chance of each state of round 0: 1 for one known learner.
-        seen: ``[x]``, what our policy sees of the state, so ``pi[seen[x]]`` is its row;
-            None if it sees the state itself.
-
-    ``initial`` and ``seen`` are left at their defaults by the report's model. Only the
-    experiment in ``sdi/inference/learner_pool.py`` sets them.
     """
 
     rounds: tuple[slice, ...]
@@ -107,20 +99,13 @@ class LearningGame:
     features: np.ndarray
     gamma: float
     alpha: float
-    eta: float | np.ndarray
+    eta: float
     rho: float = 1.0
     weights: tuple[float, ...] = (0.0, 1.0)
-    initial: tuple[float, ...] = (1.0,)
-    seen: np.ndarray | None = None
 
     @property
     def n_states(self) -> int:
         return len(self.phi0)
-
-    @property
-    def n_seen(self) -> int:
-        """Rows of our policy."""
-        return self.n_states if self.seen is None else int(self.seen.max()) + 1
 
     @property
     def n_actions(self) -> int:
@@ -265,7 +250,7 @@ def _push(
 def reach(game: LearningGame, pi: np.ndarray, pi2: np.ndarray) -> np.ndarray:
     """``w(x) = gamma^t P(x)``: the discounted chance of reaching each state."""
     start = np.zeros(game.n_states)
-    start[game.rounds[0]] = game.initial
+    start[0] = 1.0
     return _push(game, pi, start, np.zeros_like(pi2), pi2)
 
 
@@ -285,15 +270,12 @@ def opponents(game: LearningGame, pi: np.ndarray) -> tuple[list, list]:
 
 
 def objective(game: LearningGame, pi: np.ndarray) -> float:
-    """``L(pi) = sum_k c_k V1(pi, phi_k)``, averaged over the learners of a pool."""
-    if game.seen is not None:
-        pi = pi[game.seen]
+    """``L(pi) = sum_k c_k V1(pi, phi_k)``."""
     return _total(game, opponents(game, pi)[1])
 
 
 def _total(game: LearningGame, values: list[Values]) -> float:
-    starts = [v.v[game.rounds[0], 0] @ np.array(game.initial) for v in values]
-    return float(np.dot(game.weights, starts))
+    return float(np.dot(game.weights, [v.v[0, 0] for v in values]))
 
 
 @dataclass(frozen=True, eq=False)
@@ -312,8 +294,6 @@ class Shaped:
 
 def shaped_backup(game: LearningGame, pi: np.ndarray) -> Shaped:
     """All the messages of the module docstring, for one policy of ours."""
-    if game.seen is not None:
-        pi = pi[game.seen]
     policies, values = opponents(game, pi)
     n, n_q, lam = np.zeros(game.n_states), np.zeros_like(pi), np.zeros_like(pi)
     for k in reversed(range(len(game.weights))):
@@ -330,9 +310,6 @@ def shaped_backup(game: LearningGame, pi: np.ndarray) -> Shaped:
             q2_b, pi2
         )
         lam = pi2 * lean + game.rho * mu
-    if game.seen is not None:
-        n = np.bincount(game.seen, n)
-        n_q = np.stack([np.bincount(game.seen, column) for column in n_q.T], axis=1)
     return Shaped(n, n_q, _total(game, values))
 
 
@@ -379,7 +356,7 @@ def solve(
     rng = np.random.default_rng(seed)
     best, reached = None, []
     for start in range(n_starts):
-        shape = (game.n_seen, game.n_actions)
+        shape = (game.n_states, game.n_actions)
         logits = rng.normal(size=shape) * 2 if start else np.zeros(shape)
         pi, step, converged = softmax(logits), 0.5, False
         if first is not None and start == 0:

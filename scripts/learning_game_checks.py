@@ -1,8 +1,8 @@
-"""Check the learning game's claims, the sampled gradient's variance, and that the methods agree.
+"""Check the learning game's claims, the first-order gradient's error, and compare the methods.
 
     uv run python scripts/learning_game_checks.py claims --config configs/learning_game.yaml --seed 0
     uv run python scripts/learning_game_checks.py variance --config ... --seed 0
-    uv run python scripts/learning_game_checks.py agree --config ... --seed 0 --setting 1 --method mixture
+    uv run python scripts/learning_game_checks.py agree --config ... --seed 0 --setting 1 --method linear_est
     uv run python scripts/learning_game_checks.py compare --config ... --seed 0
 
 The parts do not depend on each other, so they can run side by side.
@@ -18,8 +18,8 @@ import numpy as np
 import torch
 import yaml
 
-from sdi.agents.fixed import TFT
-from sdi.agents.shaped import PathValues, alignment, shaped_signal, switch_probabilities
+from sdi.agents.fixed import TFT, memory_one
+from sdi.agents.shaped import PathValues, alignment, shaped_signal
 from sdi.inference.learning_game import (
     LearningGame,
     episode_weights,
@@ -38,11 +38,14 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def build(
-    config: dict, n_rounds: int, memory: str, eta: float, **kwargs
+    config: dict, n_rounds: int, memory: str, eta: float, start=None, **kwargs
 ) -> LearningGame:
+    """``start``: the opponent's first policy, its chances of cooperating at the start and
+    after (its move, ours) = CC, CD, DC, DD; uniform if not given."""
     env = make_env(**config["env"], n_rounds=n_rounds, noise=0.0)
     settings = {"gamma": config["gamma"], "alpha": config["alpha"]} | kwargs
-    return learning_game(env, memory=memory, eta=eta, **settings)
+    opponent = None if start is None else memory_one(*start)
+    return learning_game(env, memory=memory, eta=eta, opponent=opponent, **settings)
 
 
 # --- the report's objectives, by autograd (no messages: an independent referee) -----------
@@ -191,8 +194,7 @@ def claims(config: dict, seed: int) -> dict:
     pi = softmax(rng.normal(size=game.phi0.shape))
     old = softmax(game.phi0)
     draws = 400_000
-    paths = play_paths(game, lambda s: pi[s], lambda s: old[s], lambda s: old[s],
-                       np.array([1.0, 0, 0, 0]), draws, rng)  # fmt: skip
+    paths = play_paths(game, pi.__getitem__, old.__getitem__, draws, rng)
     alive = np.cumprod(
         np.c_[np.ones(draws), rng.random((draws, 2)) < game.gamma], axis=1
     )
@@ -244,31 +246,15 @@ def claims(config: dict, seed: int) -> dict:
 # --- variance -----------------------------------------------------------------------------
 
 
-def exact_path_values(game: LearningGame, pi: np.ndarray, linear: bool) -> PathValues:
-    (old, new), values = opponents(game, pi)
-    q = np.stack([values[0 if linear else 1].q[..., 0], values[0].q[..., 1]], axis=-1)
-    w, v = (
-        np.zeros_like(q[..., 0]),
-        PathValues(pi, old, new, q, np.zeros_like(q[..., 0])),
-    )
-    if linear:
-        cov, W = alignment(v), np.zeros(game.n_states + 1)
-        for s in reversed(game.rounds):
-            w[s] = game.gamma * W[game.next_state[s]]
-            W[s] = cov[s] + np.einsum("xa,xb,xab->x", pi[s], old[s], w[s])
+def exact_path_values(game: LearningGame, pi: np.ndarray) -> PathValues:
+    policies, values = opponents(game, pi)
+    old, q = policies[0], values[0].q
+    v = PathValues(pi, old, q, np.zeros_like(q[..., 0]))
+    cov, w, W = alignment(v), np.zeros_like(v.w), np.zeros(game.n_states + 1)
+    for s in reversed(game.rounds):
+        w[s] = game.gamma * W[game.next_state[s]]
+        W[s] = cov[s] + np.einsum("xa,xb,xab->x", pi[s], old[s], w[s])
     return dataclasses.replace(v, w=w)
-
-
-def effective_share(game: LearningGame, pi: np.ndarray) -> float:
-    """``1 / E[R_T^2]``, exactly: the share of today's episodes that still count after
-    weighting them to the updated opponent. E[R^2] is a forward pass with pi2'^2 / pi2."""
-    old, new = opponents(game, pi)[0]
-    mass = np.zeros(game.n_states + 1)
-    mass[0] = 1.0
-    for s in game.rounds:
-        flow = np.einsum("x,xa,xb->xab", mass[s], pi[s], new[s] ** 2 / old[s])
-        np.add.at(mass, game.next_state[s], flow)
-    return float(1 / mass[-1])
 
 
 def variance(config: dict, seed: int) -> dict:
@@ -283,26 +269,19 @@ def variance(config: dict, seed: int) -> dict:
             # Halfway to the solution: at the solution itself the true gradient is 0.
             pi = softmax(0.5 * np.log(np.maximum(solution.pi, 1e-12)))
             truth = shaped_backup(game, pi).gradient(game, pi)
-            row = {"share of episodes that count": effective_share(game, pi)}
-            for name in ("linear", "ratio", "mixture", "ratio, own move sampled",
-                         "mixture, own move sampled"):  # fmt: skip
-                estimator = name.split(",")[0]
-                switch = switch_probabilities(T, estimator)
-                v = exact_path_values(game, pi, estimator == "linear")
+            row, v = {}, exact_path_values(game, pi)
+            for name in ("linear", "linear, own move sampled"):
                 errors = []
                 for _ in range(settings["repeats"]):
                     paths = play_paths(
                         game, v.pi.__getitem__, v.old.__getitem__,
-                        v.new.__getitem__, switch, settings["batch"], rng,
+                        settings["batch"], rng,
                     )  # fmt: skip
                     x = paths.x[:, :-1]
-                    on = PathValues(
-                        *(getattr(v, f)[x] for f in ("pi", "old", "new", "q", "w"))
-                    )
+                    on = PathValues(v.pi[x], v.old[x], v.q[x], v.w[x])
                     signal = shaped_signal(
-                        on, paths.e[..., 1], game.kernel, switch,
-                        alpha=game.alpha, eta=eta, estimator=estimator,
-                    )  # fmt: skip
+                        on, paths.e[..., 1], game.kernel, alpha=game.alpha, eta=eta
+                    )
                     grads = pi[x] * signal
                     if "sampled" in name:
                         own = paths.e[..., 0, None]
@@ -329,12 +308,11 @@ def variance(config: dict, seed: int) -> dict:
 
 
 class ExactCritics(ShapedLearner):
-    """The sampled method with the true values in place of its learned critics: what is
+    """The first-order method with the true values in place of its learned critics: what is
     left is the noise of the episodes and, with a network, the policy's own error."""
 
     def step(self) -> None:
-        linear = self.config.estimator == "linear"
-        v = exact_path_values(self.game, self.policy(), linear)
+        v = exact_path_values(self.game, self.policy())
         self._true = (v.q[..., 0], v.q[..., 1], v.w)
         super().step()
 
@@ -358,14 +336,15 @@ def agree(config: dict, seed: int, setting: int, method: str, folder: Path) -> d
         one = dataclasses.replace(game, weights=(1.0,))
         pi = solve(one, seed=0, n_starts=1, iterations=800, tol=1e-6).pi
     else:
-        estimator, _, variant = method.partition("_")
+        variant = method.split("_")
         lr, hidden = settings["lr"], 0
-        if variant.startswith("net"):
+        if "net" in variant:
             lr, hidden = settings["net"]["lr"], settings["net"]["hidden"]
         run = ShapedConfig(
-            estimator, settings["iterations"], settings["batch_size"], lr, hidden
-        )
-        if variant.endswith("exactq"):
+            settings["iterations"], settings["batch_size"], lr, hidden,
+            opponent="estimated" if "est" in variant else "given",
+        )  # fmt: skip
+        if "exactq" in variant:
             learner = ExactCritics(game, run, seed)
             for _ in range(run.iterations):
                 learner.step()
@@ -396,9 +375,10 @@ def compare(config: dict, folder: Path) -> dict:
     return out
 
 
-METHODS = ("ignore", "exact", "exact_tft", "mixture", "ratio", "linear",
-           "mixture_exactq", "linear_exactq", "mixture_net", "linear_net",
-           "mixture_net_exactq", "linear_net_exactq")  # fmt: skip
+METHODS = ("ignore", "exact", "exact_tft", "linear", "linear_exactq", "linear_est",
+           "linear_net", "linear_net_exactq", "linear_net_est")  # fmt: skip
+"""``exactq``: true values for critics. ``net``: networks for tables. ``est``: the opponent's
+policy is estimated from its moves; without it, the method is told."""
 
 
 def show(out: dict) -> None:

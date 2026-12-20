@@ -1,52 +1,55 @@
-"""Training against a learning opponent from played episodes, with learned critics.
+"""First-order training against a learning opponent, from played episodes.
 
 It reads the same ``LearningGame`` as the exact solver, but only at the states its episodes
 visit: one iteration is
 
-1. play episodes, with the opponent the estimator asks for (``sdi/agents/shaped.py``);
-2. update the opponent's critic Q2, and from it the opponent's next policy,
-   pi2' = softmax(rho phi + eta Q2);
-3. update our critic Q1 against pi2', and for ``linear`` the critic W;
-4. one Adam step on the policy, along the shaped signal.
+1. play episodes against today's opponent;
+2. update the critics: the opponent's Q2, our Q1, and W for the alignment still to come;
+3. one Adam step on the policy, along the shaped signal (``sdi/agents/shaped.py``).
 
 Critics learn the value of *executed* moves by TD(0) with the expected next value,
 
     Q_i(x, e0, e1) <- r_i + gamma V_i(x'),    V_i(x') = sum pi pi2 K K Q_i (+ alpha H),
 
-which needs no importance weights, whoever played the episode: both policies are known.
+which needs no importance weights, whoever played the episode: both policies are known, or
+estimated.
+
+**What we know of the opponent.** With ``opponent="estimated"`` the method sees only the moves
+it played: pi2 is estimated from them (``OpponentModel``) and the estimate stands in for it
+everywhere.
+
+Still assumed known: the opponent's payoffs, its learning rule and eta, and that it plays every
+episode of training with the same pi2. With ``opponent="given"`` pi2 itself is used:
+less noise, for checks against the exact solver, but no real opponent shows it.
 
 Policy and critics are tables (one row per state) or networks on the state's features.
 """
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import torch
 from torch import nn
 
-from sdi.agents.shaped import (
-    Estimator,
-    PathValues,
-    alignment,
-    shaped_signal,
-    switch_probabilities,
-)
+from sdi.agents.shaped import PathValues, alignment, shaped_signal
 from sdi.inference.learning_game import LearningGame, softmax
 
 
 @dataclass(frozen=True)
 class ShapedConfig:
     """``hidden`` 0 is tables, else the width of the networks. ``critic_lr`` and
-    ``critic_updates`` are only for networks: a table writes its target."""
+    ``critic_updates`` are only for networks: a table writes its target. ``opponent`` says
+    whether pi2 is estimated from its moves or given (module docstring)."""
 
-    estimator: Estimator
     iterations: int
     batch_size: int
     lr: float
     hidden: int = 0
     critic_lr: float = 0.003
     critic_updates: int = 5
+    opponent: Literal["estimated", "given"] = "estimated"
 
 
 @dataclass(frozen=True, eq=False)
@@ -57,22 +60,13 @@ class Paths:
     e: np.ndarray
 
 
-def play_paths(
-    game: LearningGame, pi, old, new, switch: np.ndarray, batch: int, rng
-) -> Paths:
-    """Episodes against an opponent that plays ``new`` for j rounds and then ``old``.
-
-    The policies are functions from an array of states to ``[b, a]``. The switch rounds
-    are spread evenly over ``switch`` (stratified), not drawn one by one.
-    """
+def play_paths(game: LearningGame, pi, theirs, batch: int, rng) -> Paths:
+    """Episodes of two policies, each a function from an array of states to ``[b, a]``."""
     T, K = len(game.rounds), game.kernel
-    u = (np.arange(batch) + rng.random()) / batch
-    j = np.minimum(np.searchsorted(np.cumsum(switch), u, side="right"), T)
     x, e = np.zeros((batch, T + 1), dtype=int), np.zeros((batch, T, 2), dtype=int)
     for t in range(T):
         s = x[:, t]
-        theirs = np.where((t < j)[:, None], new(s), old(s))
-        for i, p in enumerate((pi(s) @ K, theirs @ K)):
+        for i, p in enumerate((pi(s) @ K, theirs(s) @ K)):
             draw = (rng.random((batch, 1)) > np.cumsum(p, axis=1)).sum(axis=1)
             e[:, t, i] = np.minimum(draw, p.shape[1] - 1)
         x[:, t + 1] = game.next_state[s, e[:, t, 0], e[:, t, 1]]
@@ -103,13 +97,53 @@ class _Net(nn.Module):
         return self.net(torch.as_tensor(features[states]))
 
 
+class OpponentModel:
+    """The opponent's policy of today, estimated from the moves it played.
+
+    It plays the same pi2 in all of training, so the counts n(x, e) of executed moves add up
+    over iterations. A table takes their smoothed frequencies and undoes the action errors,
+
+        pi2(. | x) = (n(x, .) + 1) / (n(x) + A) K^-1,
+
+    which is uniform in states never seen. A network instead climbs the likelihood
+    sum_{x, e} n(x, e) log (pi2 K)(e | x), and so carries over to states like the seen ones.
+    """
+
+    def __init__(self, game: LearningGame, module: nn.Module | None, lr: float) -> None:
+        self.kernel, self.features, self.net = game.kernel, game.features, module
+        self.counts = np.zeros((game.n_states, game.n_actions))
+        if module is not None:
+            self.optimizer = torch.optim.Adam(module.parameters(), lr)
+
+    def observe(self, paths: Paths, updates: int) -> None:
+        np.add.at(self.counts, (paths.x[:, :-1], paths.e[..., 1]), 1)
+        if self.net is None:
+            return
+        states = np.flatnonzero(self.counts.sum(axis=1))
+        weight = torch.as_tensor(self.counts[states] / self.counts.sum())
+        for _ in range(updates):
+            probs = self.net(states, self.features).softmax(dim=-1)
+            executed = probs @ torch.as_tensor(self.kernel)
+            self.optimizer.zero_grad()
+            (-(weight * executed.log()).sum()).backward()
+            self.optimizer.step()
+
+    @torch.no_grad()
+    def __call__(self, states: np.ndarray) -> np.ndarray:
+        if self.net is not None:
+            return softmax(self.net(states, self.features).numpy())
+        seen = self.counts[states] + 1
+        p = seen / seen.sum(axis=1, keepdims=True) @ np.linalg.inv(self.kernel)
+        p = np.maximum(p, 1e-6)  # by chance a move can be rarer than its errors alone
+        return p / p.sum(axis=1, keepdims=True)
+
+
 class ShapedLearner:
-    """The sampled method. ``policy()`` is its table, for exact scoring."""
+    """The first-order method. ``policy()`` is its table, for exact scoring."""
 
     def __init__(self, game: LearningGame, config: ShapedConfig, seed: int) -> None:
         self.game, self.config = game, config
         self.rng = np.random.default_rng(seed)
-        self.switch = switch_probabilities(len(game.rounds), config.estimator)
         n = game.n_actions
         with torch.random.fork_rng():
             torch.manual_seed(seed)
@@ -120,7 +154,15 @@ class ShapedLearner:
         self.critic_optimizers = [
             torch.optim.Adam(c.parameters(), config.critic_lr) for c in self.critics
         ]
-        self._old_table = softmax(game.phi0)
+        # The real opponent: with an estimated one, read only to play against it.
+        self._real = softmax(game.phi0).__getitem__
+        self.model = None
+        if config.opponent == "estimated":
+            with torch.random.fork_rng():
+                torch.manual_seed(seed + 1)
+                net = self._module(n) if config.hidden else None
+            self.model = OpponentModel(game, net, config.critic_lr)
+        self._old = self._real if self.model is None else self.model
         self._pi_table: np.ndarray | None = None
 
     def _module(self, n_out: int) -> nn.Module:
@@ -147,24 +189,16 @@ class ShapedLearner:
             q = critic.rows.numpy()[states].reshape(-1, n, n)
         return K @ q @ K.T
 
-    def _old(self, states: np.ndarray) -> np.ndarray:
-        return self._old_table[states]
-
-    def _new(self, states: np.ndarray) -> np.ndarray:
-        q2 = np.einsum("xa,xab->xb", self._pi(states), self._q(1, states))
-        return softmax(self.game.rho * self.game.phi0[states] + self.game.eta * q2)
-
     def _values(self, states: np.ndarray) -> PathValues:
         q = np.stack([self._q(0, states), self._q(1, states)], axis=-1)
-        pi, old, new = self._pi(states), self._old(states), self._new(states)
-        return PathValues(pi, old, new, q, self._q(2, states))
+        return PathValues(self._pi(states), self._old(states), q, self._q(2, states))
 
     def _next_value(self, i: int, states: np.ndarray) -> np.ndarray:
         """V of critic i: 0 ours, 1 the opponent's, 2 the alignment still to come."""
         pi = self._pi(states)
-        ours = i == 0 and self.config.estimator != "linear"
-        theirs = self._new(states) if ours else self._old(states)
-        value = (pi * (self._q(i, states) @ theirs[..., None])[..., 0]).sum(axis=1)
+        value = (pi * (self._q(i, states) @ self._old(states)[..., None])[..., 0]).sum(
+            axis=1
+        )
         if i == 0:
             value -= self.game.alpha * (pi * np.log(np.maximum(pi, 1e-300))).sum(axis=1)
         return value + alignment(self._values(states)) if i == 2 else value
@@ -207,29 +241,21 @@ class ShapedLearner:
 
     def step(self) -> None:
         game, config = self.game, self.config
-        new = self._new
-        if config.hidden == 0:
-            table = self._new(np.arange(game.n_states))
-            new = table.__getitem__
-        paths = play_paths(
-            game, self._pi, self._old, new, self.switch, config.batch_size, self.rng
-        )
-        # Q2 first: the opponent's next policy, which Q1 is measured against, needs it.
-        for i in (1, 0, 2) if config.estimator == "linear" else (1, 0):
+        paths = play_paths(game, self._pi, self._real, config.batch_size, self.rng)
+        if self.model is not None:
+            self.model.observe(paths, config.critic_updates)
+        for i in (1, 0, 2):  # W last: it is made of the other two
             self._update_critic(i, paths)
 
         states, where = np.unique(paths.x[:, :-1], return_inverse=True)
         where = where.reshape(config.batch_size, -1)
         v = self._values(states)
-        on_paths = PathValues(
-            *(getattr(v, f)[where] for f in ("pi", "old", "new", "q", "w"))
-        )
+        on_paths = PathValues(v.pi[where], v.old[where], v.q[where], v.w[where])
         signal = shaped_signal(
-            on_paths, paths.e[..., 1], game.kernel, self.switch,
-            alpha=game.alpha, eta=game.eta, estimator=config.estimator,
-        )  # fmt: skip
+            on_paths, paths.e[..., 1], game.kernel, alpha=game.alpha, eta=game.eta
+        )
         signal *= game.gamma ** np.arange(signal.shape[1])[:, None] / config.batch_size
-        # Episodes that meet in a state add up there: the sampled N Q*.
+        # Episodes that meet in a state add up there.
         pooled = np.zeros_like(v.pi)
         np.add.at(pooled, where, signal)
         probs = self.actor(states, game.features).softmax(dim=-1)
@@ -246,9 +272,9 @@ def train_shaped(
     game: LearningGame, config: ShapedConfig, seed: int, log_every: int = 100
 ) -> Iterator[tuple[int, ShapedLearner]]:
     """Train, yielding ``(iteration, learner)`` every ``log_every`` and at the end."""
-    if len(game.weights) != 2 or game.weights[0] != 0.0:
+    if len(game.weights) != 2 or game.weights[0] != 0.0 or game.rho != 1.0:
         raise ValueError(
-            "the sampled method covers one opponent update, weights (0, 1)"
+            "first order covers one opponent update, weights (0, 1), with rho 1"
         )
     learner = ShapedLearner(game, config, seed)
     for iteration in range(config.iterations):

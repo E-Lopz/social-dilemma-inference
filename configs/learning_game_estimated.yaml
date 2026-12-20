@@ -1,0 +1,22 @@
+# What it costs to estimate the opponent's policy from its moves, against being told it
+# (methods *_est and without). The opponents do not start uniform: the estimate of a state
+# never seen is uniform, so a uniform opponent would be guessed right for free.
+# start: its chance of cooperating first, and after (its move, ours) = CC, CD, DC, DD.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+gamma: 0.9
+alpha: 0.2
+
+agree:
+  settings:
+    - {n_rounds: 4, memory: full, eta: 1.0, start: [0.7, 0.8, 0.3, 0.6, 0.2]}
+    - {n_rounds: 4, memory: full, eta: 1.0, start: [1, 1, 0, 1, 0]}  # TFT
+    - {n_rounds: 16, memory: last_count, eta: 1.0, gamma: 0.95, start: [0.7, 0.8, 0.3, 0.6, 0.2]}
+    - {n_rounds: 16, memory: last_count, eta: 1.0, gamma: 0.95, start: [1, 1, 0, 1, 0]}
+    - {n_rounds: 49, memory: last_count, eta: 1.0, start: [0.7, 0.8, 0.3, 0.6, 0.2]}
+    - {n_rounds: 49, memory: last_count, eta: 1.0, start: [1, 1, 0, 1, 0]}
+  iterations: 600
+  batch_size: 512
+  lr: 0.05
+  net: {hidden: 64, lr: 0.003}
