@@ -1,0 +1,29 @@
+# The learning game: one definition, read by the exact solver, the sampled method and the
+# report's first-order method (scripts/learning_game_checks.py). Donation game and
+# gamma, alpha as in the report's Section 7.2; the opponent starts uniform.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+gamma: 0.9
+alpha: 0.2
+
+# scripts/learning_game_checks.py variance: how noisy each gradient estimate is
+variance:
+  memory: last_count
+  rounds: [4, 16, 49]
+  eta: [0.2, 1.0]
+  batch: 4096
+  repeats: 5
+
+# scripts/learning_game_checks.py agree: train all three on the same game
+agree:
+  settings:
+    - {n_rounds: 4, memory: full, eta: 0.2}
+    - {n_rounds: 4, memory: full, eta: 1.0}
+    - {n_rounds: 16, memory: last_count, eta: 0.2}
+    - {n_rounds: 16, memory: last_count, eta: 1.0}
+    - {n_rounds: 49, memory: last_count, eta: 0.2}
+    - {n_rounds: 49, memory: last_count, eta: 1.0}
+  iterations: 600
+  batch_size: 512
+  lr: 0.05

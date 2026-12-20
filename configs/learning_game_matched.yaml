@@ -1,0 +1,24 @@
+# As configs/learning_game.yaml, with a discount that fits the length of the game. At gamma
+# 0.9 the first ten of 49 rounds carry 65% of the weight, while a round robin counts all
+# rounds the same. Values grow with gamma, and with them the opponent's step eta Q2: a
+# total over 49 rounds is about 3 times larger at gamma 0.98 than at 0.9, so the same eta is
+# a faster learner there.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+gamma: 0.9
+alpha: 0.2
+
+agree:
+  settings:
+    - {n_rounds: 4, memory: full, eta: 0.2}
+    - {n_rounds: 4, memory: full, eta: 0.5}
+    - {n_rounds: 4, memory: full, eta: 1.0}
+    - {n_rounds: 16, memory: last_count, eta: 0.2, gamma: 0.95}
+    - {n_rounds: 16, memory: last_count, eta: 1.0, gamma: 0.95}
+    - {n_rounds: 49, memory: last_count, eta: 0.2, gamma: 0.98}
+    - {n_rounds: 49, memory: last_count, eta: 1.0, gamma: 0.98}
+  iterations: 600
+  batch_size: 512
+  lr: 0.05
+  net: {hidden: 64, lr: 0.003}  # methods *_net: networks for the policy and the critics
