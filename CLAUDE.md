@@ -32,6 +32,7 @@ workstream's code.
   against brute force (enumerate the policies or trajectories), then check approximate methods
   against exact. A variational result is only trusted where it has been compared to exact.
 - **Seeds.** Every script and every run takes an explicit seed. No hidden global randomness.
+  The project's seeds are 42, 1337, 2024, 3407 and 12345: report mean ± std over all five.
 - **Outputs.** Everything generated (runs, checkpoints, figures, videos) goes under `outputs/`
   (gitignored).
 - **Third-party code** (reference implementations of AdAlign, Bayesian ToM, ...) is pinned as git
