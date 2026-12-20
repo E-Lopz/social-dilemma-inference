@@ -89,3 +89,79 @@ def test_unknown_table_option_adds_the_type():
     prior = np.exp(planner._log_prior)
     assert type(planner.types[-1]).__name__ == "UnknownTableType"
     assert np.isclose(prior[-1], 0.1) and planner.types[-1].forget == 0.98
+
+
+def test_tail_counts_the_last_planned_round_more_and_never_past_the_end():
+    from sdi.inference.history_planner import history_tree, plan
+
+    env = IteratedMatrixGame(PD, n_rounds=4, noise=0.05)
+    types = [TableType(env, TFT), TableType(env, ALLD)]
+    tree = history_tree(env, types, np.array([0.5, 0.5]))
+    kwargs = {"alpha": 0.1, "care": np.zeros(2)}
+    plain, _ = plan(env, tree, depth=2, **kwargs)
+    tailed, _ = plan(env, tree, depth=2, tail=5, **kwargs)
+    # in round 0 the plan ends at round 1, with 2 rounds left after it: weight 1 + 2
+    assert not np.allclose(plain[0], tailed[0])
+    # from round 2 on the plan reaches the game's end, so the tail changes nothing
+    assert np.allclose(plain[2], tailed[2]) and np.allclose(plain[3], tailed[3])
+    # and a tail of 2 is the same as any larger one in this game
+    capped, _ = plan(env, tree, depth=2, tail=2, **kwargs)
+    assert np.allclose(capped[0], tailed[0])
+
+
+def test_the_planner_replans_with_the_tail_as_the_whole_tree_does():
+    from sdi.inference.history_planner import Planner, history_tree, plan
+
+    env = IteratedMatrixGame(PD, n_rounds=5, noise=0.05)
+    types = [TableType(env, TFT), TableType(env, ALLD)]
+    prior, care = np.array([0.5, 0.5]), np.zeros(2)
+    tree = history_tree(env, types, prior)
+    whole, _ = plan(env, tree, alpha=0.1, care=care, depth=2, tail=3)
+    planner = Planner(env, types, prior=prior, care=care, alpha=0.1, depth=2, tail=3)
+    memory = planner.start(1)
+    assert np.allclose(planner.policy(memory, np.array([START])), whole[0])
+    memory = planner.update(memory, np.array([START]), np.array([1]))  # CC, history 0
+    assert np.allclose(planner.policy(memory, np.array([1])), whole[1][:1])
+
+
+def test_centred_pseudo_counts_pull_the_prior_to_the_hand_set_one():
+    from sdi.inference.maxent_types import em_prior
+
+    log_lik = np.log(np.array([[1.0, 1e-9, 1e-9]] * 4))  # four games, all of type 0
+    centre = np.array([0.2, 0.7, 0.1])
+    w, history = em_prior(log_lik, pseudo_count=2.0, centre=centre)
+    # c K p0 = 6 pseudo-games shared as the centre says, next to the 4 real ones
+    assert np.allclose(w, (np.array([4.0, 0, 0]) + 6 * centre) / 10, atol=1e-6)
+    assert np.all(np.diff(history) >= -1e-9)
+    far, _ = em_prior(log_lik, pseudo_count=1e6, centre=centre)
+    assert np.allclose(far, centre, atol=1e-4)
+
+
+def test_grim_option_adds_the_type_with_its_share():
+    env = IteratedMatrixGame(PD, n_rounds=20, noise=0.0)
+    planner = make_players(env, {**FIELD, "Me": {**PLANNER, "grim": 0.2}})[-1].make()
+    prior = np.exp(planner.planner._log_prior)
+    assert type(planner.planner.types[-1]).__name__ == "GrimType"
+    assert np.isclose(prior[-1], 0.2) and np.isclose(prior.sum(), 1.0)
+
+
+def test_flat_option_makes_every_type_equally_likely():
+    env = IteratedMatrixGame(PD, n_rounds=20, noise=0.0)
+    planner = make_players(env, {**FIELD, "Me": {**PLANNER, "flat": True}})[-1].make()
+    prior = np.exp(planner.planner._log_prior)
+    assert np.allclose(prior, 1 / len(planner.planner.types))
+
+
+def test_assumed_noise_and_rounds_replace_the_games_own():
+    env = IteratedMatrixGame(PD, n_rounds=20, noise=0.1)
+    me = {**PLANNER, "assumed_noise": 0.01, "assumed_rounds": 50}
+    planner = make_players(env, {**FIELD, "Me": me})[-1].make().planner
+    assert planner.env.noise == 0.01 and planner.env.n_rounds == 50
+
+
+def test_care_for_all_puts_the_weight_on_every_type():
+    env = IteratedMatrixGame(PD, n_rounds=20, noise=0.0)
+    plain = make_players(env, {**FIELD, "Me": PLANNER})[-1].make().planner
+    wide = {**PLANNER, "care_for_all": True}
+    wide = make_players(env, {**FIELD, "Me": wide})[-1].make().planner
+    assert list(plain.care) == [1, 0, 0] and list(wide.care) == [1, 1, 1]

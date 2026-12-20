@@ -20,13 +20,15 @@ class Switcher:
     """Plays ``first`` for ``at`` rounds, then ``then`` until the end.
 
     Both agents see every observation from the start, so a stateful second agent (such
-    as ToM) has followed the game when it takes over.
+    as ToM) has followed the game when it takes over. With ``fresh`` the second agent
+    has seen nothing: its first observation, at the switch, is ``START``, as if a new
+    player sat down.
     """
 
-    def __init__(self, first, then, at: int) -> None:
+    def __init__(self, first, then, at: int, fresh: bool = False) -> None:
         if at < 1:
             raise ValueError(f"switch after at least one round, got {at}")
-        self.first, self.then, self.at = first, then, at
+        self.first, self.then, self.at, self.fresh = first, then, at, fresh
         self._t = 0
 
     def reset(self, batch_size: int) -> None:
@@ -36,8 +38,13 @@ class Switcher:
 
     def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         a = self.first.act(obs, rng)
-        b = self.then.act(obs, rng)
         self._t += 1
+        if self.fresh:
+            if self._t <= self.at:
+                return a
+            seen = np.full_like(obs, START) if self._t == self.at + 1 else obs
+            return self.then.act(seen, rng)
+        b = self.then.act(obs, rng)
         return a if self._t <= self.at else b
 
 

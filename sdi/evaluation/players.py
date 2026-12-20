@@ -41,6 +41,7 @@ from sdi.agents.reactive_agent import STRENGTHS, CoinReactiveAgent, ReactiveAgen
 from sdi.agents.state_agent import StateAgent
 from sdi.agents.stress_opponents import QLearner, Switcher
 from sdi.agents.table_filter import TableFilterAgent, pseudo_count_prior
+from sdi.agents.tom_automata import MachineGameBeliefs, MachineReciprocatorType
 from sdi.agents.tom_type import CoinReciprocatorType, ReciprocatorType
 from sdi.agents.type_filter import TypeFilterAgent
 from sdi.envs import CoinGame, Env, IteratedMatrixGame, MatrixGame
@@ -51,6 +52,13 @@ from sdi.evaluation.tournament import (
     format_table,
     tournament,
 )
+from sdi.inference.automaton_types import (
+    automaton_types,
+    learned_prior,
+    machine_log_likelihoods,
+    machines,
+    size_prior,
+)
 from sdi.inference.history_planner import Planner, PlannerType
 from sdi.inference.learner_types import TypeAgent, learner_type
 from sdi.inference.maxent_types import (
@@ -60,6 +68,7 @@ from sdi.inference.maxent_types import (
 )
 from sdi.inference.maxent_types import grid as maxent_grid
 from sdi.inference.opponent_types import (
+    GrimType,
     OpponentType,
     StrangerType,
     TableType,
@@ -370,6 +379,15 @@ def history_planner_player(
     unknown_table: float = 0.0,
     learners: list[dict] | None = None,
     learner_mass: float = 0.1,
+    tail: float = 0.0,
+    assumed_noise: float | None = None,
+    centred: bool = False,
+    grim: float = 0.0,
+    soft_intended: bool = False,
+    assumed_rounds: int | None = None,
+    flat: bool = False,
+    runs: int = 1,
+    care_for_all: bool = False,
 ) -> Player:
     """Our planner that knows its opponent may be modelling it back
     (``sdi.inference.history_planner.Planner``).
@@ -407,6 +425,25 @@ def history_planner_player(
             one type per entry: ``{rule: q, lr, gamma, epsilon, q0}`` or ``{rule: model,
             gamma, alpha}``. They share ``learner_mass`` of the prior, with no care. IPD
             only.
+        grim: prior of ``GrimType`` (cooperates until we defect once, then never
+            again), taken evenly from all the others; 0 leaves it out. The one type for
+            which a defection cannot be undone. IPD only.
+        tail: the tree's last round stands for this many more rounds (``plan``).
+        runs: more than 1: an opponent that arrives mid-game has a clean memory, and
+            the filter keeps this many runs (``Planner``). Needs ``hazard``.
+        care_for_all: ``care`` is the weight on the payoff of every type, not only of
+            the reciprocators. Meant for use with ``if_returned``: the planner then
+            values the payoff of whoever cooperates, whatever it is. IPD only.
+        soft_intended: Coin Game only: action errors count once in the filter
+            (``Planner``).
+        flat: every type starts equally likely, whatever ``prior`` and the other shares
+            say: a prior that nothing was chosen for. IPD only.
+        assumed_rounds: how long it thinks the game is (to test an agent that does not
+            know when the game ends); left out, the game's own length. IPD only.
+        assumed_noise: the error rate it assumes, whatever the game's is (to test a
+            wrong assumption); left out, ``max(game's, min_noise)``. IPD only.
+        centred: MAP-EM's pseudo-games are shared out as the hand-set weights say
+            (``em_prior``'s ``centre``), not equally. IPD only.
         catch_all: if given, add VM's max-ent types (``maxent_types.grid``), one per point
             of ``catch_all`` ^ 4, sharing ``catch_all_mass`` of the prior, with no care.
             With ``learn_from`` EM sets their share too. IPD only.
@@ -438,13 +475,16 @@ def history_planner_player(
             data_seed=data_seed,
             pseudo_count=pseudo_count,
             unknown_table=unknown_table,
+            tail=tail,
+            soft_intended=soft_intended,
+            runs=runs,
         )
     game = _two_action_matrix_game(env, "history_planner")
     if level < 1:
         raise ValueError(f"{name}: level must be at least 1, got {level}")
     strategies = _known_tables(name, others, knows or [])
-    noise = max(game.noise, min_noise)
-    assumed = IteratedMatrixGame(game.stage, game.n_rounds, noise)
+    noise = max(game.noise, min_noise) if assumed_noise is None else assumed_noise
+    assumed = IteratedMatrixGame(game.stage, assumed_rounds or game.n_rounds, noise)
 
     if not 0.0 <= stranger < 1.0:
         raise ValueError(f"{name}: stranger must be in [0, 1), got {stranger}")
@@ -470,6 +510,9 @@ def history_planner_player(
         if unknown_table > 0:
             types.append(UnknownTableType(assumed, forget=1 - hazard))
             weights = [(1 - unknown_table) * w for w in weights] + [unknown_table]
+        if grim > 0:
+            types.append(GrimType(assumed))
+            weights = [(1 - grim) * w for w in weights] + [grim]
         if learners:
             extra = [learner_type(assumed, **dict(entry)) for entry in learners]
             types += extra
@@ -480,6 +523,8 @@ def history_planner_player(
             types += extra
             weights = [(1 - catch_all_mass) * w for w in weights]
             weights += [catch_all_mass / len(extra)] * len(extra)
+        if flat:
+            weights = [1 / len(types)] * len(types)
         if learn_from:
             weights = _learned_prior(
                 types,
@@ -490,17 +535,22 @@ def history_planner_player(
                 n_games,
                 data_seed,
                 pseudo_count,
+                centre=np.array(weights) if centred else None,
             )
         return Planner(
             assumed,
             types,
             prior=np.array(weights),
-            care=np.array([care] * n + [0.0] * (len(types) - n)),
+            care=np.array(
+                [care] * n + [care if care_for_all else 0.0] * (len(types) - n)
+            ),
             alpha=alpha,
             depth=depth,
             if_returned=if_returned,
             hazard=hazard,
             hazard_in_plan=hazard_in_plan,
+            tail=tail,
+            runs=runs,
         )
 
     return Player(
@@ -535,6 +585,9 @@ def _coin_planner_player(
     data_seed: int,
     pseudo_count: float,
     unknown_table: float,
+    tail: float = 0.0,
+    soft_intended: bool = False,
+    runs: int = 1,
 ) -> Player:
     """The planner on the Coin Game, through its two behaviours (``CoinPlannerAgent``).
     Its types are the coin reciprocator, one per value of ``partner_priors``, Always
@@ -593,6 +646,9 @@ def _coin_planner_player(
             if_returned=if_returned,
             hazard=hazard,
             hazard_in_plan=hazard_in_plan,
+            tail=tail,
+            soft_intended=soft_intended,
+            runs=runs,
         )
         return CoinPlannerAgent(env, planner, noise=noise)
 
@@ -718,17 +774,25 @@ def reactive_player(
 
 
 def switcher_player(
-    name: str, env: Env, others: Mapping[str, Player], *, first: str, then: str, at: int
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    first: str,
+    then: str,
+    at: int,
+    fresh: bool = False,
 ) -> Player:
     """Plays the player named ``first`` for ``at`` rounds, then the one named ``then``
-    (``sdi.agents.stress_opponents.Switcher``). Both must come earlier in the config."""
+    (``sdi.agents.stress_opponents.Switcher``). Both must come earlier in the config.
+    With ``fresh`` the second one has not watched the game before it takes over."""
     for other in (first, then):
         if other not in others:
             raise ValueError(f"{name}: no earlier player named {other}")
     a, b = others[first], others[then]
     return Player(
         name,
-        lambda: Switcher(a.make(), b.make(), at),
+        lambda: Switcher(a.make(), b.make(), at, fresh),
         note=f"{first} for {at} rounds, then {then}",
     )
 
@@ -812,11 +876,14 @@ def _learned_prior(
     seed: int,
     pseudo_count: float = 0.0,
     floor: float = 1e-3,
+    centre: np.ndarray | None = None,
 ) -> list[float]:
     """The prior over ``types`` that best explains recorded games of ``players``, by EM,
     with at least ``floor`` on every type."""
     states = _recorded_states(game, others, players, partners, n_games, seed)
-    w, _ = em_prior(game_log_likelihoods(types, states), pseudo_count=pseudo_count)
+    w, _ = em_prior(
+        game_log_likelihoods(types, states), pseudo_count=pseudo_count, centre=centre
+    )
     w = np.maximum(w, floor)
     return list(w / w.sum())
 
@@ -881,6 +948,152 @@ def maxent_planner_player(
     return Player(name, make, note=f"max-ent types, {told}")
 
 
+def automaton_planner_player(
+    name: str,
+    env: Env,
+    others: Mapping[str, Player],
+    *,
+    max_nodes: int,
+    min_noise: float,
+    alpha: float,
+    depth: int,
+    decay: float = 0.5,
+    hazard: float = 0.0,
+    hazard_in_plan: bool = False,
+    stranger: float = 0.0,
+    prior: float = 0.0,
+    partner_priors: list[float] | None = None,
+    knows: list[str] | None = None,
+    care: float = 0.0,
+    if_returned: bool = False,
+    learn_from: list[str] | None = None,
+    learn_partners: list[str] | None = None,
+    n_games: int = 20,
+    data_seed: int = 0,
+    pseudo_games: float = 0.0,
+    keep: int | None = None,
+    tom_machines: str | None = None,
+    tom_nodes: int = 2,
+) -> Player:
+    """Our history planner on generated types: every automaton of up to ``max_nodes``
+    nodes (``sdi.inference.automaton_types``), in place of a list of named strategies.
+
+    Args:
+        max_nodes: 2 gives 26 behaviours, 3 gives 1054.
+        decay: the hand-set prior over the machines is by size (``size_prior``).
+        min_noise, alpha, depth, hazard, hazard_in_plan, stranger, if_returned: as
+            ``history_planner_player``.
+        prior, partner_priors, knows, care: with ``prior`` > 0, ToM reciprocators join
+            the machines, one per value of ``partner_priors``, sharing ``prior``; they
+            are the only types cared about. A reciprocator still reasons about the
+            named strategies ``knows``: that list is inside its own model, not ours.
+        learn_from, learn_partners, n_games, data_seed: learn the prior from recorded
+            games by EM, as ``history_planner_player``. The games are data: no type is
+            made from them.
+        pseudo_games: MAP-EM, as if this many more games had been seen, shared out as
+            the hand-set prior says (``em_prior``'s ``centre``).
+        keep: after the prior is set, keep only this many machines, the likeliest.
+            The tree visits every type at every node, so thousands are slow.
+        tom_machines: if given, the reciprocators reason about the machines of up to
+            ``tom_nodes`` nodes in place of ``knows``
+            (``sdi.agents.tom_automata``), so no named strategy is left anywhere in
+            the model. ``"flat"`` gives every machine an equal share, as the named
+            strategies have; ``"size"`` shares by ``size_prior``.
+    """
+    game = _two_action_matrix_game(env, "automaton_planner")
+    noise = max(game.noise, min_noise)
+    assumed = IteratedMatrixGame(game.stage, game.n_rounds, noise)
+    friends: list[OpponentType] = []
+    if tom_machines not in (None, "flat", "size"):
+        raise ValueError(f"{name}: tom_machines must be 'flat' or 'size'")
+    if prior > 0 and tom_machines:
+        outs, nexts = machines(tom_nodes)
+        friends = [
+            MachineReciprocatorType(
+                assumed,
+                MachineGameBeliefs(
+                    outs,
+                    nexts,
+                    game=game.stage,
+                    noise=noise,
+                    prior=trust,
+                    weights=size_prior(outs, decay) if tom_machines == "size" else None,
+                ),
+            )
+            for trust in partner_priors or [prior]
+        ]
+    elif prior > 0:
+        strategies = _known_tables(name, others, knows or [])
+        friends = [
+            ReciprocatorType(
+                assumed,
+                SymmetricGameBeliefs(
+                    strategies, game=game.stage, noise=noise, prior=trust
+                ),
+            )
+            for trust in partner_priors or [prior]
+        ]
+    found = automaton_types(assumed, max_nodes)
+    n = len(friends)
+    weights = np.concatenate(
+        [
+            np.full(n, prior / max(n, 1)),
+            (1 - prior) * size_prior([k.out for k in found]),
+        ]
+    )
+    extra: list[OpponentType] = []
+    if stranger > 0:
+        extra = [StrangerType(assumed)]
+        weights = np.append((1 - stranger) * weights, stranger)
+    if learn_from:
+        states = _recorded_states(
+            assumed, others, learn_from, learn_partners, n_games, data_seed
+        )
+        log_likelihoods = np.hstack(
+            [
+                game_log_likelihoods(friends, states),
+                machine_log_likelihoods(found, states),
+                game_log_likelihoods(extra, states),
+            ]
+        )
+        weights = learned_prior(log_likelihoods, weights, pseudo_games)
+        weights = np.maximum(weights, 0.01 / len(weights))
+    if keep is not None and keep < len(found):
+        of_machines = weights[n : n + len(found)]
+        best = np.sort(np.argsort(of_machines)[::-1][:keep])
+        found = [found[i] for i in best]
+        weights = np.concatenate(
+            [weights[:n], of_machines[best], weights[n + len(of_machines) :]]
+        )
+    weights = weights / weights.sum()
+    types = [*friends, *found, *extra]
+
+    def make() -> PlannerAgent:
+        return PlannerAgent(
+            Planner(
+                assumed,
+                types,
+                prior=weights,
+                care=np.array([care] * n + [0.0] * (len(types) - n)),
+                alpha=alpha,
+                depth=depth,
+                if_returned=if_returned,
+                hazard=hazard,
+                hazard_in_plan=hazard_in_plan,
+            )
+        )
+
+    told = "learned prior" if learn_from else "prior by size"
+    with_tom = " and ToM reciprocators" if friends else ""
+    if friends and tom_machines:
+        with_tom += " that reason about machines"
+    return Player(
+        name,
+        make,
+        note=f"{len(found)} automata of up to {max_nodes} nodes{with_tom}, {told}",
+    )
+
+
 def learner_player(
     name: str, env: Env, others: Mapping[str, Player], *, rule: str, **settings
 ) -> Player:
@@ -903,6 +1116,7 @@ PLAYER_KINDS: dict[str, PlayerBuilder] = {
     "table_filter": table_filter_player,
     "history_planner": history_planner_player,
     "maxent_planner": maxent_planner_player,
+    "automaton_planner": automaton_planner_player,
     "learner": learner_player,
     "mixture_filter": mixture_filter_player,
     "trained": trained_player,

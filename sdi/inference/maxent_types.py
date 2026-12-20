@@ -156,6 +156,7 @@ def em_prior(
     log_likelihoods: np.ndarray,
     *,
     pseudo_count: float = 0.0,
+    centre: np.ndarray | None = None,
     iterations: int = 500,
     tol: float = 1e-9,
 ) -> tuple[np.ndarray, list[float]]:
@@ -169,9 +170,18 @@ def em_prior(
     as if every type had also been seen in c games. A type the data never shows keeps
     c / (G + K c) instead of going to 0.
 
+    With ``centre`` p0 (a prior over the types set by hand) the pseudo-games are shared
+    out as p0 says, c_k = c K p0_k, a Dirichlet centred on p0:
+
+        w_k <- (sum_g r[g, k] + c K p0_k) / (G + K c).
+
+    So c is how far the hand-set prior is trusted against the data: c = 0 is plain EM,
+    a large c returns p0.
+
     Args:
         log_likelihoods: ``log p(game g | type k)``, shape (G, K).
         pseudo_count: c.
+        centre: p0, shape (K,); left out, every type gets c.
 
     Returns:
         ``(w, history)``: the weights, and the log-likelihood of the games before each
@@ -179,6 +189,10 @@ def em_prior(
     """
     n_games, n_types = log_likelihoods.shape
     log_w = np.full(n_types, -np.log(n_types))
+    counts = np.full(n_types, float(pseudo_count))
+    if centre is not None:
+        centre = np.asarray(centre, dtype=float)
+        counts = pseudo_count * n_types * centre / centre.sum()
     history: list[float] = []
     for _ in range(iterations):
         joint = log_w + log_likelihoods
@@ -186,10 +200,10 @@ def em_prior(
         per_game = top[:, 0] + np.log(np.exp(joint - top).sum(axis=1))
         history.append(
             float(per_game.sum())
-            + pseudo_count * float(np.sum(log_w[np.isfinite(log_w)]))
+            + float(np.sum(counts[np.isfinite(log_w)] * log_w[np.isfinite(log_w)]))
         )
         responsibilities = np.exp(joint - per_game[:, None])  # E-step
-        w = (responsibilities.sum(axis=0) + pseudo_count) / (
+        w = (responsibilities.sum(axis=0) + counts) / (
             n_games + n_types * pseudo_count
         )  # M-step
         with np.errstate(divide="ignore"):

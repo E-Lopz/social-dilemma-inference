@@ -87,3 +87,24 @@ def test_a_hazard_lets_the_planner_see_a_turncoat_sooner():
         rollout = play(env, [me.make(), other.make()], 50, np.random.default_rng(0))
         given.append((rollout.actions[:, 12:20, 0] == 0).mean())
     assert given[1] < given[0]
+
+
+class _Echo:
+    """Plays its own observation back (as a move, 0 or 1) and records what it saw."""
+
+    def reset(self, batch_size: int) -> None:
+        self.seen: list[int] = []
+
+    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        self.seen.append(int(obs[0]))
+        return np.zeros(len(obs), dtype=int)
+
+
+def test_a_fresh_second_player_sees_start_at_the_switch_and_nothing_before():
+    env = IteratedMatrixGame(PD, n_rounds=6, noise=0.0)
+    watched, fresh = _Echo(), _Echo()
+    for then, is_fresh in ((watched, False), (fresh, True)):
+        me = Switcher(FixedAgent(ALLD), then, at=3, fresh=is_fresh)
+        play(env, [me, FixedAgent(ALLD)], 1, np.random.default_rng(0))
+    assert len(watched.seen) == 6 and watched.seen[0] == START
+    assert len(fresh.seen) == 3 and fresh.seen[0] == START and fresh.seen[1] != START
