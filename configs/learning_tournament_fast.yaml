@@ -1,0 +1,70 @@
+# configs/learning_tournament.yaml against the fast learner only (eta 1), with the Exact row
+# replaced by the converged climb of configs/shapers_fast90_ipd.yaml (the old one stopped at
+# 800 steps). First order and Ignore are those of configs/shapers_ipd.yaml, as before. The fast
+# column of docs/figures/fig_asymmetric.pdf; its ten-episode plan is the control, run with
+# --assume Uniform --start tft --eta 1.0.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+noise: 0.0
+gamma: 0.9       # the learner's discount
+episodes: 10     # the learner updates 9 times; every episode counts the same
+eta: [1.0]       # the shapers were trained for 1.0
+
+rows: [Exact, First-order, First-order-est, Ignore, AdAlign-tab, LOQA-paper, LOQA-tab, Naive-tab, TFT, GTFT, Grim, WSLS, AllC, AllD]
+columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
+
+# Who trained against whom, as in configs/learning_tournament.yaml:
+#   vs. Uniform (eta 1): Exact, First-order (told the learner's policy), First-order-est
+#                (estimates it from the moves), Ignore
+#   self-play:   AdAlign-tab, LOQA-paper, LOQA-tab, Naive-tab
+#   by hand:     the rest
+players:
+  Uniform: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed42}
+  # LOQA rows: see configs/learning_tournament.yaml.
+  LOQA-paper: {kind: memory_one, p: [0.999183, 0.999166, 0.007228, 0.99938, 0.004668]}
+  LOQA-tab: {kind: memory_one, p: [1.0, 1.0, 0.000008, 0.006339, 0.000009]}
+  Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed42}
+  Exact: {kind: shaper, method: exact, run: outputs/shapers/shapers_fast90_ipd/seed0}
+  First-order: {kind: shaper, method: linear, run: outputs/shapers/shapers_ipd/seed42}
+  First-order-est: {kind: shaper, method: linear, run: outputs/shapers/shapers_fast_estimated_ipd/seed42}
+  Ignore: {kind: shaper, method: ignore, run: outputs/shapers/shapers_ipd/seed0}
+
+# The policies that were trained with a seed. The players above are seed 42's.
+by_seed:
+  1337:
+    AdAlign-tab: {run: outputs/adalign_tabular/adalign_tabular_donation_game/seed1337}
+    LOQA-paper: {p: [0.474694, 0.999479, 0.105079, 0.991994, 0.019357]}
+    LOQA-tab: {p: [0.999989, 0.999999, 0.398148, 0.999967, 0.045869]}
+    Naive-tab: {run: outputs/naive_tabular/naive_tabular_donation_game/seed1337}
+    First-order: {run: outputs/shapers/shapers_ipd/seed1337}
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed1337}
+  2024:
+    AdAlign-tab: {run: outputs/adalign_tabular/adalign_tabular_donation_game/seed2024}
+    LOQA-paper: {p: [0.927475, 0.999102, 0.007723, 0.988549, 0.003709]}
+    LOQA-tab: {p: [0.999998, 0.999992, 0.000154, 0.002616, 0.000001]}
+    Naive-tab: {run: outputs/naive_tabular/naive_tabular_donation_game/seed2024}
+    First-order: {run: outputs/shapers/shapers_ipd/seed2024}
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed2024}
+  3407:
+    AdAlign-tab: {run: outputs/adalign_tabular/adalign_tabular_donation_game/seed3407}
+    LOQA-paper: {p: [0.412133, 0.999837, 0.024139, 0.997827, 0.005634]}
+    LOQA-tab: {p: [0.999991, 1.0, 0.253712, 0.999994, 0.036112]}
+    Naive-tab: {run: outputs/naive_tabular/naive_tabular_donation_game/seed3407}
+    First-order: {run: outputs/shapers/shapers_ipd/seed3407}
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed3407}
+  12345:
+    AdAlign-tab: {run: outputs/adalign_tabular/adalign_tabular_donation_game/seed12345}
+    LOQA-paper: {p: [0.573905, 0.999958, 0.385243, 0.999749, 0.055727]}
+    LOQA-tab: {p: [0.999998, 0.999985, 0.364933, 0.930975, 0.000036]}
+    Naive-tab: {run: outputs/naive_tabular/naive_tabular_donation_game/seed12345}
+    First-order: {run: outputs/shapers/shapers_ipd/seed12345}
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed12345}

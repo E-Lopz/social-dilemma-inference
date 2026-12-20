@@ -1,0 +1,9 @@
+# configs/shapers_ipd.yaml (eta 1, gamma 0.9), with an exact climb that converges: from
+# uniform it does not in 800 steps (nor in 6000, configs/shaping_ablation_unified.yaml), from
+# near TFT it does. Only for the exact method; first order and ignore are in shapers_ipd.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game: {memory: last_count, gamma: 0.9, alpha: 0.2, eta: 1.0}
+solve: {n_starts: 1, iterations: 6000, tol: 1.0e-6, start: tft}

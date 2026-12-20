@@ -26,7 +26,5 @@ players:
   AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed0}
   Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed0}
   Exact: {kind: shaper, method: exact, run: outputs/shapers/shapers_ipd/seed0}
-  Sampled: {kind: shaper, method: mixture, run: outputs/shapers/shapers_ipd/seed0}
-  Sampled-ratio: {kind: shaper, method: ratio, run: outputs/shapers/shapers_ipd/seed0}
   First-order: {kind: shaper, method: linear, run: outputs/shapers/shapers_ipd/seed0}
   Ignore: {kind: shaper, method: ignore, run: outputs/shapers/shapers_ipd/seed0}

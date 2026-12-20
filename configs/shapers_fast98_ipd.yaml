@@ -1,0 +1,10 @@
+# configs/shapers_ipd.yaml with only the discount raised. Values grow, so this is a much
+# faster learner than at gamma 0.9.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game: {memory: last_count, gamma: 0.98, alpha: 0.2, eta: 1.0}
+solve: {n_starts: 1, iterations: 800, tol: 1.0e-6}
+# given: first order is told the learner's true policy (see sdi/training/shaped.py)
+train: {iterations: 600, batch_size: 512, lr: 0.05, opponent: given}

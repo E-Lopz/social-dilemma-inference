@@ -1,0 +1,27 @@
+# Panel A of docs/figures/fig_asymmetric.pdf (scripts/shaping_ablation.py): how much of the
+# gain from shaping one learner each approximation recovers, as the learner's rate grows.
+# The game of the whole figure: the 49-round donation game of configs/shapers_ipd.yaml and
+# configs/learning_tournament.yaml (memory last_count, gamma 0.9, alpha 0.2, no errors).
+# One learner that starts uniform and updates once. eta 0.2 is the figure's slow learner,
+# 1.0 its fast one.
+seeds: [42, 1337, 2024, 3407, 12345]
+alpha: 0.2
+
+games:
+  IPD: {game: prisoners_dilemma, payoffs: {R: 2, S: -1, T: 3, P: 0}}
+
+# loqa_temp1 is left out: it is a wrong model of the rate, not an approximation.
+methods: [ignore, eq7, first_order, exact]
+
+# iterations: the most steps an exact solve may take.
+settings:
+  T49 eta0.1: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 0.1, iterations: 6000}
+  T49 eta0.2: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 0.2, iterations: 6000}
+  T49 eta0.5: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 0.5, iterations: 6000}
+  T49 eta1: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 1.0, iterations: 6000}
+exact_iterations: {}
+
+# eq7 and first_order learn from played episodes. opponent given: told the learner's true
+# policy, as the shapers of panels B and C (configs/shapers_ipd.yaml); the older
+# configs/shaping_ablation.yaml estimates it from its moves.
+training: {iterations: 600, batch_size: 512, lr: 0.05, opponent: given}

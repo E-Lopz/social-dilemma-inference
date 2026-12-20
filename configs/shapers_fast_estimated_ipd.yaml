@@ -1,0 +1,9 @@
+# First order against the fast learner of docs/figures/fig_asymmetric.pdf (eta 1.0, gamma 0.9),
+# estimating the learner's policy from the moves it plays instead of being told it. Only for
+# the linear method: exact and ignore do not sample, so they have nothing to estimate.
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+game: {memory: last_count, gamma: 0.9, alpha: 0.2, eta: 1.0}
+train: {iterations: 600, batch_size: 512, lr: 0.05, opponent: estimated}

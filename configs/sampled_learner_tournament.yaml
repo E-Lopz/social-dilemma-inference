@@ -2,7 +2,7 @@
 # (sdi/evaluation/episode_learners.py) instead of from their exact values. Same game, same
 # saved shapers and same starts as configs/learning_tournament.yaml.
 base: configs/learning_tournament.yaml
-rows: [Exact, Sampled, First-order, Ignore, AdAlign-tab, TFT, Grim, AllD]
+rows: [Exact, First-order, Ignore, AdAlign-tab, LOQA-paper, LOQA-tab, TFT, Grim, AllD]
 columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
 copies: 16       # independent learners per cell
 updates: 99      # 100 batches: the first 10 are the length of the exact tournament

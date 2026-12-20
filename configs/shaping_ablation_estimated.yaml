@@ -1,0 +1,24 @@
+# Panel A of docs/figures/fig_asymmetric.pdf (scripts/shaping_ablation.py): how much of the
+# gain from shaping one learner each approximation recovers, as the learner's rate grows.
+# configs/shaping_ablation_unified.yaml with one change: eq7 and first_order estimate the
+# learner's policy from its moves instead of being told it.
+seeds: [42, 1337, 2024, 3407, 12345]
+alpha: 0.2
+
+games:
+  IPD: {game: prisoners_dilemma, payoffs: {R: 2, S: -1, T: 3, P: 0}}
+
+# loqa_temp1 is left out: it is a wrong model of the rate, not an approximation.
+methods: [ignore, eq7, first_order, exact]
+
+# iterations: the most steps an exact solve may take.
+settings:
+  T49 eta0.1: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 0.1, iterations: 6000}
+  T49 eta0.2: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 0.2, iterations: 6000}
+  T49 eta0.5: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 0.5, iterations: 6000}
+  T49 eta1: {n_rounds: 49, memory: last_count, gamma: 0.9, eta: 1.0, iterations: 6000}
+exact_iterations: {}
+
+# opponent estimated: pi2 from the moves it played (sdi/training/shaped.py). The learner starts
+# uniform, which is also the estimate in a state never seen, so this is an easy case for it.
+training: {iterations: 600, batch_size: 512, lr: 0.05, opponent: estimated}

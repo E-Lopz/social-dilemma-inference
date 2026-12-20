@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import yaml
-from learning_tournament import show, state_table
+from learning_tournament import players_of, show, state_table
 
 from sdi.evaluation.episode_learners import learn
 from sdi.evaluation.players import make_players
@@ -36,7 +36,8 @@ def main() -> None:
     base = yaml.safe_load((REPO / config["base"]).read_text(encoding="utf-8"))
     env = make_env(**base["env"], noise=base["noise"])
     needed = {*config["rows"], *config["columns"]}
-    chosen = {k: v for k, v in base["players"].items() if k in needed}
+    everyone = players_of(base, args.seed)
+    chosen = {k: v for k, v in everyone.items() if k in needed}
     players = {p.name: p for p in make_players(env, chosen)}
 
     scores = np.zeros((6, len(config["rows"]), len(config["columns"])))
