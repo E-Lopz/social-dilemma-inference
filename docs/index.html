@@ -6,148 +6,150 @@
 <title>Opponent Shaping with Probabilistic Inference Improves Cooperation</title>
 <!--
   Project page, Fall 2026. One static file, no build step: open it in a browser.
-  Same colours, wording and results as the poster, one section per poster panel.
+  It follows the poster closely: same palette, same wording, same panels.
 
-  PLACEHOLDER: the dashed boxes (class "ph") wait for figures and videos. Put the file in docs/site/,
-  then replace the whole <div class="ph">...</div> with
-      a figure: <img src="site/fig_name.svg" alt="what the figure shows">
-      a video:  <video src="site/name.mp4" controls muted loop playsinline></video>
-  For Melting Pot, also write its answer as the section's <h2> (now "Results to come").
+  Figures live in docs/site/. To turn a poster PDF into one, convert it to SVG (for example with
+  PyMuPDF: page.get_svg_image(text_as_path=True)); keep each file under 500 KB, the repo's limit.
+
+  PLACEHOLDER: the dashed boxes (class "ph") still wait for Melting Pot images and videos. Put the
+  file in docs/site/, then replace the whole <div class="ph">...</div> with
+      an image: <img src="site/NAME.png" alt="what it shows">
+      a video:  <video src="site/NAME.mp4" controls muted loop playsinline></video>
 -->
 <style>
 :root {
   color-scheme: light;
-  --bg: #f3f2ee; --panel: #ffffff; --ink: #0b0b0b; --brand: #442254; --ink2: #52514e; --ink3: #6f6d67;
-  --grid: #e1e0d9; --axis: #c9c8c2; --wash: #f4f3ef;
-  --ours: #1f65b5; --ours-bg: #e4edf8; --opp: #b3283f; --opp-bg: #f9e9ec; --next: #1a7f5a;
+  /* the poster's palette */
+  --bg: #eaecf0; --panel: #ffffff; --ink: #141a2e; --muted: #5c6580; --navy: #1b2a5c;
+  --line: #d5dbe8; --soft: #f2f4f9; --call: #e7eef7;
+  --orange: #d9731a; --blue: #2467b5; --red: #b3273f; --purple: #4b2065; --green: #1e8a6a;
   --sans: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
   --math: "Cambria Math", Cambria, "STIX Two Math", Georgia, serif;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15.5px/1.55 var(--sans); }
-header { background: var(--brand); color: #fff; padding: 36px 16px 28px; }
+header { background: var(--navy); color: #fff; padding: 34px 16px 26px; }
 header > div { max-width: 1008px; margin: 0 auto; }
-main { max-width: 1040px; margin: 0 auto; }
-h1 { font: 700 36px/1.14 var(--sans); margin: 0 0 12px; letter-spacing: -0.015em; text-wrap: balance; max-width: 800px; }
-.lede { font-size: 17.5px; line-height: 1.42; max-width: 820px; margin: 0 0 18px; color: #e9e8e2; text-wrap: pretty; }
-.authors { font-size: 14.5px; color: #d9d8d2; }
-.authors b { color: #fff; font-weight: 600; }
-.authors a { text-decoration: none; border-bottom: 1px dotted rgba(255,255,255,.55); }
+main { max-width: 1040px; margin: 0 auto; padding: 4px 16px 60px; }
+h1 { font: 700 36px/1.15 var(--sans); margin: 0 0 12px; letter-spacing: -0.015em; text-wrap: balance; max-width: 820px; }
+.authors { font-size: 15px; color: #fff; }
+.authors a { color: inherit; text-decoration: none; border-bottom: 1px dotted rgba(255,255,255,.55); }
 .authors a:hover { border-bottom-style: solid; }
+.authors .aff { color: #aeb8d6; margin-left: 6px; }
 .links { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
 .links > * { font-size: 13.5px; color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,.42); border-radius: 999px; padding: 5px 14px; }
-.links a:hover { background: #fff; color: var(--ink); }
-.links .soon { color: #cfc6d6; border-style: dashed; }
-main { padding: 4px 16px 60px; }
+.links a:hover { background: #fff; color: var(--navy); }
+.links .soon { color: #aeb8d6; border-style: dashed; }
 
 /* sticky nav: where you are on the page */
-nav { position: sticky; top: 0; z-index: 20; background: rgba(243,242,238,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--grid); }
-nav > div { position: relative; max-width: 1040px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+nav { position: sticky; top: 0; z-index: 20; background: rgba(234,236,240,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+nav > div { max-width: 1040px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 nav > div::-webkit-scrollbar { display: none; }
-nav a { white-space: nowrap; text-decoration: none; font-size: 13px; color: var(--ink2); padding: 5px 10px; border-radius: 999px; }
-nav a:hover { color: var(--ink); background: var(--wash); }
-nav a.on { background: var(--brand); color: #fff; }
+nav a { white-space: nowrap; text-decoration: none; font-size: 13px; color: var(--muted); padding: 5px 10px; border-radius: 999px; }
+nav a:hover { color: var(--ink); background: #fff; }
+nav a.on { background: var(--navy); color: #fff; }
 
-/* one pattern for every section: a numbered topic, then the finding as the heading */
-.sec { background: var(--panel); border: 1px solid var(--grid); border-radius: 12px; padding: 22px 24px; margin-top: 20px; scroll-margin-top: 64px; }
-.kick { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; color: var(--ink2); margin: 0 0 6px; }
-.num { flex: none; width: 21px; height: 21px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 12px; line-height: 21px; text-align: center; }
-h2 { font: 700 23px/1.22 var(--sans); margin: 0 0 12px; max-width: 880px; text-wrap: balance; letter-spacing: -0.01em; }
-h3 { font: 600 15.5px/1.3 var(--sans); margin: 0 0 8px; }
-.panel { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--grid); }
+/* cards, as on the poster: a heading with a rule under it, or a navy title bar */
+.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px 22px; margin-top: 20px; scroll-margin-top: 60px; }
+.sec > h2 { font: 700 24px/1.25 var(--sans); margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--ink);
+  display: flex; align-items: center; gap: 10px; }
+.bar { background: var(--navy); color: #fff; margin: -20px -24px 18px; padding: 12px 24px; border-radius: 9px 9px 0 0;
+  font: 700 20px/1.3 var(--sans); display: flex; align-items: center; gap: 10px; }
+.num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--orange); color: #fff; font-size: 15px; line-height: 26px; text-align: center; font-weight: 700; }
+h3 { font: 700 19px/1.3 var(--sans); margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+.sub { scroll-margin-top: 60px; }
+.sub + .sub { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
+h4 { font: 600 15.5px/1.35 var(--sans); margin: 20px 0 8px; }
+h4 .k { color: var(--blue); font-weight: 700; margin-right: 6px; }
 p { margin: 0 0 10px; }
 p:last-child, ul:last-child, ol:last-child { margin-bottom: 0; }
-a { color: inherit; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
+a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }
 a:hover { text-decoration-color: currentColor; }
-.big { font-size: 17.5px; line-height: 1.45; }
-.lead { max-width: 800px; }
-.q { list-style: none; margin: 0; padding: 0; counter-reset: q; }
-.q li { counter-increment: q; position: relative; padding-left: 30px; margin-bottom: 5px; font-weight: 600; }
-.q li a { text-decoration: none; }
-.q li a:hover { text-decoration: underline; }
-.q li::before { content: counter(q); position: absolute; left: 0; top: 1px; width: 21px; height: 21px; border-radius: 50%;
-  background: var(--brand); color: #fff; font-size: 12px; line-height: 21px; text-align: center; }
+.lead { max-width: 820px; font-size: 16.5px; }
 
-/* diagram rules must not start with "svg": the episodes are drawn with <use>, which such rules do not reach */
-/* model: diagram on the left, the first two steps on the right */
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; }
-.row2 > * { min-width: 0; }
+/* the poster's blue callout under each figure */
+.call { background: var(--call); border-left: 4px solid var(--blue); border-radius: 4px; padding: 9px 14px; margin: 10px 0 0; max-width: 880px; }
+.fig { display: block; width: 100%; height: auto; margin: 0 auto; }
+.fig.a { max-width: 680px; } .fig.bc { max-width: 760px; }
 .scroll { overflow-x: auto; }
-svg { width: 100%; height: auto; display: block; }
-text { font: 17px var(--sans); fill: var(--ink2); }
+.wide { min-width: 0; }
+
+/* model */
+.diagram { max-width: 700px; margin: 0 auto; }
+svg.d { width: 100%; height: auto; display: block; }
+/* diagram rules must not start with "svg": the episodes are drawn with <use>, which such rules do not reach */
+text { font: 17px var(--sans); fill: var(--muted); }
 .m { font: italic 24px var(--math); fill: var(--ink); text-anchor: middle; }
 .s { font-size: 15px; }
 .node { fill: #fff; stroke: var(--ink); stroke-width: 1.8; }
 .e { fill: none; stroke: var(--ink); stroke-width: 1.8; }
-.ours { stroke: var(--ours); } .opp { stroke: var(--opp); } .shape { stroke: var(--brand); stroke-width: 3; }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 14px 0 0; font-size: 14px; }
-dt { font-family: var(--math); font-style: italic; }
-dd { margin: 0; color: var(--ink2); }
-.box { background: var(--wash); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; overflow-x: auto; }
-.box h3 { margin-bottom: 4px; }
-.box p { font-size: 14px; color: var(--ink2); margin: 0 0 6px; }
-.box p:last-child { margin-bottom: 0; }
-.box .lab { font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+.ours { stroke: var(--blue); } .opp { stroke: var(--red); }
+.legend { text-align: center; font-size: 14px; color: var(--muted); margin: 10px auto 0; max-width: 820px; }
+.legend math { font-size: 15px; }
+.step { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; }
+.step h4 { margin: 0 0 6px; color: var(--navy); }
+.step p { font-size: 14.5px; }
+.down { text-align: center; color: var(--orange); font-size: 16px; line-height: 1; margin: 6px 0; }
 math { font-family: var(--math); font-size: 17px; }
-math[display="block"] { margin: 6px 0; }
+math[display="block"] { margin: 8px 0; }
+.tcap { font-weight: 700; color: var(--navy); text-transform: uppercase; font-size: 12.5px; letter-spacing: .04em; margin: 22px 0 6px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
-thead th { color: var(--ink2); font-weight: 500; font-size: 13px; }
-tbody th { font-weight: 600; }
-tr.us th { color: var(--brand); }
-td.rho { white-space: nowrap; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-weight: 700; border-bottom: 2px solid var(--ink); }
+tbody th { font-weight: 700; white-space: nowrap; }
+td.c { white-space: nowrap; }
+tr.us th, tr.us td { font-weight: 700; }
 .tbl { overflow-x: auto; }
+sup.r { font-size: 11px; color: var(--muted); font-weight: 400; }
+sup.r a { text-decoration: none; }
 
 /* placeholders */
-.ph { display: grid; place-content: center; justify-items: center; gap: 4px; min-height: 250px; padding: 20px; text-align: center;
-  border: 1.5px dashed var(--axis); border-radius: 8px; background: var(--wash); color: var(--ink2); font-size: 14px; }
-.ph b { color: var(--brand); font-size: 15px; }
-.ph span { max-width: 460px; }
-.ph.tall { min-height: 320px; }
-.ph i { font-style: normal; width: 44px; height: 44px; border-radius: 50%; background: var(--brand); color: #fff;
+.ph { display: grid; place-content: center; justify-items: center; gap: 4px; min-height: 220px; padding: 20px; text-align: center;
+  border: 1.5px dashed #b9c2d6; border-radius: 8px; background: #f7f8fb; color: var(--muted); font-size: 14px; }
+.ph b { color: var(--navy); font-size: 15px; font-family: ui-monospace, Consolas, monospace; }
+.ph i { font-style: normal; width: 44px; height: 44px; border-radius: 50%; background: var(--navy); color: #fff;
   display: grid; place-items: center; font-size: 15px; padding-left: 3px; margin-bottom: 4px; }
-.cap { font-size: 14px; color: var(--ink2); margin-top: 8px; max-width: 880px; }
-.mp { display: grid; grid-template-columns: 1fr 2.4fr; gap: 20px 28px; }
-.mp > * { min-width: 0; }
-.mp .ph { min-height: 170px; } .mp .ph + .ph { margin-top: 12px; } .mp .ph.tall { min-height: 352px; }
-.vids { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.vids .ph { min-height: 0; aspect-ratio: 1 / 1; }
-.vids video { width: 100%; display: block; border-radius: 8px; background: #000; image-rendering: pixelated; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.three .ph { min-height: 0; aspect-ratio: 1 / 1; }
+.three video { width: 100%; display: block; border-radius: 8px; background: #000; image-rendering: pixelated; }
+.note { font-size: 14px; color: var(--muted); margin-top: 8px; }
 
-.dark { background: var(--brand); color: #fff; border-color: var(--brand); }
-.dark .kick { color: #cfc6d6; }
-.dark p { color: #dcd6e1; font-size: 14.5px; }
-.take { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px; }
-.take p { margin: 0; }
-.take b { display: block; color: #fff; font-size: 16px; margin-bottom: 2px; }
-.lim { list-style: none; margin: 0; padding: 0; font-size: 14.5px; columns: 2; column-gap: 32px; }
-.lim li { padding-left: 18px; margin-bottom: 5px; position: relative; break-inside: avoid; }
-.lim li::before { content: "–"; position: absolute; left: 0; color: var(--opp); }
-.lim li.next::before { content: "→"; color: var(--next); }
-.team-intro { margin: 0 0 14px; color: var(--ink2); max-width: 820px; }
+/* takeaways: the navy card */
+.dark { background: var(--navy); color: #fff; border-color: var(--navy); }
+.dark > h2 { border-bottom-color: #fff; }
+.take { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; }
+.take p { margin: 0; color: #c9d0e4; font-size: 14.5px; }
+.take b { display: block; color: #fff; font-size: 17px; margin-bottom: 2px; }
+.lim { list-style: none; margin: 0; padding: 0; font-size: 15px; columns: 2; column-gap: 32px; }
+.lim li { padding-left: 20px; margin-bottom: 8px; position: relative; break-inside: avoid; }
+.lim li::before { content: "–"; position: absolute; left: 0; color: var(--orange); font-weight: 700; }
+.lim li.next::before { content: "→"; color: var(--green); }
+.team-intro { margin: 0 0 14px; color: var(--muted); }
 .team { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.team li { border: 1px solid var(--grid); border-radius: 8px; padding: 10px 12px; }
+.team li { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .team b { display: block; font-size: 15px; }
-.team span { color: var(--ink3); font-size: 14px; }
-.team a, .team-repo a { color: var(--brand); font-size: 14px; overflow-wrap: anywhere; }
-.team-repo { margin: 14px 0 0; font-size: 14px; color: var(--ink2); }
-.refs { font-size: 13.5px; color: var(--ink2); }
-.refs ul { margin: 6px 0 0; padding-left: 18px; }
-footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
-:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+.team span { color: var(--muted); font-size: 14px; }
+.team a, .team-repo a { color: var(--blue); font-size: 14px; overflow-wrap: anywhere; }
+.team-repo { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.refs ol { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.refs li { margin-bottom: 4px; padding-left: 30px; text-indent: -30px; }
+footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 @media (max-width: 820px) {
-  h1 { font-size: 27px; } .lede { font-size: 16px; } .sec { padding: 16px; } h2 { font-size: 20px; }
-  .row2, .take, .mp, .team { grid-template-columns: 1fr; }
+  h1 { font-size: 27px; } .sec { padding: 16px 16px 18px; } .bar { margin: -16px -16px 16px; padding: 11px 16px; font-size: 18px; }
+  .sec > h2 { font-size: 21px; } h3 { font-size: 17px; }
+  .take, .team, .two { grid-template-columns: 1fr; }
   .lim { columns: 1; }
-  .ph, .ph.tall, .mp .ph, .mp .ph.tall { min-height: 170px; }
 }
 @media (max-width: 640px) {
-  main { padding: 4px 10px 40px; } .sec { padding: 16px 14px; }
+  main { padding: 4px 10px 40px; }
   nav > div { padding: 6px 10px; } nav a { padding: 9px 11px; }
-  .scroll svg { min-width: 560px; }
-  .vids { grid-template-columns: 1fr; }
+  .diagram { overflow-x: auto; } .diagram svg.d { min-width: 560px; }
+  .wide { min-width: 680px; }
+  .three { grid-template-columns: 1fr; }
   math { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -156,10 +158,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
 <body>
 <header><div>
   <h1><em>Opponent Shaping</em> with Probabilistic Inference Improves Cooperation</h1>
-  <p class="lede">We write the interaction between learning agents as one probabilistic graphical model. Inference in it
-  gives a new shaping objective that contains LOLA, POLA, LOQA and Advantage Alignment as special cases, and an agent
-  that learns to cooperate in self-play without ever seeing its opponent's policy.</p>
-  <div class="authors"><b><a href="mailto:francisco.lopez@mila.quebec">Francisco Emiliano Lopez</a>, Kains Kavuluri, Vivaik Malik</b> · Université de Montréal and Mila, Fall 2026</div>
+  <div class="authors"><a href="mailto:francisco.lopez@mila.quebec">Francisco Emiliano Lopez</a>, Kains Kavuluri, Vivaik Malik<span class="aff">Université de Montréal and Mila, Fall 2026</span></div>
   <div class="links">
     <a href="https://github.com/E-Lopz/social-dilemma-inference">Code and tests</a>
     <a href="#team">Contact us</a>
@@ -168,235 +167,196 @@ footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
   </div>
 </div></header>
 <nav aria-label="Sections"><div>
-  <a href="#problem">Problem</a><a href="#model">1 · Model</a><a href="#naive">2 · Naive learner</a><a href="#tournament">3 · Tournament</a><a href="#meltingpot">4 · Melting Pot</a><a href="#take">Takeaways</a><a href="#limits">Limitations</a><a href="#team">Contact</a>
+  <a href="#problem">Problem</a><a href="#model">1 · Model &amp; Theory</a><a href="#naive">2 · Naive learner</a><a href="#tournament">3 · Tournament</a><a href="#meltingpot">4 · Melting Pot</a><a href="#take">Takeaways</a><a href="#limits">Limitations</a><a href="#team">Contact</a>
 </div></nav>
 <main>
 
 <!-- ======================= Problem ======================= -->
 <section class="sec" id="problem">
-  <p class="kick">Problem</p>
+  <h2>Problem</h2>
   <div class="lead">
-    <p class="big">In general-sum games, standard RL agents usually settle on <b>suboptimal strategies</b>, because each
-    optimizes its own selfish objective. We want multi-agent RL agents that <b>cooperate without being exploited</b>.</p>
-    <p>We model the multi-agent interaction as a <b>probabilistic graphical model</b>. Inference in it gives new
-    objectives with a natural interpretation. What we show:</p>
-    <ol class="q">
-      <li><a href="#model">Existing opponent shapers are special cases of one objective</a></li>
-      <li><a href="#naive">The objective shapes a naive learner, but alone it extorts rather than cooperates</a></li>
-      <li><a href="#tournament">In self-play, our agent learns to cooperate and holds up in a 15-player tournament</a></li>
-      <li><a href="#meltingpot">The same objective scales to Melting Pot</a></li>
-    </ol>
+    <p>In general-sum games, standard RL agents usually converge to <b>suboptimal strategies</b> because each optimizes
+    its own selfish objective. We want MARL agents that can <b>cooperate without being exploited</b>.</p>
+    <p>We model the multi-agent interaction as a <b>probabilistic graphical model (PGM)</b>, which lets us derive novel
+    objectives with a natural interpretation.</p>
   </div>
 </section>
 
-<!-- ======================= 1 · Model ======================= -->
+<!-- ======================= 1 · Model & Theory ======================= -->
 <section class="sec" id="model">
-  <p class="kick"><span class="num">1</span>Model and theory</p>
-  <h2>Inference in one graphical model gives a new shaping objective</h2>
-  <div class="row2">
-    <div>
-      <div class="scroll" tabindex="0" role="group" aria-label="Diagram of the model">
-      <svg viewBox="50 104 756 492" role="img" aria-label="Two episodes of the graphical model. Our shared policy theta picks our action in both episodes. Each round has our action, the opponent's action, and an optimality variable for each player. The opponent's policy in episode k picks its actions there. Its policy for episode k+1 comes from its previous policy and from what happened in episode k, which is how our policy shapes it.">
-        <defs>
-          <marker id="k" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#0b0b0b"/></marker>
-          <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1f65b5"/></marker>
-          <marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b3283f"/></marker>
-          <marker id="p" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#442254"/></marker>
-          <g id="ep">
-            <rect x="61" y="218" width="320" height="252" rx="9" fill="#f4f3ef" stroke="#a9a7a0" stroke-width="1.4"/>
-            <path class="e" d="M124 325L164 295" marker-end="url(#k)"/><path class="e" d="M124 353L164 383" marker-end="url(#k)"/>
-            <path class="e" d="M207 287L318 330" marker-end="url(#k)"/><path class="e" d="M207 391L318 348" marker-end="url(#k)"/>
-            <path class="e ours" d="M208 274L242 267" marker-end="url(#b)"/><path class="e ours" d="M197 379L254 284" marker-end="url(#b)"/>
-            <path class="e opp" d="M197 299L254 394" marker-end="url(#r)"/><path class="e opp" d="M208 404L242 411" marker-end="url(#r)"/>
-            <circle class="node" cx="105" cy="339" r="23.5"/><circle class="node" cx="185" cy="279" r="23.5"/>
-            <circle class="node" cx="185" cy="399" r="23.5"/><circle class="node" cx="342" cy="339" r="23.5"/>
-            <circle cx="268" cy="262" r="23.5" fill="#d9e6f6" stroke="#1f65b5" stroke-width="1.8"/>
-            <circle cx="268" cy="416" r="23.5" fill="#f9e9ec" stroke="#b3283f" stroke-width="1.8"/>
-            <text class="m" x="105" y="346">h<tspan class="s" dy="5">t</tspan></text>
-            <text class="m" x="185" y="286">a<tspan class="s" dy="5">t</tspan></text>
-            <text class="m" x="185" y="406">b<tspan class="s" dy="5">t</tspan></text>
-            <text class="m" x="342" y="345" style="font-size:21px">h<tspan class="s" dy="5" style="font-size:13px">t+1</tspan></text>
-            <text class="m" x="264" y="270" style="fill:#1f65b5">O</text>
-            <text class="m s" x="280" y="259" style="fill:#1f65b5;font-style:normal;font-size:14px">1</text>
-            <text class="m s" x="280" y="277" style="fill:#1f65b5;font-size:14px">t</text>
-            <text class="m" x="264" y="424" style="fill:#b3283f">O</text>
-            <text class="m s" x="280" y="413" style="fill:#b3283f;font-style:normal;font-size:14px">2</text>
-            <text class="m s" x="280" y="431" style="fill:#b3283f;font-size:14px">t</text>
-            <text x="372" y="461" text-anchor="end">survival γ</text>
-          </g>
-        </defs>
-        <use href="#ep"/><use href="#ep" x="413"/>
-        <text x="75" y="243" style="font-weight:600">Episode k</text>
-        <text x="488" y="243" style="font-weight:600">Episode k+1</text>
-        <path d="M382 251H472" stroke="#6f6d67" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#k)"/>
-        <text x="418" y="210" text-anchor="end">episode survival λ</text>
-        <path class="e ours" d="M402 137C270 137 185 175 185 253" marker-end="url(#b)"/>
-        <path class="e ours" d="M454 137C560 137 598 175 598 253" marker-end="url(#b)"/>
-        <path class="e opp" d="M185 539V425" marker-end="url(#r)"/><path class="e opp" d="M598 539V425" marker-end="url(#r)"/>
-        <path class="e opp" d="M223 562H550" marker-end="url(#r)" style="stroke-width:2.4"/>
-        <path class="e shape" d="M335 471V492Q335 502 345 502H561Q575 502 575 512V536" marker-end="url(#p)"/>
-        <rect x="402" y="115" width="52" height="45" rx="5" fill="#e4edf8" stroke="#1f65b5" stroke-width="2"/>
-        <text class="m" x="428" y="146" style="fill:#1f65b5;font-size:28px">θ</text>
-        <g style="fill:#1f65b5;font-style:italic">
-          <text x="296" y="128" text-anchor="middle" style="fill:inherit">q<tspan class="s" dy="4">θ</tspan><tspan dy="-4">(a</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4"> | h</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4">)</tspan></text>
-          <text x="560" y="128" text-anchor="middle" style="fill:inherit">q<tspan class="s" dy="4">θ</tspan><tspan dy="-4">(a</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4"> | h</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4">)</tspan></text>
-        </g>
-        <rect x="149" y="540" width="73" height="45" rx="5" fill="#f9e9ec" stroke="#b3283f" stroke-width="2"/>
-        <rect x="553" y="540" width="90" height="45" rx="5" fill="#f9e9ec" stroke="#b3283f" stroke-width="2"/>
-        <g style="fill:#b3283f">
-          <text class="m" x="179" y="570" style="fill:inherit">π</text><text class="m" x="195" y="558" style="fill:inherit;font-style:normal;font-size:15px">2</text><text class="m" x="195" y="577" style="fill:inherit;font-size:15px">k</text>
-          <text class="m" x="583" y="570" style="fill:inherit">π</text><text class="m" x="599" y="558" style="fill:inherit;font-style:normal;font-size:15px">2</text><text class="m" x="608" y="577" style="fill:inherit;font-size:15px">k+1</text>
-          <text x="386" y="553" text-anchor="middle" style="fill:inherit">memory edge (ρ)</text>
-        </g>
-        <text x="440" y="525" text-anchor="middle" style="fill:#442254;font-weight:600">opponent learns from episode k</text>
-      </svg>
-      </div>
-      <dl>
-        <dt>θ</dt><dd>our policy, shared by all episodes</dd>
-        <dt><math><msubsup><mi>π</mi><mi>k</mi><mn>2</mn></msubsup></math></dt><dd>the opponent's policy in episode <i>k</i></dd>
-        <dt><math><msubsup><mi>O</mi><mi>t</mi><mi>i</mi></msubsup></math></dt><dd>optimality of player <i>i</i>,
-          <math><mi>p</mi><mo stretchy="false">(</mo><msubsup><mi>O</mi><mi>t</mi><mi>i</mi></msubsup><mo>=</mo><mn>1</mn><mo stretchy="false">)</mo><mo>=</mo><msup><mi>e</mi><mrow><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup><mo>/</mo><msub><mi>α</mi><mi>i</mi></msub></mrow></msup></math></dd>
-        <dt><math><msub><mi>w</mi><mn>0</mn></msub><mo stretchy="false">(</mo><mi>h</mi><mo stretchy="false">)</mo></math></dt><dd>how often we visit history <i>h</i> in episode 0</dd>
-        <dt>ρ</dt><dd>the opponent's memory, 0 or 1: 0 forgets, 1 keeps its last policy</dd>
-      </dl>
-    </div>
-    <div>
-      <div class="box">
-        <h3>Step 1 · Exact inference is optimistic</h3>
-        <math display="block"><mi>p</mi><mo stretchy="false">(</mo><msub><mi>b</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>h</mi><mi>t</mi></msub><mo>,</mo><msub><mi>a</mi><mi>t</mi></msub><mo>,</mo><msubsup><mi>O</mi><mrow><mi>t</mi><mo>:</mo><mi>T</mi></mrow><mn>1</mn></msubsup><mo>=</mo><mn>1</mn><mo stretchy="false">)</mo><mo>∝</mo><msup><mi>π</mi><mn>2</mn></msup><mo stretchy="false">(</mo><msub><mi>b</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>h</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mspace width=".15em"/><msup><mi>e</mi><mrow><msubsup><mi>Q</mi><mtext>ex</mtext><mn>1</mn></msubsup><mo stretchy="false">(</mo><msub><mi>h</mi><mi>t</mi></msub><mo>,</mo><msub><mi>a</mi><mi>t</mi></msub><mo>,</mo><msub><mi>b</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo>/</mo><mi>α</mi></mrow></msup></math>
-        <p>Conditioning on our optimality makes the model imagine a helpful opponent: the posterior over its move
-        <i>b<sub>t</sub></i> shifts toward moves that reward us, so each of our actions is judged as if the opponent
-        will play along (Levine 2018).</p>
-      </div>
-      <div class="box">
-        <h3>Step 2 · Variational inference removes the optimism</h3>
-        <p>We keep everything we do not control at its true distribution and optimize only our own policy. The ELBO then
-        finds the best policy that does not count on an imagined opponent.</p>
-        <p class="lab">The opponent: a naive learner, one episode at a time</p>
-        <math display="block"><msubsup><mi>π</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>b</mi><mo>∣</mo><mi>h</mi><mo stretchy="false">)</mo><mo>∝</mo><msubsup><mi>π</mi><mi>k</mi><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>b</mi><mo>∣</mo><mi>h</mi><mo stretchy="false">)</mo><mspace width=".15em"/><msup><mi>e</mi><mrow><mi>η</mi><msubsup><mi>A</mi><mi>k</mi><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>h</mi><mo>,</mo><mi>b</mi><mo stretchy="false">)</mo></mrow></msup></math>
-        <p class="lab">Us: a discounted sum of future episode scores</p>
-        <math display="block"><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>λ</mi><mo stretchy="false">)</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><mi>∞</mi></munderover><msup><mi>λ</mi><mi>k</mi></msup><mspace width=".15em"/><msup><mi>V</mi><mn>1</mn></msup><mo stretchy="false">(</mo><mi>θ</mi><mo>,</mo><msubsup><mi>π</mi><mi>k</mi><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></math>
-        <p>The opponent assumes our policy is fixed, so it never shapes us. We shape it across episodes, through
-        θ → τ<sub><i>k</i></sub> → π<sup>2</sup><sub><i>k</i>+1</sub>(θ). λ sets how much future episodes count.</p>
-      </div>
-    </div>
+  <h2><span class="num">1</span>Model &amp; Theory</h2>
+  <div class="diagram" tabindex="0" role="group" aria-label="Diagram of the model">
+  <svg class="d" viewBox="50 104 756 500" role="img" aria-label="Two episodes of the graphical model. Our shared policy theta picks our action in both episodes. Each round has our action, the opponent's action, and an optimality variable for each player. The opponent's policy in episode k picks its actions there. Its policy for episode k+1 comes from its previous policy, through the prior (memory) edge, and from episode k and its optimality: the opponent's learning transition.">
+    <defs>
+      <marker id="k" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#141a2e"/></marker>
+      <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#2467b5"/></marker>
+      <marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b3273f"/></marker>
+      <g id="ep">
+        <rect x="61" y="218" width="320" height="252" rx="9" fill="#f2f4f9" stroke="#9aa6c2" stroke-width="1.4"/>
+        <path class="e" d="M124 325L164 295" marker-end="url(#k)"/><path class="e" d="M124 353L164 383" marker-end="url(#k)"/>
+        <path class="e" d="M207 287L318 330" marker-end="url(#k)"/><path class="e" d="M207 391L318 348" marker-end="url(#k)"/>
+        <path class="e ours" d="M208 274L242 267" marker-end="url(#b)"/><path class="e ours" d="M197 379L254 284" marker-end="url(#b)"/>
+        <path class="e opp" d="M197 299L254 394" marker-end="url(#r)"/><path class="e opp" d="M208 404L242 411" marker-end="url(#r)"/>
+        <circle class="node" cx="105" cy="339" r="23.5"/><circle class="node" cx="185" cy="279" r="23.5"/>
+        <circle class="node" cx="185" cy="399" r="23.5"/><circle class="node" cx="342" cy="339" r="23.5"/>
+        <circle cx="268" cy="262" r="23.5" fill="#e7eef7" stroke="#2467b5" stroke-width="1.8"/>
+        <circle cx="268" cy="416" r="23.5" fill="#f8ecee" stroke="#b3273f" stroke-width="1.8"/>
+        <text class="m" x="105" y="346">h<tspan class="s" dy="5">t</tspan></text>
+        <text class="m" x="185" y="286">a<tspan class="s" dy="5">t</tspan></text>
+        <text class="m" x="185" y="406">b<tspan class="s" dy="5">t</tspan></text>
+        <text class="m" x="342" y="345" style="font-size:21px">h<tspan class="s" dy="5" style="font-size:13px">t+1</tspan></text>
+        <text class="m" x="264" y="270" style="fill:#2467b5">O</text>
+        <text class="m s" x="280" y="259" style="fill:#2467b5;font-style:normal;font-size:14px">1</text>
+        <text class="m s" x="280" y="277" style="fill:#2467b5;font-size:14px">t</text>
+        <text class="m" x="264" y="424" style="fill:#b3273f">O</text>
+        <text class="m s" x="280" y="413" style="fill:#b3273f;font-style:normal;font-size:14px">2</text>
+        <text class="m s" x="280" y="431" style="fill:#b3273f;font-size:14px">t</text>
+        <text x="372" y="461" text-anchor="end">surv. γ</text>
+      </g>
+    </defs>
+    <use href="#ep"/><use href="#ep" x="413"/>
+    <text x="75" y="243" style="font-weight:700;fill:#141a2e">Episode k</text>
+    <text x="488" y="243" style="font-weight:700;fill:#141a2e">Episode k+1</text>
+    <path d="M382 251H472" stroke="#5c6580" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#k)"/>
+    <text x="427" y="210" text-anchor="middle">surv. λ</text>
+    <path class="e ours" d="M402 137C270 137 185 175 185 253" marker-end="url(#b)"/>
+    <path class="e ours" d="M454 137C560 137 598 175 598 253" marker-end="url(#b)"/>
+    <path class="e opp" d="M185 539V425" marker-end="url(#r)"/><path class="e opp" d="M598 539V425" marker-end="url(#r)"/>
+    <path class="e opp" d="M223 562H550" marker-end="url(#r)" style="stroke-width:2.4"/>
+    <path class="e opp" d="M335 471V492Q335 502 345 502H561Q575 502 575 512V536" marker-end="url(#r)" style="stroke-width:2.4"/>
+    <rect x="402" y="115" width="52" height="45" rx="5" fill="#e7eef7" stroke="#2467b5" stroke-width="2"/>
+    <text class="m" x="428" y="146" style="fill:#2467b5;font-size:28px">θ</text>
+    <g style="fill:#2467b5;font-style:italic">
+      <text x="296" y="128" text-anchor="middle" style="fill:inherit">q<tspan class="s" dy="4">θ</tspan><tspan dy="-4">(a</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4"> | h</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4">)</tspan></text>
+      <text x="560" y="128" text-anchor="middle" style="fill:inherit">q<tspan class="s" dy="4">θ</tspan><tspan dy="-4">(a</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4"> | h</tspan><tspan class="s" dy="4">t</tspan><tspan dy="-4">)</tspan></text>
+    </g>
+    <rect x="149" y="540" width="73" height="45" rx="5" fill="#f8ecee" stroke="#b3273f" stroke-width="2"/>
+    <rect x="553" y="540" width="90" height="45" rx="5" fill="#f8ecee" stroke="#b3273f" stroke-width="2"/>
+    <g style="fill:#b3273f">
+      <text class="m" x="179" y="570" style="fill:inherit">π</text><text class="m" x="195" y="558" style="fill:inherit;font-style:normal;font-size:15px">2</text><text class="m" x="195" y="577" style="fill:inherit;font-size:15px">k</text>
+      <text class="m" x="583" y="570" style="fill:inherit">π</text><text class="m" x="599" y="558" style="fill:inherit;font-style:normal;font-size:15px">2</text><text class="m" x="608" y="577" style="fill:inherit;font-size:15px">k+1</text>
+      <text x="440" y="525" text-anchor="middle" style="fill:inherit">episode k &amp; O<tspan dy="-6" style="font-size:11px">2</tspan><tspan dx="-6" dy="10" style="font-size:11px">k</tspan></text>
+      <text x="386" y="555" text-anchor="middle" style="fill:inherit;font-size:14.5px">prior (memory) edge: π<tspan dy="-6" style="font-size:10px">2</tspan><tspan dx="-5" dy="10" style="font-size:10px">k+1</tspan><tspan dy="-4"> ∝ π</tspan><tspan dy="-6" style="font-size:10px">2</tspan><tspan dx="-5" dy="10" style="font-size:10px">k</tspan><tspan dy="-4"> e</tspan><tspan dy="-7" style="font-size:10px">ηA²ₖ</tspan></text>
+      <text x="386" y="590" text-anchor="middle" style="fill:inherit;font-size:14.5px">opponent's learning transition K<tspan dy="4" style="font-size:10px">opp</tspan></text>
+    </g>
+  </svg>
   </div>
-  <div class="box" style="margin-top:12px">
-    <h3>Step 3 · A first-order surrogate scales it to sample-based RL</h3>
+  <p class="legend">θ: our shared policy •
+    <math><msubsup><mi>π</mi><mi>k</mi><mn>2</mn></msubsup></math>: opponent policy in ep. <i>k</i> •
+    <math><msubsup><mi>O</mi><mi>t</mi><mi>i</mi></msubsup></math>: optimality,
+    <math><mi>p</mi><mo stretchy="false">(</mo><msubsup><mi>O</mi><mi>t</mi><mi>i</mi></msubsup><mo>=</mo><mn>1</mn><mo stretchy="false">)</mo><mo>=</mo><msup><mi>e</mi><mrow><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup><mo>/</mo><msub><mi>α</mi><mi>i</mi></msub></mrow></msup></math><br>
+    <math><msub><mi>w</mi><mn>0</mn></msub><mo stretchy="false">(</mo><mi>h</mi><mo stretchy="false">)</mo></math>: how often we visit <i>h</i> in episode 0 •
+    <math><mi>ρ</mi><mo>∈</mo><mo stretchy="false">{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false">}</mo></math>: opponent memory</p>
+
+  <div class="step" style="margin-top:18px">
+    <h4>1. Exact inference is optimistic</h4>
+    <math display="block"><mi>p</mi><mo>(</mo><msub><mi>b</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>h</mi><mi>t</mi></msub><mo>,</mo><msub><mi>a</mi><mi>t</mi></msub><mo>,</mo><msubsup><mi>O</mi><mrow><mi>t</mi><mo>:</mo><mi>T</mi></mrow><mn>1</mn></msubsup><mo>=</mo><mn>1</mn><mo>)</mo><mo>∝</mo><msup><mi>π</mi><mn>2</mn></msup><mo stretchy="false">(</mo><msub><mi>b</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>h</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mspace width=".15em"/><msup><mi>e</mi><mrow><msubsup><mi>Q</mi><mtext>ex</mtext><mn>1</mn></msubsup><mo stretchy="false">(</mo><msub><mi>h</mi><mi>t</mi></msub><mo>,</mo><msub><mi>a</mi><mi>t</mi></msub><mo>,</mo><msub><mi>b</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo>/</mo><mi>α</mi></mrow></msup></math>
+    <p>Conditioning on optimality makes the model hallucinate a helpful opponent: the posterior over <i>b<sub>t</sub></i>
+    shifts toward moves that reward us, so each action <i>a<sub>t</sub></i> is judged as if the opponent will play along <a href="#refs">[1]</a>.</p>
+  </div>
+  <div class="down" aria-hidden="true">▼</div>
+  <div class="step">
+    <h4>2. Variational inference removes the optimism</h4>
+    <p>We keep everything we don't control at its true distribution and optimize only our own policy: the ELBO finds the
+    best policy that does not rely on a hallucinated opponent.</p>
+    <math display="block"><munder><munder><mrow><msubsup><mi>π</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>b</mi><mo>∣</mo><mi>h</mi><mo stretchy="false">)</mo><mo>∝</mo><msubsup><mi>π</mi><mi>k</mi><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>b</mi><mo>∣</mo><mi>h</mi><mo stretchy="false">)</mo><mspace width=".15em"/><msup><mi>e</mi><mrow><mi>η</mi><msubsup><mi>A</mi><mi>k</mi><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>h</mi><mo>,</mo><mi>b</mi><mo stretchy="false">)</mo></mrow></msup></mrow><mo stretchy="true">⏟</mo></munder><mtext>opponent: a naive single-episode learner</mtext></munder><mo>,</mo><mspace width="1.2em"/><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>=</mo><munder><munder><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>λ</mi><mo stretchy="false">)</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><mi>∞</mi></munderover><msup><mi>λ</mi><mi>k</mi></msup><mspace width=".15em"/><msup><mi>V</mi><mn>1</mn></msup><mo stretchy="false">(</mo><mi>θ</mi><mo>,</mo><msubsup><mi>π</mi><mi>k</mi><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><mo stretchy="true">⏟</mo></munder><mtext>ours: discounted sum of future episode scores</mtext></munder></math>
+    <p>The opponent assumes our policy is fixed, so it never shapes us. We shape it across episodes through
+    θ → τ<sub><i>k</i></sub> → π<sup>2</sup><sub><i>k</i>+1</sub>(θ); λ sets how much future episodes count.</p>
+  </div>
+  <div class="down" aria-hidden="true">▼</div>
+  <div class="step">
+    <h4>3. A first-order surrogate scales it to sample-based RL</h4>
     <p>We cannot differentiate through every future opponent policy, so we linearize the opponent's update,
     <math><msub><mi>ϕ</mi><mi>k</mi></msub><mo>≈</mo><msub><mi>ϕ</mi><mn>0</mn></msub><mo>+</mo><mi>k</mi><mi>η</mi><msubsup><mi>A</mi><mn>0</mn><mn>2</mn></msubsup></math>,
     with <math><mi>β</mi><mo>=</mo><mi>η</mi><mi>λ</mi><mo>/</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>λ</mi><mo stretchy="false">)</mo></math>:</p>
     <math display="block"><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>≈</mo><msup><mi>V</mi><mn>1</mn></msup><mo stretchy="false">(</mo><mi>θ</mi><mo>,</mo><msubsup><mi>π</mi><mn>0</mn><mn>2</mn></msubsup><mo stretchy="false">)</mo><mo>+</mo><mi>β</mi><munder><mo>∑</mo><mi>h</mi></munder><msub><mi>w</mi><mn>0</mn></msub><mo stretchy="false">(</mo><mi>h</mi><mo stretchy="false">)</mo><mspace width=".15em"/><msub><mi mathvariant="normal">Cov</mi><mrow><mi>b</mi><mo>∼</mo><msubsup><mi>π</mi><mn>0</mn><mn>2</mn></msubsup><mo stretchy="false">(</mo><mo>·</mo><mo>∣</mo><mi>h</mi><mo stretchy="false">)</mo></mrow></msub><mo>[</mo><msubsup><mi>Q</mi><mn>0</mn><mn>1</mn></msubsup><mo stretchy="false">(</mo><mi>h</mi><mo>,</mo><mi>b</mi><mo stretchy="false">)</mo><mo>,</mo><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>h</mi><mo>,</mo><mi>b</mi><mo stretchy="false">)</mo><mo>]</mo><mo>+</mo><mi>O</mi><mo stretchy="false">(</mo><msup><mi>η</mi><mn>2</mn></msup><mo stretchy="false">)</mo></math>
     <math display="block"><msub><mo>∇</mo><mi>θ</mi></msub><mspace width=".15em"/><mi mathvariant="normal">Align</mi><mo>=</mo><munder><mo>∑</mo><mrow><mi>h</mi><mo>,</mo><mi>b</mi></mrow></munder><msubsup><mi>π</mi><mn>0</mn><mn>2</mn></msubsup><mo stretchy="false">(</mo><mi>b</mi><mo>∣</mo><mi>h</mi><mo stretchy="false">)</mo><mo>[</mo><munder><munder><mrow><mo stretchy="false">(</mo><msub><mo>∇</mo><mi>θ</mi></msub><msub><mi>w</mi><mn>0</mn></msub><mo stretchy="false">)</mo><msubsup><mi>A</mi><mn>0</mn><mn>1</mn></msubsup><msubsup><mi>A</mi><mn>0</mn><mn>2</mn></msubsup></mrow><mo stretchy="true">⏟</mo></munder><mtext>visit aligned states</mtext></munder><mo>+</mo><munder><munder><mrow><msub><mi>w</mi><mn>0</mn></msub><mo stretchy="false">(</mo><msub><mo>∇</mo><mi>θ</mi></msub><msubsup><mi>Q</mi><mn>0</mn><mn>1</mn></msubsup><mo stretchy="false">)</mo><msubsup><mi>A</mi><mn>0</mn><mn>2</mn></msubsup></mrow><mo stretchy="true">⏟</mo></munder><mtext>exploit their shift</mtext></munder><mo>+</mo><munder><munder><mrow><msub><mi>w</mi><mn>0</mn></msub><msubsup><mi>A</mi><mn>0</mn><mn>1</mn></msubsup><mo stretchy="false">(</mo><msub><mo>∇</mo><mi>θ</mi></msub><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup><mo stretchy="false">)</mo></mrow><mo stretchy="true">⏟</mo></munder><mtext>shape their incentives</mtext></munder><mo>]</mo></math>
   </div>
-  <div class="panel">
-    <h3>Existing shapers are special cases of the same objective</h3>
-    <div class="tbl">
-    <table>
-      <thead><tr><th>Method</th><th>Choice in our model</th><th>What it keeps</th></tr></thead>
-      <tbody>
-        <tr><th>AdAlign</th><td class="rho">ρ = 1, first order</td><td>only the <math><msub><mo>∇</mo><mi>θ</mi></msub><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup></math> term (drops the other two)</td></tr>
-        <tr><th>LOQA</th><td class="rho">ρ = 0</td><td>memoryless Boltzmann opponent, <math><msup><mi>π</mi><mn>2</mn></msup><mo>∝</mo><msup><mi>e</mi><mrow><mi>η</mi><msup><mi>Q</mi><mn>2</mn></msup></mrow></msup></math></td></tr>
-        <tr><th>LOLA / POLA</th><td class="rho">ρ = 1, weighted step</td><td>visitation-weighted logit update</td></tr>
-        <tr><th>Naive RL (Ignore)</th><td class="rho">η = 0</td><td><math><msup><mi>V</mi><mn>1</mn></msup></math> only</td></tr>
-        <tr class="us"><th>Ours (First-order / Exact)</th><td class="rho">ρ = 1</td><td>all three terms / the exact <math><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo></math></td></tr>
-      </tbody>
-    </table>
-    </div>
+
+  <p class="tcap">We show that existing shapers are special cases of the same objective</p>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Method</th><th>Choice in our model</th><th>What it keeps</th></tr></thead>
+    <tbody>
+      <tr><th>AdAlign <sup class="r"><a href="#refs">[6]</a></sup></th><td class="c">ρ = 1, 1st order</td><td>only the <math><msub><mo>∇</mo><mi>θ</mi></msub><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup></math> term (drops the other two)</td></tr>
+      <tr><th>LOQA <sup class="r"><a href="#refs">[5]</a></sup></th><td class="c">ρ = 0</td><td>memoryless Boltzmann <math><msup><mi>π</mi><mn>2</mn></msup><mo>∝</mo><msup><mi>e</mi><mrow><mi>η</mi><msup><mi>Q</mi><mn>2</mn></msup></mrow></msup></math></td></tr>
+      <tr><th>LOLA <sup class="r"><a href="#refs">[2]</a></sup> / POLA <sup class="r"><a href="#refs">[3]</a></sup></th><td class="c">ρ = 1, weighted step</td><td>visitation-weighted logit update</td></tr>
+      <tr><th>Naive RL (Ignore)</th><td class="c">η = 0</td><td><math><msup><mi>V</mi><mn>1</mn></msup></math> only</td></tr>
+      <tr class="us"><th>Ours (First-order / Exact)</th><td class="c">ρ = 1</td><td>all three terms / exact <math><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo></math></td></tr>
+    </tbody>
+  </table>
   </div>
 </section>
 
-<!-- ======================= 2 · Naive learner ======================= -->
-<section class="sec" id="naive">
-  <p class="kick"><span class="num">2</span>Shaping a naive learner in the Iterated Prisoner's Dilemma</p>
-  <h2>Our objective shapes an adapting opponent, but on its own it exploits rather than cooperates</h2>
-  <p class="lead">One shaper plays a naive learner over repeated episodes. On this small game we can compute the exact
-  objective, so we measure each approximation against it, for a slow learner (η = 0.2) and a fast one (η = 1).</p>
-  <div class="panel">
-    <h3>A · How much of the exact gain the first-order surrogate keeps</h3>
-    <!-- poster panel 2A -->
-    <div class="ph"><b>Figure to come</b><span>Share of the exact gain (%) against the opponent's learning rate η = 0.1, 0.2, 0.5, 1, for First-order (all three terms) and for the opponent-values term alone</span></div>
-    <p class="cap">Linearizing the opponent's update works well for slow learners and breaks down on fast ones, and all
+<!-- ======================= Iterated Prisoner's Dilemma: 2 and 3 ======================= -->
+<section class="sec" id="ipd">
+  <div class="bar">Iterated Prisoner's Dilemma: Shaping Naive Learners and Scaling to Self-Play</div>
+
+  <div class="sub" id="naive">
+    <h3><span class="num">2</span>Shaping a Naive Learner in IPD</h3>
+    <h4><span class="k">A</span>First-order accuracy vs. opponent learning rate η</h4>
+    <img class="fig a" src="site/fig_asym_a.svg" alt="Share of the exact gain kept against the opponent's learning rate. First-order (q2 + q1 + w): 98%, 94%, 78%, 68% for eta = 0.1, 0.2, 0.5, 1. q2 only (opponent values): 81%, 60%, 41%, 42%.">
+    <p class="call">Linearizing the opponent's update works well for slow learners and breaks down on fast ones, and all
     three gradient terms are needed to capture shaping.</p>
-  </div>
-  <div class="panel">
-    <h3>B · Our payoff against a repeated naive learner</h3>
-    <!-- poster panel 2B -->
-    <div class="ph"><b>Figure to come</b><span>Discounted payoff per round over episodes 0 to 9, against a slow and a fast learner: Exact, First-order, opponent values only, and ignoring learning, with mutual cooperation for reference</span></div>
-    <p class="cap">Optimizing our objective really shapes an adapting opponent over time, and closer approximations to
-    the exact objective shape it more.</p>
-  </div>
-  <div class="panel">
-    <h3>C · Where both players end up, from episode 0 to episode 9</h3>
-    <!-- poster panel 2C -->
-    <div class="ph"><b>Figure to come</b><span>Our payoff against the learner's payoff per round, for a slow and a fast learner, with mutual cooperation, mutual defection and the extortion frontier marked</span></div>
-    <p class="cap">Shaping a naive learner on our own leads to exploitation rather than fair cooperation. Getting mutual
-    cooperation takes self-play (next section).</p>
-  </div>
-</section>
 
-<!-- ======================= 3 · Tournament ======================= -->
-<section class="sec" id="tournament">
-  <p class="kick"><span class="num">3</span>A 15-player IPD tournament, trained in self-play</p>
-  <h2>Trained in self-play without seeing its opponent's policy, sdi-agent matches or beats AdAlign and Tit-for-Tat</h2>
-  <p class="lead">Our sdi-agent is <i>zero-peeking</i>: it trains in self-play and never looks at its opponent's policy.
-  It also teaches the RL agents that learn during the match to cooperate.</p>
-  <div class="panel">
-    <!-- poster panel 3 -->
-    <div class="ph tall"><b>Figure to come</b><span>Payoff per round of each agent (row) against each opponent (column), with each row's mean. Trained then fixed: sdi-agent, AdAlign, Naive. Learning during the match: REINFORCE, Q-learner. Bayesian: theory of mind. Memory-one strategies: TFT, GTFT, WSLS, Forgiver, Grim, Extort2. Unconditional: AllC, AllD, Random</span></div>
-    <p class="cap">Colour scale, payoff per round: −1 exploited, 0 both defect, 2 both cooperate, 3 exploiting.</p>
+    <h4><span class="k">B</span>Shaper payoff against a repeated naive learner</h4>
+    <img class="fig bc" src="site/fig_asym_b.svg" alt="Discounted payoff per round over episodes 0 to 9. Slow learner (eta = 0.2): Exact 2.39, First-order 1.90, q2 only 1.56, Ignore learning 0.42. Fast learner (eta = 1): Exact 2.58, First-order 1.75, q2 only 1.26, Ignore learning -0.01. Mutual cooperation is 2.0.">
+    <p class="call">Optimizing our objective genuinely shapes an adapting opponent over time, and closer approximations
+    to <math><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo></math> produce stronger shaping.</p>
+
+    <h4><span class="k">C</span>Joint payoff trajectories (Episode 0 → Episode 9)</h4>
+    <img class="fig bc" src="site/fig_asym_c.svg" alt="Shaper payoff against learner payoff, from episode 0 to episode 9. Slow learner: Exact ends at (2.39, 0.79), First-order (1.90, 0.97), q2 only (1.56, 1.37), Ignore (0.42, -0.12). Fast learner: Exact (2.58, 0.27), First-order (1.75, 1.33), q2 only (1.26, 1.87), Ignore (-0.01, 0.02). Exact ends on the extortion frontier.">
+    <p class="call">Unilaterally shaping a naive learner leads to exploitation rather than fair cooperation. Getting
+    mutual cooperation requires self-play (below).</p>
+  </div>
+
+  <div class="sub" id="tournament">
+    <h3><span class="num">3</span>15-player IPD tournament: zero-peeking self-play (sdi-agent)</h3>
+    <div class="scroll"><img class="fig wide" src="site/tournament_matrix.svg" alt="Payoff per round of each of 15 agents (rows) against each opponent (columns), with each row's mean. sdi-agent has the highest mean, 1.53, then AdAlign, TFT and Grim at 1.52."></div>
+    <p class="note"><a href="site/tournament_matrix.svg">Open the matrix full size</a></p>
+    <p class="call">Trained in self-play without seeing π<sup>2</sup>, sdi-agent matches or tops AdAlign and TFT and
+    teaches live RL learners to cooperate.</p>
   </div>
 </section>
 
 <!-- ======================= 4 · Melting Pot ======================= -->
 <section class="sec" id="meltingpot">
-  <p class="kick"><span class="num">4</span>Scaling to Melting Pot: a zero-peeking GRU sdi-agent in spatial social dilemmas</p>
-  <h2>Results to come</h2>
-  <p class="lead">The same objective drives a GRU version of sdi-agent in Melting Pot: multi-agent games played from
-  RGB images, where cooperating means moving and acting in space.</p>
-  <div class="panel">
-    <h3>Substrates and scores</h3>
-    <div class="mp">
-      <div>
-        <!-- poster: fig_mp_env1.png, fig_mp_env2.png -->
-        <div class="ph"><b>Image to come</b><span>Substrate 1</span></div>
-        <div class="ph"><b>Image to come</b><span>Substrate 2</span></div>
-      </div>
-      <div>
-        <!-- poster: fig_mp_results.pdf -->
-        <div class="ph tall"><b>Figure to come</b><span>Learning curves and scores of sdi-agent (GRU), AdAlign, Naive RL and LOQA across Melting Pot scenarios</span></div>
-      </div>
-    </div>
+  <div class="bar"><span class="num">4</span>Scaling to Melting Pot: zero-peeking GRU sdi-agent in spatial social dilemmas</div>
+  <h4 style="margin-top:0">Melting Pot substrates</h4>
+  <div class="two">
+    <div class="ph"><b>fig_mp_env1.png</b><span>substrate 1</span></div>
+    <div class="ph"><b>fig_mp_env2.png</b><span>substrate 2</span></div>
   </div>
-  <div class="panel">
-    <h3>Videos: watch the agents play</h3>
-    <!-- videos: replace each box with <video src="site/NAME.mp4" controls muted loop playsinline></video>, add or remove boxes as needed -->
-    <div class="vids">
-      <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>sdi-agent</span></div>
-      <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>AdAlign</span></div>
-      <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>Naive RL</span></div>
-    </div>
+  <p class="note">Multi-agent RGB environments (nearest-neighbor upscaled).</p>
+  <h4>Evaluation across Melting Pot scenarios</h4>
+  <div class="ph" style="min-height:300px"><b>fig_mp_results.pdf</b><span>Learning curves / bar plots</span><span>sdi-agent (GRU) vs. AdAlign vs. Naive (and LOQA)</span></div>
+  <p class="call">Comparison of zero-peeking sdi-agent against AdAlign and Naive RL on Melting Pot.</p>
+  <h4>Videos</h4>
+  <!-- videos: replace each box with <video src="site/NAME.mp4" controls muted loop playsinline></video>, add or remove boxes as needed -->
+  <div class="three">
+    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>sdi-agent</span></div>
+    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>AdAlign</span></div>
+    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>Naive</span></div>
   </div>
 </section>
 
 <!-- ======================= Takeaways ======================= -->
 <section class="sec dark" id="take">
-  <p class="kick">Takeaways</p>
+  <h2>Takeaways</h2>
   <div class="take">
-    <p><b>A new, general objective</b> It comes out of a probabilistic graphical model, so each of its parts has a
-      natural meaning.</p>
+    <p><b>We derived a generalized novel objective</b> that is naturally interpretable from a PGM starting point.</p>
     <p><b>First-order shaping tracks exact on slow learners</b> Keeping all three derived gradient terms consistently
-      beats the opponent-values term alone.</p>
-    <p><b>Shaping on its own leads to extortion</b> Against a naive learner, the best shaping exploits it rather than
-      cooperating.</p>
-    <p><b>Self-play makes cooperation emerge</b> Trained in self-play without seeing the opponent's policy, our agent
-      learns to cooperate.</p>
-    <p><b>It scales to Melting Pot</b> The same objective drives a zero-peeking GRU agent in spatial social dilemmas.</p>
+      outperforms <i>q</i><sub>2</sub> alone.</p>
+    <p><b>Unilateral shaping leads to extortion</b> Against a naive learner, optimal shaping exploits rather than
+      cooperates.</p>
+    <p><b>Self-play makes perfect cooperation emerge</b> Trained in self-play without seeing the opponent's policy, our
+      agent learns to cooperate.</p>
+    <p><b>We scale it to Melting Pot</b> The same objective drives a zero-peeking GRU agent in spatial social dilemmas.</p>
   </div>
 </section>
 
 <section class="sec" id="limits">
-  <p class="kick">Limitations and future work</p>
+  <h2>Limitations and future work</h2>
   <ul class="lim">
     <li>Our approximations are brittle against fast learners</li>
     <li>We rely on the naive-learner assumption</li>
@@ -406,7 +366,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
 </section>
 
 <section class="sec" id="team">
-  <p class="kick">Who we are</p>
+  <h2>Who we are</h2>
   <p class="team-intro">Three students at Université de Montréal and Mila, Fall 2026. Questions and comments are welcome.</p>
   <!-- replace each "Email to come" span with <a href="mailto:NAME">NAME</a> -->
   <ul class="team">
@@ -419,17 +379,16 @@ footer { margin-top: 14px; font-size: 13px; color: var(--ink3); }
 </section>
 
 <section class="sec refs" id="refs">
-  <b>References</b>
-  <ul>
-    <li>Levine 2018, Reinforcement learning and control as probabilistic inference, <a href="https://arxiv.org/abs/1805.00909">arXiv:1805.00909</a></li>
-    <li>Foerster et al. 2018 (LOLA), Learning with opponent-learning awareness, <a href="https://arxiv.org/abs/1709.04326">arXiv:1709.04326</a></li>
-    <li>Zhao et al. 2022 (POLA), Proximal learning with opponent-learning awareness, <a href="https://arxiv.org/abs/2210.10125">arXiv:2210.10125</a></li>
-    <li>Balaguer et al. 2022, The good shepherd: an oracle agent for mechanism design, <a href="https://arxiv.org/abs/2202.10135">arXiv:2202.10135</a></li>
-    <li>Aghajohari et al. 2024 (LOQA), LOQA: learning with opponent Q-learning awareness, <a href="https://arxiv.org/abs/2405.01035">arXiv:2405.01035</a></li>
-    <li>Duque et al. 2024 (AdAlign), Advantage alignment algorithms, <a href="https://arxiv.org/abs/2406.14662">arXiv:2406.14662</a></li>
-    <li>Kleiman-Weiner et al. 2025 (the theory-of-mind player), Evolving general cooperation with a Bayesian theory of mind, <i>PNAS</i>, <a href="https://doi.org/10.1073/pnas.2400993122">doi</a></li>
-  </ul>
-  <footer>Work in progress. Dashed boxes mark figures and videos that are not ready yet.</footer>
+  <h2>References</h2>
+  <ol>
+    <li>[1] Levine. <i>Reinforcement Learning and Control as Probabilistic Inference: Tutorial and Review.</i> 2018. <a href="https://arxiv.org/abs/1805.00909">arXiv</a></li>
+    <li>[2] Foerster et al. <i>Learning with Opponent-Learning Awareness</i> (LOLA). 2018. <a href="https://arxiv.org/abs/1709.04326">arXiv</a></li>
+    <li>[3] Zhao et al. <i>Proximal Learning with Opponent-Learning Awareness</i> (POLA). 2022. <a href="https://arxiv.org/abs/2210.10125">arXiv</a></li>
+    <li>[4] Balaguer et al. <i>The Good Shepherd: An Oracle Agent for Mechanism Design.</i> 2022. <a href="https://arxiv.org/abs/2202.10135">arXiv</a></li>
+    <li>[5] Aghajohari et al. <i>LOQA: Learning with Opponent Q-Learning Awareness.</i> 2024. <a href="https://arxiv.org/abs/2405.01035">arXiv</a></li>
+    <li>[6] Duque et al. <i>Advantage Alignment Algorithms</i> (AdAlign). 2024. <a href="https://arxiv.org/abs/2406.14662">arXiv</a></li>
+  </ol>
+  <footer>Work in progress. Dashed boxes mark Melting Pot images and videos that are not ready yet.</footer>
 </section>
 </main>
 
