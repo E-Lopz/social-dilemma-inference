@@ -14,6 +14,12 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ["--maxkb=1000"]
+        exclude: ^docs/site/.*\.mp4$
+      # the project page's 1080p videos, kept at full quality (decisions log, 2026-12-21)
+      - id: check-added-large-files
+        name: check for added large files (project page videos)
+        args: ["--maxkb=15000"]
+        files: ^docs/site/.*\.mp4$
 
   - repo: local
     hooks:
