@@ -158,6 +158,20 @@ and `--beta 100 --parts q2` (seeds 42 to 45), and kept the config's whole gradie
 (seeds 0 to 2). AdAlign used seeds 42 to 45 and PPO seeds 0 to 2. Each run saves its settings in its
 `run.yaml`.
 
+To train a run for longer, start a new run from one of its checkpoints, with the new length at the
+end: `--resume-from RUN/checkpoint/ID/step_34000 training.total_steps=68001`. The old run stays as it
+was. Their resume restores the actor, the critic and the target network, and ours our critic and
+regressions. The optimisers, and the buffers of past games and past agents, start again as at step 0.
+Their resume reads an older format of `agent.pt` than their `save_checkpoint` writes, so the copy
+that the new run starts from is rewritten in that format (`for_their_resume`).
+
+Mixed games put other agents in the last seats: `--co-player NAME:SEATS:AGENT` takes a trained
+agent that does not learn, and `--co-learner METHOD:SEATS` another method that learns from scratch
+in the same games. The learner keeps the first seats. Every update learns only from its own seats, as
+their code does with past copies of the learner, and each critic also estimates the other seats'
+advantages, for AdAlign's term. The co-learners' agents are saved as `agent_METHOD.pt`. Such runs
+can't be resumed.
+
 What to look at in `metrics.jsonl`, which W&B gets too:
 
 | Metric | What it tells |

@@ -82,6 +82,8 @@ SEAM = 0.03  # native pixels that a shape reaches over its right and lower neigh
 TEXT_COLOUR = INK
 TEXT_HEIGHT = 0.03  # of the frame height
 HEADER_HEIGHT = 0.055  # of the frame height
+SNAPSHOT_SCALE = 20  # a map pixel becomes 20 x 20: 3840 pixels wide, 280 dpi at 35 cm
+SNAPSHOT_TEXT = 0.02  # of the map width: about 20 pt when the map is printed 35 cm wide
 
 
 def checkpoint_of(run: Path, step: int | None) -> tuple[int, Path]:
@@ -414,6 +416,48 @@ def write_vector_still(world: np.ndarray, path: Path) -> int:
     path.with_suffix(".svg").write_text(svg_text(shapes, (width, height), mm))
     path.with_suffix(".pdf").write_bytes(pdf_bytes(shapes, (width, height), mm))
     return sum(len(rects) for rects in shapes.values())
+
+
+def write_snapshot(
+    game: Game,
+    round_: int,
+    out: Path,
+    name: str,
+    focus: int,
+    agent: str,
+    legend: bool = True,
+    ledger_arrows: bool = True,
+) -> Path:
+    """One round as a picture for a poster, to explain the game.
+
+    The map, with the rings, the agent's name and, in self-play, the ledger arrows, as in the
+    talk videos (the arrows unless ``ledger_arrows`` is False), and the legend under it
+    unless ``legend`` is False. Writes
+    ``NAME_snapshot_roundR.png`` at 300 dpi and the same picture as a PDF, and returns the
+    PNG's path.
+    """
+    r = min(round_, game.rounds - 1)
+    height, width = game.worlds.shape[1:3]
+    map_w, map_h = width * SNAPSHOT_SCALE, height * SNAPSHOT_SCALE
+    size = round(SNAPSHOT_TEXT * map_w)
+    row = round(1.8 * size)
+    m = size
+    arrows = ledger_arrows and game.ledger is not None and bool(game.focal.all())
+    items = legend_items(game, arrows, agent=agent) if legend else []
+    below = m + len(items) * row if items else 0
+    picture = Image.new("RGB", (map_w + 2 * m, map_h + 2 * m + below), "white")
+    view = View(m, m, SNAPSHOT_SCALE)
+    draw_world(picture, game.worlds[r], view)
+    if arrows:
+        draw_arrows(picture, game, r, view, focus)
+    draw_rings(picture, game, r, view, focus)
+    draw_names(picture, game, r, view, focus, agent)
+    if items:
+        draw_legend(picture, game, items, (m, map_h + 2 * m, map_w), row, size)
+    path = out / f"{name}_snapshot_round{r}.png"
+    picture.save(path, dpi=(DPI, DPI))
+    picture.save(path.with_suffix(".pdf"), resolution=DPI)
+    return path
 
 
 def write_stills(
@@ -937,6 +981,9 @@ class TalkOptions:
     compare_spread: list[float] | None = None
     sizes: Sequence[str] = tuple(SIZES)
     workers: int = 8
+    snapshots: Sequence[int] = ()  # rounds to draw with ``write_snapshot``
+    snapshot_legend: bool = True  # the legend under each snapshot
+    snapshot_arrows: bool = True  # the ledger arrows on each snapshot, in self-play
 
 
 def write_talk(
@@ -1032,6 +1079,18 @@ def render(
     elif video:
         write_talk([game], out, name, [label or "Commons Harvest"], options)
     write_stills(game.worlds, apples, stills, out, name)
+    if options is not None:
+        for r in options.snapshots:
+            write_snapshot(
+                game,
+                r,
+                out,
+                name,
+                options.focus,
+                options.agent,
+                options.snapshot_legend,
+                options.snapshot_arrows,
+            )
 
 
 def render_frames(

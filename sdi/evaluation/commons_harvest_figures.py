@@ -14,6 +14,7 @@ import fnmatch
 import json
 import math
 import textwrap
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +25,7 @@ from matplotlib import rcParams
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 # Duque et al. 2024, arXiv 2406.14662v3, Sec. 5.4 / Fig. 4, best of 10 seeds.
 ADALIGN_SCORE = 1.63
@@ -68,6 +70,20 @@ DISTANCES = (
     ("within_4", "3–4 cells"),
     ("within_7", "5–7 cells"),
     ("beyond", "further"),
+)
+
+# A game's orchard is bare when fewer apples than BARE_BELOW stand on the map, on average
+# over the middle of the game. A run kept it if few of its self-play games end up bare, and
+# stripped it if nearly all do. Our runs are far from both: 0 to 15% of their games, or 99
+# to 100%, except our three β=1 runs (39 to 72%).
+MID_GAME = (300, 700)  # rounds
+BARE_BELOW = 1.0  # apples
+KEPT_UP_TO, STRIPPED_FROM = 0.2, 0.9  # the share of a run's games that end up bare
+# The orchard's states: grass and bare ground. Checked with the dataviz skill's validator:
+# red-blind readers get only its floor (ΔE 7.6), so "stripped" is hatched too.
+STATES = (
+    ("kept", "Runs that kept the orchard alive", "#2f6b1a", ""),
+    ("stripped", "Runs that stripped it bare", "#a8742c", "//"),
 )
 
 
@@ -149,7 +165,7 @@ def _read_metrics(path: Path) -> list[dict]:
 # ---------------------------------------------------------------- statistics
 
 
-def mean_se(values: Sequence[float]) -> tuple[float, float]:
+def mean_se(values: Sequence[float] | np.ndarray) -> tuple[float, float]:
     """Mean and standard error of the mean; the error is NaN for a single value."""
     array = np.asarray(values, dtype=float)
     if len(array) < 2:
@@ -169,10 +185,18 @@ def _series(rows: Sequence[dict], key: str) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _windows(rows: Sequence[dict], key: str, width: int) -> dict[int, float]:
-    """Mean of a metric in every window of ``width`` steps of one run."""
+    """Mean of a metric in every window of ``width`` steps of one run.
+
+    A window with fewer than half the usual number of values is left out: mostly the last
+    one, which often holds a single step, so its mean would be a spike of noise.
+    """
     steps, values = _series(rows, key)
+    if not steps.size:
+        return {}
     bins = (steps // width).astype(int)
-    return {int(b): float(values[bins == b].mean()) for b in np.unique(bins)}
+    labels, counts = np.unique(bins, return_counts=True)
+    full = labels[counts >= np.median(counts) / 2]
+    return {int(b): float(values[bins == b].mean()) for b in full}
 
 
 def _band(
@@ -367,6 +391,32 @@ def _averages(method: Method, key: str) -> list[float]:
     return [e["averages"][key] for e in method.evaluations]
 
 
+def _apples_kept(evaluation: dict, kind: str = "self_play") -> float:
+    """Apples on the map, on average over the recorded rounds of a run's games of ``kind``."""
+    games = [ep["apples"] for ep in evaluation["episodes"] if ep["kind"] == kind]
+    return float(np.mean(games))
+
+
+def _bare_share(evaluation: dict) -> float:
+    """The share of a run's self-play games whose orchard is bare in the middle rounds."""
+    bare = []
+    for ep in evaluation["episodes"]:
+        if ep["kind"] == "self_play":
+            apples = np.asarray(ep["apples"], dtype=float)
+            rounds = np.arange(len(apples)) * SELF_PLAY_ROUND
+            middle = (rounds >= MID_GAME[0]) & (rounds < MID_GAME[1])
+            bare.append(apples[middle].mean() < BARE_BELOW)
+    return float(np.mean(bare))
+
+
+def _outcome(evaluation: dict) -> str | None:
+    """``kept`` or ``stripped``, if a run's self-play games end up so, else None."""
+    share = _bare_share(evaluation)
+    if share <= KEPT_UP_TO:
+        return "kept"
+    return "stripped" if share >= STRIPPED_FROM else None
+
+
 # ---------------------------------------------------------------- figures
 
 
@@ -538,8 +588,7 @@ def outcomes(methods: Sequence[Method], numbers: list[Number]) -> Figure:
     for method in methods:
         for e in method.evaluations:
             av = e["averages"]
-            games = [ep["apples"] for ep in e["episodes"] if ep["kind"] == "self_play"]
-            apples = float(np.mean(games))
+            apples = _apples_kept(e)
             ret, ret_se = av["self_play/return"], av["self_play/return_se"]
             zaps = float(np.mean([av[f"{k}/zaps"] for k in bots]))
             score = float(np.mean([av[f"{k}/score_paper"] for k in bots]))
@@ -611,6 +660,76 @@ def outcomes(methods: Sequence[Method], numbers: list[Number]) -> Figure:
     ]
     _legend(fig, handles)
     return fig
+
+
+def _family(label: str) -> str:
+    """The text before the first comma: ``Ours, β=30`` and ``Ours, β=100`` are ``Ours``."""
+    return label.split(",")[0]
+
+
+def dilemma(methods: Sequence[Method], numbers: list[Number]) -> Figure:
+    """Self-play: the apples that each run's agents eat against those they leave standing.
+
+    Methods whose labels start the same up to a comma share a colour (``_eaten_against_left``).
+    """
+    methods = _evaluated(methods)
+    fig, (ax,) = _new_figure(
+        7.5,
+        1,
+        "Keeping the orchard alive pays",
+        "Self-play, 7 copies of one agent. One dot per training run, 100 games each.",
+        bottom=0.33,
+    )
+    handles = _eaten_against_left(ax, methods, "self_play", ("dilemma", ""), numbers)
+    ax.set_ylabel("Apples eaten per player\nin a game")
+    _legend(fig, handles)
+    return fig
+
+
+def _eaten_against_left(
+    ax: Axes,
+    methods: Sequence[Method],
+    kind: str,
+    where: tuple[str, str],
+    numbers: list[Number],
+) -> list[Line2D]:
+    """One dot per run on ``ax``: apples left on the map against apples eaten per player.
+
+    ``kind`` is ``self_play`` or a scenario, ``where`` the figure and panel for ``numbers``.
+    Methods whose labels start the same up to a comma (``Ours, β=30``, ``Ours, β=100``)
+    are one family. They share the colour of its first method and keep their markers.
+    Returns the legend's handles.
+    """
+    colours: dict[str, str] = {}
+    for method in methods:
+        colours.setdefault(_family(method.label), method.colour)
+    handles = []
+    for method in methods:
+        style = {
+            "marker": method.marker,
+            "color": colours[_family(method.label)],
+            "markersize": 10,
+            "markeredgecolor": "white",
+            "markeredgewidth": 1,
+            "linestyle": "",
+        }
+        for e in method.evaluations:
+            apples = _apples_kept(e, kind)
+            ret, se = (
+                e["averages"][f"{kind}/return"],
+                e["averages"][f"{kind}/return_se"],
+            )
+            ax.errorbar(
+                apples, ret, yerr=se, elinewidth=1.2, zorder=3, clip_on=False, **style
+            )
+            numbers.append(
+                Number(*where, method.label, f"{e['run']}: {apples:.4g}", ret, se, 1)
+            )
+        handles.append(Line2D([], [], label=method.label, **style))
+    ax.set_xlim(0, None)
+    ax.set_ylim(0, None)
+    ax.set_xlabel("Apples left on the map (average over a game)")
+    return handles
 
 
 def training(methods: Sequence[Method], numbers: list[Number]) -> Figure:
@@ -753,13 +872,119 @@ def critic(methods: Sequence[Method], numbers: list[Number]) -> Figure | None:
     return fig
 
 
+def _late_cost(rows: Sequence[dict], key: str) -> float:
+    """A learned cost of one run, as a positive price: its mean over the last 2000 steps."""
+    steps, values = _series(rows, key)
+    return -float(values[steps > steps.max() - 2000].mean())
+
+
+def prices(methods: Sequence[Method], numbers: list[Number]) -> Figure | None:
+    """What a co-player's meal costs us, as our critic learned it, by its distance.
+
+    The runs are split by whether they kept the orchard or stripped it (``_outcome``), and
+    runs in between are left out. A run's price is its learned cost over its last 2000
+    steps, as in ``critic``. Returns None unless both groups have a run that logs the costs
+    and has an evaluation.
+    """
+    keys = [f"sdi/cost_meal_{name}" for name, _ in DISTANCES]
+    groups: dict[str, list[list[float]]] = {state: [] for state, *_ in STATES}
+    settings: dict[str, Counter] = {state: Counter() for state, *_ in STATES}
+    left_out = 0
+    for method in methods:
+        evaluated = {e["run"]: e for e in method.evaluations}
+        for run, rows in method.metrics.items():
+            if run in evaluated and all(_series(rows, k)[0].size for k in keys):
+                state = _outcome(evaluated[run])
+                if state is None:
+                    left_out += 1
+                    continue
+                groups[state].append([_late_cost(rows, k) for k in keys])
+                settings[state][method.label.split(",", 1)[-1].strip()] += 1
+    if not all(groups.values()):
+        return None
+    runs = sum(len(g) for g in groups.values())
+    out = f" Left out: {left_out} runs in between." if left_out else ""
+    fig, (ax,) = _new_figure(
+        9,
+        1,
+        "What a co-player's apple costs you, as our critic learned it",
+        f"Our {runs} training runs whose orchard stayed alive in most self-play games, "
+        f"or died by mid-game in nearly all.\n{out.strip()} "
+        "Bars: mean ± 1 standard error; dots: runs.".strip(),
+        bottom=0.3,
+    )
+    width = 0.38
+    positions = np.arange(len(DISTANCES))
+    handles = []
+    for k, (state, label, colour, hatch) in enumerate(STATES):
+        costs = np.array(groups[state])  # (runs, distances)
+        x = positions + (k - 0.5) * width
+        stats = [mean_se(costs[:, d]) for d in range(len(DISTANCES))]
+        means = [m for m, _ in stats]
+        ses = [0 if math.isnan(s) else s for _, s in stats]
+        ax.bar(
+            x,
+            means,
+            width=0.92 * width,
+            yerr=ses,
+            color=colour,
+            hatch=hatch,
+            edgecolor="white",
+            linewidth=0,
+            error_kw={"ecolor": PRIMARY, "linewidth": 1.5, "capsize": 4},
+            zorder=3,
+        )
+        spread = np.linspace(-0.25, 0.25, len(costs)) * width
+        for d, (name, _) in enumerate(DISTANCES):
+            ax.plot(
+                x[d] + spread,
+                costs[:, d],
+                "o",
+                markerfacecolor="white",
+                markeredgecolor=PRIMARY,
+                markersize=5,
+                markeredgewidth=1,
+                linestyle="",
+                zorder=4,
+            )
+            numbers.append(
+                Number("prices", label, "", name, means[d], ses[d], len(costs))
+            )
+        mix = ", ".join(f"{n} {s}" for s, n in settings[state].items())
+        handles.append(
+            Patch(
+                facecolor=colour,
+                hatch=hatch,
+                edgecolor="white",
+                label=f"{label}: {mix}",
+            )
+        )
+    ax.set_xticks(positions, [label for _, label in DISTANCES], color=PRIMARY)
+    ax.set_xlabel("Distance of the co-player that eats")
+    ax.set_ylabel("Cost to you, in apples")
+    ax.axhline(0, color=SECONDARY, linewidth=1, zorder=2)
+    fig.legend(
+        handles=handles,
+        loc="lower left",
+        bbox_to_anchor=(0.01, 0.0),
+        ncol=2,
+        labelcolor=PRIMARY,
+        handlelength=1.6,
+        columnspacing=1.5,
+        handletextpad=0.5,
+    )
+    return fig
+
+
 FIGURES: dict[str, Callable[..., Figure | None]] = {
     "apples_left": apples_left,
     "scenario_scores": scenario_scores,
     "self_play": self_play,
     "outcomes": outcomes,
+    "dilemma": dilemma,
     "training": training,
     "critic": critic,
+    "prices": prices,
 }
 
 

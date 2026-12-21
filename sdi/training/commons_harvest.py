@@ -20,6 +20,7 @@ start again in every piece. And a reward arrives with the next observation, so t
 critic's values include it.
 """
 
+import copy
 import json
 import time
 from collections import deque
@@ -92,6 +93,22 @@ def fix_crashes() -> None:
     # Melting Pot's bots run in TensorFlow. If it sees the GPU, it takes all the memory
     # that is left at the first evaluation, and PyTorch gets none.
     tf.config.set_visible_devices([], "GPU")
+
+
+def for_their_resume(path: Path) -> None:
+    """Rewrites a saved agent in the format that their code resumes from.
+
+    Their ``save_checkpoint`` saves ``agent.state_dict()``, with keys such as ``actor.…``,
+    but their resume reads ``actor_state_dict``, ``critic_state_dict`` and
+    ``target_state_dict``, as their ``evaluation.py`` does. It restores these three
+    networks, and not the self-supervised module, which our runs don't train
+    (``use_ss_loss=False``).
+    """
+    networks: dict[str, dict] = {}
+    for key, value in torch.load(path, map_location="cpu").items():
+        network, _, name = key.partition(".")
+        networks.setdefault(f"{network}_state_dict", {})[name] = value
+    torch.save(networks, path)
 
 
 def forward_by_network(
@@ -168,10 +185,122 @@ def speed_up(train, use_ss_loss: bool) -> None:
         train.ReplayBuffer.add_trajectory_batch = lambda self, trajectory: None
 
 
-def with_metrics(train, algorithm):
-    """Their training algorithm, which also logs what happens in the game."""
+class CoPlayer(NamedTuple):
+    """Seats taken by a trained agent that doesn't learn: ``NAME:SEATS:AGENT`` on the command line.
+
+    Attributes:
+        name: for the metrics, such as ``adalign``.
+        seats: how many seats it takes.
+        agent: its ``agent.pt``, as their ``save_checkpoint`` writes it.
+    """
+
+    name: str
+    seats: int
+    agent: Path
+
+
+def co_player(spec: str) -> CoPlayer:
+    """``NAME:SEATS:AGENT``, such as ``adalign:3:runs/adalign_seed42/.../agent.pt``."""
+    name, seats, agent = spec.split(":", 2)
+    return CoPlayer(name, int(seats), Path(agent).resolve())
+
+
+class CoLearner(NamedTuple):
+    """Seats taken by another method, which learns in the same games.
+
+    Attributes:
+        name: its method, such as ``adalign``, also the prefix of its metrics.
+        seats: how many seats it takes.
+        algorithm: its training class.
+        settings: its method's config, as dotted keys such as ``training.aa_weight``.
+    """
+
+    name: str
+    seats: int
+    algorithm: type
+    settings: dict
+
+
+def with_metrics(
+    train,
+    algorithm,
+    co_players: tuple[CoPlayer, ...] = (),
+    co_learners: tuple[CoLearner, ...] = (),
+    name: str = "learner",
+):
+    """Their training algorithm, which also logs what happens in the game.
+
+    Others can share the games: first ``co_learners``, which learn by their own methods,
+    then ``co_players``, which don't learn. The learner keeps the first seats, the only
+    ones that its update learns from. This uses what their code does with the seats of
+    past copies of the learner, which the others replace.
+
+    Each co-learner starts from a new network, with its own optimisers, config and
+    instance of its training class, which their loop never sees. Our ``train_step`` runs
+    its update on the same games, after the learner's, with the co-learner's seats as the
+    ones it learns from: as theirs, its actor and critic losses use only its own seats,
+    and its critic also estimates the other seats' advantages for AdAlign's term.
+    """
 
     class Measured(algorithm):
+        returns: Tensor | None = None  # of each player in the game so far
+        groups: tuple[tuple[str, slice], ...] = ()  # names and seats, with the others
+        updates: tuple = ()  # the co-learners': names, trainings and seat types
+
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__(*args, **kwargs)
+            if co_players or co_learners:
+                self.seat()
+
+        def seat(self) -> None:
+            learner, device = self.agents[0], self.agents[0].device
+            others = [(co.name, co.seats, *self.co_learner(co)) for co in co_learners]
+            for co in co_players:
+                agent = train.instantiate_agent(self.main_cfg).to(device)
+                agent.load_state_dict(torch.load(co.agent, map_location=device))
+                frozen = agent.eval().requires_grad_(False)
+                others.append((co.name, co.seats, frozen, None))
+            learners = self.num_agents - sum(seats for _, seats, _, _ in others)
+            if learners < 1:
+                raise ValueError("the others take every seat")
+            self.agents = [learner] * learners
+            groups, updates = [(name, slice(0, learners))], []
+            for other, seats, agent, update in others:
+                mine = range(len(self.agents), len(self.agents) + seats)
+                self.agents += [agent] * seats
+                groups.append((other, slice(mine.start, mine.stop)))
+                if update is not None:
+                    # Their update learns only from the seats of type 0, with on_policy_only.
+                    types = [int(s not in mine) for s in range(self.num_agents)]
+                    updates.append((other, update, types))
+            self.seat_types = [0] * learners + [1] * (self.num_agents - learners)
+            self.groups, self.updates = tuple(groups), tuple(updates)
+
+        def co_learner(self, co: CoLearner):
+            """A new agent of the co-learner's method, and its own training."""
+            cfg, applied = copy.deepcopy(self.main_cfg), {}
+            for key, value in co.settings.items():
+                *path, last = key.split(".")
+                node = cfg
+                for part in path:
+                    node = node[part]
+                node[last] = value
+                applied[key] = node[last]
+            print(
+                f"sdi: {co.name} learns in {co.seats} seats, with {applied}", flush=True
+            )
+            agent = train.instantiate_agent(cfg).to(self.agents[0].device)
+            update = co.algorithm(
+                env=self.env,
+                agents=[agent] * self.num_agents,
+                main_cfg=cfg,
+                train_cfg=cfg["training"],
+                sum_rewards=self.sum_rewards,
+                clip_grad_norm=self.clip_grad_norm,
+                replay_buffer=self.replay_buffer,
+            )
+            return agent, update
+
         def gen_sim(self, state):
             trajectory, state = super().gen_sim(state)
             self.world = state["RGB"]
@@ -182,12 +311,32 @@ def with_metrics(train, algorithm):
             return x.reshape(self.batch_size, self.num_agents, *x.shape[1:])
 
         def train_step(self, trajectory, agents, step, *args, **kwargs):
+            if self.groups:
+                # Without past copies of the learner, their loop gives every seat to it.
+                self.agent_types = self.seat_types
+            if self.updates and step % self.train_cfg.save_every == 0:
+                # Their loop saves only the learner's agent, before the step's update.
+                run = Path(self.train_cfg.checkpoint_dir) / train.wandb.run.id
+                for other, update, _ in self.updates:
+                    state = update.agents[0].state_dict()
+                    torch.save(state, run / f"step_{step}" / f"agent_{other}.pt")
             metrics = super().train_step(trajectory, agents, step, *args, **kwargs)
+            for other, update, types in self.updates:
+                update.agent_types = types
+                theirs = update.train_step(
+                    trajectory, update.agents, step, *args, **kwargs
+                )
+                metrics |= {f"{other}/{key}": value for key, value in theirs.items()}
             # Their code starts every piece with a reward of 0, so we leave that one out.
             rewards = self.by_player(trajectory.data["rewards"])[..., 1:]
             moves = trajectory.data["actions"][:, 1:]
+            for name, seats in self.groups:
+                metrics[f"game/return_{name}"] = 1000 * rewards[:, seats].mean()
+                zaps = self.by_player(moves)[:, seats] == ZAP
+                metrics[f"game/zaps_{name}"] = zaps.float().mean()
             pieces = self.trajectory_len // self.cxt_len
-            if step % pieces == 0:  # all games restart
+            # All games restart, as at the first step that their loop runs, also on resume.
+            if step % pieces == 0 or self.returns is None:
                 self.returns = torch.zeros_like(rewards[..., 0])
             self.returns += rewards.sum(dim=-1)
             over = kwargs["dones"].bool() | ((step + 1) % pieces == 0)
@@ -424,6 +573,40 @@ def with_shaping(train, algorithm, settings: dict):
             # The regression on 1 is a running mean. Of the squared advantages, here.
             self.square = sdi_ppo.LeastSquares(1, 0, settings["half_life_spread"])
             self.square.to(device)
+            if self.main_cfg.resume:
+                self.resume(device)
+
+        def states(self) -> dict[str, dict]:
+            """What a checkpoint keeps of ours: the averaged critic and the regressions."""
+            networks = {"critic": self.average, "costs": self.costs}
+            networks |= {"alignment": self.alignment}
+            return {name: x.state_dict() for name, x in networks.items()}
+
+        def resume(self, device) -> None:
+            """Loads what ``train_step`` saved with the checkpoint that their code resumes from.
+
+            Their code takes the latest ``step_N`` folder that has ``agent.pt``, and so do
+            we. A checkpoint keeps our critic's averaged weights only, so the critic that we
+            train starts from them, with a new optimiser, as theirs do. The recent games and
+            the running mean of the squared advantages start again as at step 0, and are full
+            again within about 100 steps (``recent_batches`` and ``half_life_spread``).
+            """
+            run = Path(self.train_cfg.checkpoint_dir) / self.main_cfg.run_id
+            steps = [d for d in run.glob("step_*") if (d / "agent.pt").exists()]
+            if not steps:
+                return  # their code starts from scratch, and so do we
+            latest = max(steps, key=lambda d: int(d.name.split("_")[1]))
+            path = latest / "sdi_critics.pt"
+            if not path.exists():
+                raise FileNotFoundError(
+                    f"{path}: our part of the checkpoint is missing"
+                )
+            states = torch.load(path, map_location=device)
+            self.average.load_state_dict(states["critic"])
+            self.critic.load_state_dict(self.average.module.state_dict())
+            self.costs.load_state_dict(states["costs"])
+            self.alignment.load_state_dict(states["alignment"])
+            print(f"sdi: resumed our critic and regressions from {latest}", flush=True)
 
         @torch.no_grad()
         def games(self, trajectory, over: Tensor) -> Games:
@@ -558,10 +741,7 @@ def with_shaping(train, algorithm, settings: dict):
                 self.average.update_parameters(self.critic)
             if step % cfg.save_every == 0:
                 folder = Path(cfg.checkpoint_dir) / train.wandb.run.id / f"step_{step}"
-                networks = {"critic": self.average, "costs": self.costs}
-                networks |= {"alignment": self.alignment}
-                states = {name: x.state_dict() for name, x in networks.items()}
-                torch.save(states, folder / "sdi_critics.pt")
+                torch.save(self.states(), folder / "sdi_critics.pt")
             return metrics | {"sdi/critic_loss": loss.detach()}
 
     return SDI

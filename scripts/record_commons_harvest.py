@@ -90,6 +90,20 @@ def main() -> None:
     parser.add_argument("--sizes", nargs="+", choices=SIZES, default=list(SIZES))
     parser.add_argument("--workers", type=int, default=8, help="to draw frames")
     parser.add_argument("--stills", type=int, nargs="+", default=STILL_ROUNDS)
+    parser.add_argument(
+        "--snapshots", type=int, nargs="+", default=[],
+        help="rounds to draw for a poster, with rings, arrows and the legend",
+    )  # fmt: skip
+    parser.add_argument(
+        "--no-snapshot-legend",
+        action="store_true",
+        help="draw the snapshots without the legend under the map",
+    )
+    parser.add_argument(
+        "--no-snapshot-arrows",
+        action="store_true",
+        help="draw the snapshots without the ledger arrows",
+    )
     args, extra = parser.parse_known_args()
     video = not args.no_video
     options = None
@@ -107,6 +121,9 @@ def main() -> None:
             read_list(args.compare_spread),
             args.sizes,
             args.workers,
+            args.snapshots,
+            not args.no_snapshot_legend,
+            not args.no_snapshot_arrows,
         )
     if args.compare:
         if not (args.from_frames and options):

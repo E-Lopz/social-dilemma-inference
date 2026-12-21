@@ -1,22 +1,34 @@
 """Our changes to AdAlign's code that can be checked without it."""
 
+from pathlib import Path
+from types import SimpleNamespace
+
 import torch
+import yaml
 
 from sdi.training.commons_harvest import (
     APPLE,
     SEATS,
     ZAP,
+    CoLearner,
+    CoPlayer,
     Games,
     RecentGames,
     Scene,
     apples_on_map,
+    co_player,
     equality,
+    for_their_resume,
     forward_by_network,
     how_far,
     read_pictures,
     repaid,
     what_j_did,
+    with_metrics,
+    with_shaping,
 )
+
+CONFIG = Path(__file__).parents[2] / "configs" / "commons_harvest.yaml"
 
 
 def test_equality():
@@ -168,3 +180,217 @@ def test_what_players_do_is_counted_by_what_the_other_did_before():
     assert rates["sdi/zaps_after_help"] == 0
     assert rates["sdi/meals_after_help"] == 1
     assert rates["sdi/meals_after_harm"].isnan()  # player 0 has nothing to eat
+
+
+def test_a_resumed_run_starts_from_the_critic_and_regressions_of_its_last_checkpoint(
+    tmp_path,
+):
+    class Theirs:
+        """What our class uses of theirs when it is made."""
+
+        def __init__(self, resume: bool) -> None:
+            self.agents = [SimpleNamespace(device=torch.device("cpu"))]
+            self.main_cfg = SimpleNamespace(hidden_size=8, resume=resume, run_id="abc")
+            self.train_cfg = SimpleNamespace(checkpoint_dir=str(tmp_path))
+
+    ours = with_shaping(None, Theirs, yaml.safe_load(CONFIG.read_text())["sdi"])
+    torch.manual_seed(0)
+    saved = {}
+    for step in (500, 1000):
+        old = ours(resume=False)
+        with torch.no_grad():
+            for weight in old.critic.parameters():
+                weight.add_(step)
+        old.average.update_parameters(old.critic)
+        old.costs.learn(torch.randn(20, 5), torch.randn(20))
+        old.alignment.learn(torch.randn(20, 8), torch.randn(20))
+        folder = tmp_path / "abc" / f"step_{step}"
+        folder.mkdir(parents=True)
+        (folder / "agent.pt").touch()  # theirs, which tells their code to resume
+        saved[step] = old.states()
+        torch.save(saved[step], folder / "sdi_critics.pt")
+    (tmp_path / "abc" / "step_1500").mkdir()  # not saved yet
+
+    new = ours(resume=True)
+    for name, state in new.states().items():
+        for key, value in state.items():
+            torch.testing.assert_close(value, saved[1000][name][key])
+    for key, value in new.critic.state_dict().items():
+        torch.testing.assert_close(value, saved[1000]["critic"][f"module.{key}"])
+    fresh = ours(resume=False)
+    assert not torch.equal(fresh.costs.c, new.costs.c)
+
+
+def test_a_saved_agent_is_rewritten_for_their_resume(tmp_path):
+    def agent() -> torch.nn.ModuleDict:
+        parts = ("actor", "critic", "target", "ss_module")
+        return torch.nn.ModuleDict({name: torch.nn.Linear(3, 2) for name in parts})
+
+    saved, path = agent(), tmp_path / "agent.pt"
+    torch.save(saved.state_dict(), path)  # as their save_checkpoint does
+    for_their_resume(path)
+    loaded, networks = agent(), torch.load(path)
+    for name in ("actor", "critic", "target"):  # as their resume does
+        loaded[name].load_state_dict(networks[f"{name}_state_dict"])
+        for key, value in loaded[name].state_dict().items():
+            torch.testing.assert_close(value, saved[name].state_dict()[key])
+
+
+def test_co_players_take_the_last_seats_and_only_the_learner_learns(tmp_path):
+    class Agent(torch.nn.Module):
+        device = torch.device("cpu")
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.actor = torch.nn.Linear(2, 2)
+
+    saved = {name: Agent() for name in ("adalign", "ppo")}
+    for name, agent in saved.items():
+        torch.save(agent.state_dict(), tmp_path / f"{name}.pt")
+    learner, seen = Agent(), {}
+
+    class Theirs:
+        def __init__(self) -> None:
+            self.agents, self.num_agents, self.batch_size = [learner] * 7, 7, 1
+            self.main_cfg = SimpleNamespace()
+            self.trajectory_len = self.cxt_len = 15
+            self.agent_types = [0] * 7  # as their loop sets it without past copies
+
+        def train_step(self, trajectory, agents, step, *args, **kwargs):
+            seen["types"] = list(self.agent_types)
+            return {}
+
+    assert co_player("ppo:3:/a/b:c/agent.pt") == CoPlayer(
+        "ppo", 3, Path("/a/b:c/agent.pt")
+    )
+    co_players = (
+        CoPlayer("adalign", 3, tmp_path / "adalign.pt"),
+        CoPlayer("ppo", 2, tmp_path / "ppo.pt"),
+    )
+    train = SimpleNamespace(instantiate_agent=lambda cfg: Agent())
+    algorithm = with_metrics(train, Theirs, co_players)()
+    seats = algorithm.agents
+    assert seats[:2] == [learner, learner]
+    assert seats[2] is seats[3] is seats[4] and seats[5] is seats[6]
+    for seat, name in ((2, "adalign"), (5, "ppo")):
+        torch.testing.assert_close(seats[seat].actor.weight, saved[name].actor.weight)
+        assert not any(w.requires_grad for w in seats[seat].parameters())
+
+    # In every round, seats 0 and 1 get 1 apple, AdAlign's seats 2 and PPO's 3.
+    rewards = torch.tensor([1.0, 1, 2, 2, 2, 3, 3])[:, None].expand(7, 4)
+    actions = torch.zeros(7, 5)
+    actions[5:, 1:] = ZAP
+    trajectory = SimpleNamespace(data={"rewards": rewards, "actions": actions})
+    algorithm.world = torch.zeros(1, 144, 192, 3, dtype=torch.uint8)
+    metrics = algorithm.train_step(trajectory, seats, 0, dones=torch.zeros(1))
+    assert seen["types"] == [0, 0, 1, 1, 1, 1, 1]
+    for name, apples in (("learner", 1), ("adalign", 2), ("ppo", 3)):
+        assert metrics[f"game/return_{name}"] == 1000 * apples
+    assert metrics["game/zaps_ppo"] == 1 and metrics["game/zaps_learner"] == 0
+
+
+def test_co_learners_learn_from_their_own_seats_with_their_own_settings(tmp_path):
+    class Agent(torch.nn.Module):
+        device = torch.device("cpu")
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.actor = torch.nn.Linear(2, 2)
+
+    learner, cfgs, ran = Agent(), [], []
+
+    class Theirs:
+        def __init__(
+            self,
+            *,
+            env,
+            agents,
+            main_cfg,
+            train_cfg,
+            sum_rewards,
+            clip_grad_norm,
+            replay_buffer,
+        ) -> None:
+            self.env, self.agents, self.main_cfg = env, agents, main_cfg
+            self.train_cfg, self.sum_rewards = train_cfg, sum_rewards
+            self.clip_grad_norm, self.replay_buffer = clip_grad_norm, replay_buffer
+            self.num_agents, self.batch_size = len(agents), 1
+            self.trajectory_len = self.cxt_len = 15
+            self.agent_types = [0] * 7  # as their loop sets it without past copies
+
+        def train_step(self, trajectory, agents, step, *args, **kwargs):
+            ran.append((self, list(self.agent_types), agents[0], kwargs))
+            return {"actor_loss": torch.tensor(float(len(ran)))}
+
+    def instantiate_agent(cfg):
+        cfgs.append(cfg)
+        return Agent()
+
+    train = SimpleNamespace(
+        instantiate_agent=instantiate_agent,
+        wandb=SimpleNamespace(run=SimpleNamespace(id="run")),
+    )
+    co_learners = (
+        CoLearner("adalign", 3, Theirs, {"training.actor_loss_mode": "integrated_aa"}),
+        CoLearner("ppo", 3, Theirs, {"training.kl_threshold": 0.01}),
+    )
+    main_cfg = {"training": {"actor_loss_mode": "naive", "kl_threshold": 0.05}}
+    host = with_metrics(train, Theirs, co_learners=co_learners, name="sdi")(
+        env="env",
+        agents=[learner] * 7,
+        main_cfg=main_cfg,
+        train_cfg=SimpleNamespace(save_every=500, checkpoint_dir=str(tmp_path)),
+        sum_rewards=False,
+        clip_grad_norm=10,
+        replay_buffer="buffer",
+    )
+
+    seats = host.agents
+    assert seats[0] is learner
+    assert seats[1] is seats[2] is seats[3] and seats[4] is seats[5] is seats[6]
+    assert len({id(learner), id(seats[1]), id(seats[4])}) == 3
+
+    assert main_cfg == {"training": {"actor_loss_mode": "naive", "kl_threshold": 0.05}}
+    assert host.main_cfg is main_cfg
+    (_, adalign, _), (_, ppo, _) = host.updates[0], host.updates[1]
+    assert adalign.main_cfg["training"] == {
+        "actor_loss_mode": "integrated_aa",
+        "kl_threshold": 0.05,
+    }
+    assert ppo.main_cfg["training"] == {
+        "actor_loss_mode": "naive",
+        "kl_threshold": 0.01,
+    }
+    # Each new agent is built from its own method's config.
+    assert cfgs == [adalign.main_cfg, ppo.main_cfg]
+    for update, agent in ((adalign, seats[1]), (ppo, seats[4])):
+        assert update.env == "env" and update.replay_buffer == "buffer"
+        assert update.clip_grad_norm == 10 and update.sum_rewards is False
+        assert update.agents[0] is agent
+
+    (step_dir := tmp_path / "run" / "step_500").mkdir(parents=True)
+    # In every round, seat 0 gets 1 apple, AdAlign's seats 2 and PPO's 3.
+    rewards = torch.tensor([1.0, 2, 2, 2, 3, 3, 3])[:, None].expand(7, 4)
+    trajectory = SimpleNamespace(
+        data={"rewards": rewards, "actions": torch.zeros(7, 5)}
+    )
+    host.world = torch.zeros(1, 144, 192, 3, dtype=torch.uint8)
+    metrics = host.train_step(trajectory, host.agents, 500, dones=torch.zeros(1))
+
+    assert [(who, types, agent) for who, types, agent, _ in ran] == [
+        (host, [0, 1, 1, 1, 1, 1, 1], learner),
+        (adalign, [1, 0, 0, 0, 1, 1, 1], seats[1]),
+        (ppo, [1, 1, 1, 1, 0, 0, 0], seats[4]),
+    ]
+    assert all("dones" in kwargs for *_, kwargs in ran)
+    assert metrics["actor_loss"] == 1
+    assert metrics["adalign/actor_loss"] == 2 and metrics["ppo/actor_loss"] == 3
+    for name, apples in (("sdi", 1), ("adalign", 2), ("ppo", 3)):
+        assert metrics[f"game/return_{name}"] == 1000 * apples
+    for name, agent in (("adalign", seats[1]), ("ppo", seats[4])):
+        saved = torch.load(step_dir / f"agent_{name}.pt")
+        torch.testing.assert_close(saved["actor.weight"], agent.actor.weight)
+    files = sorted(tmp_path.rglob("*"))
+
+    host.train_step(trajectory, host.agents, 501, dones=torch.zeros(1))
+    assert sorted(tmp_path.rglob("*")) == files
