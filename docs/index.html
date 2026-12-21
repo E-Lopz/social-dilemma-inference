@@ -136,12 +136,50 @@ sup.r a { text-decoration: none; }
 .refs ol { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .refs li { margin-bottom: 4px; padding-left: 30px; text-indent: -30px; }
 footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
+
+/* the game: play the IPD against a tournament player */
+.opps { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.opps button { font: 13.5px var(--sans); border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.opps button:hover { border-color: var(--navy); }
+.opps button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.oppnote { font-size: 14px; color: var(--muted); margin: 0 0 14px; min-height: 1.5em; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 18px 28px; align-items: start; }
+.moves { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.moves button { font: 600 16px var(--sans); color: #fff; border: 0; border-radius: 8px; padding: 12px 22px; cursor: pointer; min-width: 150px; }
+.moves button small { display: block; font-weight: 400; font-size: 12.5px; opacity: .85; }
+.moves .c { background: var(--blue); } .moves .d { background: var(--red); }
+.moves button:disabled { opacity: .35; cursor: default; }
+.hist { display: grid; grid-template-columns: 82px repeat(20, minmax(0, 1fr)); gap: 3px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.hist .cell { aspect-ratio: 1; border-radius: 3px; background: var(--soft); border: 1px solid var(--line); display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 11px; }
+.hist .cell.C { background: var(--blue); border-color: var(--blue); } .hist .cell.D { background: var(--red); border-color: var(--red); }
+.status { margin: 12px 0 0; font-size: 15px; min-height: 1.6em; }
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.score div { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.score span { display: block; font-size: 12.5px; color: var(--muted); }
+.score b { font-size: 22px; }
+.score small { display: block; color: var(--muted); font-size: 12.5px; min-height: 1.3em; }
+.pay { font-size: 13px; }
+.pay th, .pay td { text-align: center; padding: 5px 6px; }
+.pay td.on { outline: 2px solid var(--orange); outline-offset: -2px; font-weight: 700; }
+.strat { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.why { font-size: 14.5px; margin: 0 0 10px; min-height: 1.5em; }
+.bars { display: grid; grid-template-columns: 215px 1fr 48px; gap: 3px 10px; align-items: center; font-size: 13.5px; max-width: 600px; }
+.bars > * { padding: 3px 0; }
+.bars .track { height: 12px; padding: 0; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.bars .fill { height: 100%; background: var(--blue); transition: width .2s; }
+.bars .on { font-weight: 700; color: var(--ink); }
+.bars .lab.on { color: var(--orange); }
+.bars .lab.on::before { content: "▶ "; font-size: 10px; vertical-align: 1px; }
+.again[hidden] { display: none; }
+.again { font: 600 14px var(--sans); background: #fff; color: var(--navy); border: 1.5px solid var(--navy); border-radius: 999px; padding: 6px 16px; cursor: pointer; margin-top: 12px; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 @media (max-width: 820px) {
   h1 { font-size: 27px; } .sec { padding: 16px 16px 18px; } .bar { margin: -16px -16px 16px; padding: 11px 16px; font-size: 18px; }
   .sec > h2 { font-size: 21px; } h3 { font-size: 17px; }
-  .take, .team, .two { grid-template-columns: 1fr; }
+  .take, .team, .two, .board { grid-template-columns: 1fr; }
+  .hist { grid-template-columns: 64px repeat(20, minmax(0, 1fr)); gap: 2px; }
+  .bars { grid-template-columns: 150px 1fr 40px; font-size: 13px; }
   .lim { columns: 1; }
 }
 @media (max-width: 640px) {
@@ -150,6 +188,8 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   .diagram { overflow-x: auto; } .diagram svg.d { min-width: 560px; }
   .wide { min-width: 680px; }
   .three { grid-template-columns: 1fr; }
+  .hist .cell { font-size: 0; border-radius: 2px; }
+  .moves button { min-width: 0; flex: 1; }
   math { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -167,7 +207,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   </div>
 </div></header>
 <nav aria-label="Sections"><div>
-  <a href="#problem">Problem</a><a href="#model">1 · Model &amp; Theory</a><a href="#naive">2 · Naive learner</a><a href="#tournament">3 · Tournament</a><a href="#meltingpot">4 · Melting Pot</a><a href="#take">Takeaways</a><a href="#limits">Limitations</a><a href="#team">Contact</a>
+  <a href="#problem">Problem</a><a href="#model">1 · Model &amp; Theory</a><a href="#naive">2 · Naive learner</a><a href="#tournament">3 · Tournament</a><a href="#play">Play</a><a href="#meltingpot">4 · Melting Pot</a><a href="#take">Takeaways</a><a href="#limits">Limitations</a><a href="#team">Contact</a>
 </div></nav>
 <main>
 
@@ -319,6 +359,49 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   </div>
 </section>
 
+<!-- ======================= Play ======================= -->
+<!-- Each player is its memory-1 table from the tournament: p(cooperate) after
+     [first round, CC, CD, DC, DD], from its own side. The trained ones (sdi-agent, AdAlign,
+     Naive) are the tabular seed-0 policies that configs/tournament_ipd.yaml enters. -->
+<section class="sec" id="play">
+  <h2>Play the IPD against our agent</h2>
+  <p class="lead">You play 20 rounds against a player from the tournament. Each round, cooperating costs you 1 and
+  gives the other player 3. Pick an opponent, then choose your moves.</p>
+  <div class="opps" role="group" aria-label="Opponent"></div>
+  <p class="oppnote" aria-live="polite"></p>
+  <div class="board">
+    <div>
+      <div class="moves">
+        <button class="c" data-move="C">Cooperate <small>key C</small></button>
+        <button class="d" data-move="D">Defect <small>key D</small></button>
+      </div>
+      <div class="hist" aria-label="Moves so far"></div>
+      <p class="status" aria-live="polite"></p>
+      <button class="again" hidden>Play again</button>
+      <div class="strat">
+        <h4 style="margin-top:0"></h4>
+        <p class="why" aria-live="polite"></p>
+        <div class="bars"></div>
+        <p class="note">Its table stays the same all game: it stopped learning after training. Your last move only
+        picks which row it reads.</p>
+      </div>
+    </div>
+    <div>
+      <div class="score">
+        <div><span>You</span><b id="you">0</b> <small id="youavg"></small></div>
+        <div><span id="themname">Them</span><b id="them">0</b> <small id="themavg"></small></div>
+      </div>
+      <table class="pay" aria-label="Payoffs, yours first">
+        <thead><tr><th></th><th>they C</th><th>they D</th></tr></thead>
+        <tbody>
+          <tr><th>you C</th><td data-k="CC">2, 2</td><td data-k="CD">−1, 3</td></tr>
+          <tr><th>you D</th><td data-k="DC">3, −1</td><td data-k="DD">0, 0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
 <!-- ======================= 4 · Melting Pot ======================= -->
 <section class="sec" id="meltingpot">
   <div class="bar"><span class="num">4</span>Scaling to Melting Pot: zero-peeking GRU sdi-agent in spatial social dilemmas</div>
@@ -392,6 +475,120 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
 </section>
 </main>
 
+<script>
+// the game: you against one memory-1 player of the tournament
+(function () {
+  // p(cooperate) after [first round, CC, CD, DC, DD], from the player's own side
+  const PLAYERS = {
+    "sdi-agent": { p: [0.9988, 0.9996, 0.0093, 0.5147, 0.0084], note: "Ours. Trained in self-play without seeing its opponent's policy, then fixed." },
+    "AdAlign": { p: [0.9976, 0.9991, 0.0299, 0.3627, 0.0057], note: "Advantage Alignment, trained the same way, then fixed." },
+    "Naive": { p: [0.0119, 0.1834, 0.0643, 0.0636, 0.0036], note: "Naive RL, trained the same way, then fixed." },
+    "TFT": { p: [1, 1, 0, 1, 0], note: "Tit-for-tat: cooperates first, then copies your last move." },
+    "GTFT": { p: [1, 1, 0.66, 1, 0.66], note: "Generous tit-for-tat: like TFT, but forgives a defection two times in three." },
+    "WSLS": { p: [1, 1, 0, 0, 1], note: "Win-stay, lose-shift: keeps its move after a good round, switches after a bad one." },
+    "Grim": { p: [1, 1, 0, 0, 0], note: "Cooperates until you defect once, then defects forever." },
+    "Extort2": { p: [0, 0.8571, 0.5, 0.3571, 0], note: "An extortioner: in the long run, it gains twice what you gain above mutual defection." },
+    "AllC": { p: [1, 1, 1, 1, 1], note: "Always cooperates." },
+    "AllD": { p: [0, 0, 0, 0, 0], note: "Always defects." },
+    "Random": { p: [0.5, 0.5, 0.5, 0.5, 0.5], note: "Flips a coin every round." },
+  };
+  const ROUNDS = 20;
+  const PAY = { CC: [2, 2], CD: [-1, 3], DC: [3, -1], DD: [0, 0] };  // R, S, T, P = 2, -1, 3, 0
+  const AFTER = ["First round", "Both cooperated", "It cooperated, you defected", "It defected, you cooperated", "Both defected"];
+  const SAID = ["", "you both cooperated", "it cooperated and you defected", "it defected and you cooperated", "you both defected"];
+  const sec = document.getElementById("play");
+  const $ = (s) => sec.querySelector(s);
+  let opp = "sdi-agent", you = [], them = [];
+
+  const opps = $(".opps");
+  Object.keys(PLAYERS).forEach((name) => {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.addEventListener("click", () => { opp = name; start(); });
+    opps.appendChild(b);
+  });
+
+  const hist = $(".hist");
+  function drawHistory() {
+    hist.innerHTML = "";
+    [["You", you], [opp, them]].forEach(([label, moves]) => {
+      const l = document.createElement("div");
+      l.textContent = label;
+      hist.appendChild(l);
+      for (let t = 0; t < ROUNDS; t++) {
+        const c = document.createElement("div");
+        c.className = "cell" + (moves[t] ? " " + moves[t] : "");
+        c.textContent = moves[t] || "";
+        hist.appendChild(c);
+      }
+    });
+  }
+
+  function totals() {
+    let a = 0, b = 0;
+    you.forEach((m, t) => { const p = PAY[m + them[t]]; a += p[0]; b += p[1]; });
+    return [a, b];
+  }
+
+  function draw() {
+    opps.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === opp)));
+    $(".oppnote").textContent = PLAYERS[opp].note;
+    drawHistory();
+    const [a, b] = totals(), n = you.length;
+    $("#you").textContent = a; $("#them").textContent = b; $("#themname").textContent = opp;
+    $("#youavg").textContent = n ? `${(a / n).toFixed(2)} per round` : "";
+    $("#themavg").textContent = n ? `${(b / n).toFixed(2)} per round` : "";
+    sec.querySelectorAll(".pay td").forEach((td) => td.classList.toggle("on", n > 0 && td.dataset.k === you[n - 1] + them[n - 1]));
+    const done = n === ROUNDS;
+    sec.querySelectorAll(".moves button").forEach((b) => { b.disabled = done; });
+    let s = n ? `Round ${n}: you ${you[n - 1] === "C" ? "cooperated" : "defected"}, ${opp} ${them[n - 1] === "C" ? "cooperated" : "defected"}.` : `Round 1 of ${ROUNDS}: your move.`;
+    if (done) s = `Game over. You averaged ${(a / n).toFixed(2)} per round and ${opp} ${(b / n).toFixed(2)}. Cooperating every round gives both of you 2.`;
+    $(".status").textContent = s;
+    $(".again").hidden = !done;
+
+    // its table, with the row it will read next round
+    const p = PLAYERS[opp].p, k = row(), pct = (q) => `${Math.round(q * 100)}%`;
+    $(".strat h4").textContent = `${opp}'s table: its chance of cooperating after each kind of round`;
+    $(".strat .why").textContent = done ? ""
+      : n === 0 ? `Round 1: it reads its first-move row, so it cooperates ${pct(p[0])} of the time.`
+      : `Last round ${SAID[k]}, so next round it cooperates ${pct(p[k])} of the time.`;
+    const bars = $(".strat .bars");
+    bars.innerHTML = "";
+    p.forEach((q, i) => {
+      const on = !done && i === k ? " on" : "";
+      bars.insertAdjacentHTML("beforeend",
+        `<span class="lab${on}">${AFTER[i]}</span><div class="track"><div class="fill" style="width:${(q * 100).toFixed(1)}%"></div></div><span class="${on}">${pct(q)}</span>`);
+    });
+  }
+
+  // the row of its table it reads next: last round from its own side, (its move, your move)
+  function row() {
+    const n = you.length;
+    return n === 0 ? 0 : 1 + (them[n - 1] === "D") * 2 + (you[n - 1] === "D");
+  }
+
+  function play(move) {
+    const n = you.length;
+    if (n === ROUNDS) return;
+    const theirs = Math.random() < PLAYERS[opp].p[row()] ? "C" : "D";
+    you.push(move); them.push(theirs);
+    draw();
+  }
+
+  function start() { you = []; them = []; draw(); }
+
+  sec.querySelectorAll(".moves button").forEach((b) => b.addEventListener("click", () => play(b.dataset.move)));
+  $(".again").addEventListener("click", start);
+  document.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || /input|textarea|select/i.test(e.target.tagName)) return;
+    const r = sec.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) return;  // only while the game is on screen
+    if (e.key === "c" || e.key === "C") play("C");
+    if (e.key === "d" || e.key === "D") play("D");
+  });
+  start();
+})();
+</script>
 <script>
 // mark the section in view in the nav
 (function () {
