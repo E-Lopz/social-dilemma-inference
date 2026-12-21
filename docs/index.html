@@ -11,10 +11,9 @@
   Figures live in docs/site/. To turn a poster PDF into one, convert it to SVG (for example with
   PyMuPDF: page.get_svg_image(text_as_path=True)); keep each file under 500 KB, the repo's limit.
 
-  PLACEHOLDER: the dashed boxes (class "ph") still wait for Melting Pot images and videos. Put the
-  file in docs/site/, then replace the whole <div class="ph">...</div> with
-      an image: <img src="site/NAME.png" alt="what it shows">
-      a video:  <video src="site/NAME.mp4" controls muted loop playsinline></video>
+  Videos (site/*.mp4) are the 1080p talk videos of scripts/record_commons_harvest.py, copied
+  unchanged, at full quality. Pre-commit lets them be up to 15000 KB; every other file keeps
+  the 1000 KB limit.
 -->
 <style>
 :root {
@@ -104,16 +103,12 @@ tr.us th, tr.us td { font-weight: 700; }
 sup.r { font-size: 11px; color: var(--muted); font-weight: 400; }
 sup.r a { text-decoration: none; }
 
-/* placeholders */
-.ph { display: grid; place-content: center; justify-items: center; gap: 4px; min-height: 220px; padding: 20px; text-align: center;
-  border: 1.5px dashed #b9c2d6; border-radius: 8px; background: #f7f8fb; color: var(--muted); font-size: 14px; }
-.ph b { color: var(--navy); font-size: 15px; font-family: ui-monospace, Consolas, monospace; }
-.ph i { font-style: normal; width: 44px; height: 44px; border-radius: 50%; background: var(--navy); color: #fff;
-  display: grid; place-items: center; font-size: 15px; padding-left: 3px; margin-bottom: 4px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.three .ph { min-height: 0; aspect-ratio: 1 / 1; }
-.three video { width: 100%; display: block; border-radius: 8px; background: #000; image-rendering: pixelated; }
+/* videos: one per row, 16:9, at the text width they were encoded for */
+.vid { margin: 0 0 18px; }
+.vid video { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.vid figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.vid figcaption b { color: var(--ink); }
 .note { font-size: 14px; color: var(--muted); margin-top: 8px; }
 
 /* takeaways: the navy card */
@@ -223,7 +218,6 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   nav > div { padding: 6px 10px; } nav a { padding: 9px 11px; }
   .diagram { overflow-x: auto; } .diagram svg.d { min-width: 560px; }
   .wide { min-width: 680px; }
-  .three { grid-template-columns: 1fr; }
   .hist .cell { font-size: 11px; }
   .moves button { min-width: 0; flex: 1; padding: 10px 8px; }
   .stage { gap: 6px; padding: 14px 8px 10px; }
@@ -506,12 +500,24 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   <p class="call">Our agent learns to cautiously pick the apples without damaging the re-growth. It learns to be fair to
   the opponents.</p>
   <h4>Videos</h4>
-  <!-- videos: replace each box with <video src="site/NAME.mp4" controls muted loop playsinline></video>, add or remove boxes as needed -->
-  <div class="three">
-    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>Ours</span></div>
-    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>AdAlign</span></div>
-    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>PPO</span></div>
-  </div>
+  <figure class="vid">
+    <video src="site/commons_harvest_ours.mp4" width="960" height="540" controls muted loop playsinline preload="metadata"
+      aria-label="A game of Commons Harvest in self-play: seven copies of our agent on the map, with apples left on the map and apples eaten by each player."></video>
+    <figcaption><b>Ours, self-play.</b> Seven copies of our agent. The arrows show what each co-player's moves cost or
+      left to the circled player, as our critic estimates them. Best of 40 games, 4× speed.</figcaption>
+  </figure>
+  <figure class="vid">
+    <video src="site/commons_harvest_vs_adalign.mp4" width="960" height="540" controls muted loop playsinline preload="metadata"
+      aria-label="Two games of Commons Harvest side by side: our agent in self-play on the left, AdAlign in self-play on the right, with the apples left on each map below."></video>
+    <figcaption><b>Ours vs AdAlign.</b> Each in self-play, side by side, with one round counter. Best of 40 games each,
+      4× speed.</figcaption>
+  </figure>
+  <figure class="vid">
+    <video src="site/commons_harvest_vs_ppo.mp4" width="960" height="540" controls muted loop playsinline preload="metadata"
+      aria-label="Two games of Commons Harvest side by side: our agent in self-play on the left, PPO in self-play on the right, with the apples left on each map below."></video>
+    <figcaption><b>Ours vs PPO.</b> Each in self-play, side by side, with one round counter. Best of 40 games each,
+      4× speed.</figcaption>
+  </figure>
 </section>
 
 <!-- ======================= Takeaways ======================= -->
@@ -564,7 +570,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
     <li>[4] Aghajohari et al. <i>LOQA: Learning with Opponent Q-Learning Awareness.</i> 2024. <a href="https://arxiv.org/abs/2405.01035">arXiv</a></li>
     <li>[5] Duque et al. <i>Advantage Alignment Algorithms</i> (AdAlign). 2024. <a href="https://arxiv.org/abs/2406.14662">arXiv</a></li>
   </ol>
-  <footer>Work in progress. Dashed boxes mark Melting Pot videos that are not ready yet.</footer>
+  <footer>Work in progress.</footer>
 </section>
 </main>
 
