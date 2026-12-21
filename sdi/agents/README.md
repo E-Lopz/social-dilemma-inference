@@ -109,6 +109,7 @@ from this folder, but nothing here imports from it.
 | `adalign.py`         | AdAlign (Duque et al., 2024). `exact_values` and `shaping_objective` are exact on short games, where every episode can be listed. `adalign_weights` are its weights for sampled episodes.                                                                                                                                                      |
 | `loqa.py`            | LOQA's losses, `QCritic`, `EpsilonGreedy` and `LOQALearner`.                                                                                                                                                                                                                                                                                   |
 | `sdi_agent.py`       | The sdi-agent: opponent shaping derived by control as inference. [`docs/sdi_agent.md`](../../docs/sdi_agent.md) has the model and the results. It has its own learner, because its gradient needs the values of pairs of actions. In training it sees what both players did and their payoffs, like AdAlign, not the other's probabilities.    |
+| `sdi_ppo.py`         | The sdi-agent's update for many players and pictures, as an advantage for PPO. See below. |
 | `match_learners.py`  | `Reinforce` and `QLearner`, which learn during their matches, as opponents for the tournament. They are tables in plain numpy, and each episode of a batch has a learner of its own.                                                                                                                                                           |
 
 The naive baseline and AdAlign update their policy with the same `actor_loss` and change only the
@@ -191,3 +192,26 @@ It lives in `loqa.py`, with its own learner instead of a weights function for `A
 a Q-critic, the opponent's Q-values for every action, the opponent's rewards and actions, and its
 own update order. The training loop is in `sdi/training/loqa.py`. `docs/decisions.md` lists what we
 copy from their code, including a bug that `copy_their_bug` reproduces.
+
+## The sdi-agent for many players (`sdi_ppo.py`)
+
+In a small game, a critic can list every pair of moves. With 7 players who see pictures it
+can't, so here the same gradient is written with advantages and goes into PPO. The part that
+matters most says: choose what is good for player $j$ if $j$ was good to us.
+
+$$F_t = A^i_t + \beta \sum_{j \ne i} \Big[\sum_{k < t} A^i_j(h_k, b_k)\Big] \, A^j_i(h_t, a_t)$$
+
+$A^i_j(h, b)$ is what move $b$ of player $j$ is worth to player $i$. So the bracket is a ledger of
+what $j$ did to us, and the last factor is what our move does to $j$.
+
+- **Compared with AdAlign.** Its term has our own past advantages in the bracket. Those also
+  contain our own moves and everybody else's, so a player gets repaid for what others did.
+- **Why both factors are learned, not sampled.** In Commons Harvest, one move explains less than
+  0.1% of the variance of another player's advantage. With the sample $A^j_t$ as the last factor,
+  almost all of our term is noise.
+- **Why a regression with 5 numbers learns $A^i_j$, and not a network.** The effect is so small that
+  networks learned only noise from the same data. The 5 numbers can also be read: they say how much
+  we lose when a co-player eats an apple near us, and when it zaps us.
+
+The tests compare the update with exact gradients on random games that are small enough to list
+every episode.

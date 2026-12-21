@@ -12,6 +12,7 @@ Playing episodes, the training loop, and running experiments from configs. It us
 | `experiment.py` | Runs a config from start to finish and saves the run, and `load_run` loads a saved run again. The scripts call its `main`. |
 | `loqa.py` | LOQA's loop (`loqa_step`, `train_loqa`) and `run_loqa`, which runs a config and saves it. It has its own `main`, with a required `--iterations`. |
 | `sdi_agent.py` | The sdi-agent's loop (`train_sdi`) and `run_sdi`, which runs a config and saves it like `run`. `train_exact_sdi` trains two memory-1 players with exact gradients instead, the ground truth for training on samples. |
+| `commons_harvest.py` | Trains the sdi-agent, AdAlign or PPO on Melting Pot's Commons Harvest, inside AdAlign's public code. See below. |
 
 ## Configs
 
@@ -137,3 +138,33 @@ learner, so defecting pays against all of them.
   self-play nor the critic is the main cause. A small difference in cooperation may only mean that
   training hasn't finished, so train for longer before you explain it. These runs also used the
   critic before 2026-12-02. The details are in `docs/decisions.md`.
+
+## Commons Harvest
+
+`scripts/commons_harvest.py` runs AdAlign's public code and changes it from outside, because that
+code has no licence. The three methods share its simulation, networks, PPO and settings, and differ
+only in what is added to PPO's advantages.
+
+```bash
+python scripts/commons_harvest.py --config configs/commons_harvest.yaml \
+    --adalign PATH_TO_ADVANTAGE_ALIGNMENT --method sdi --seed 0 --out outputs/commons_harvest
+```
+
+Use a Python environment with that code's dependencies, not this project's. A run of 34,001 steps
+takes 3 to 4 hours on an H100, also when 5 runs share the GPU, because the games run on the CPU.
+
+Our final runs (2026-12-20) changed only $\beta$ and the parts of our term, with `--beta 30 --parts q2`
+and `--beta 100 --parts q2` (seeds 42 to 45), and kept the config's whole gradient at $\beta = 1$
+(seeds 0 to 2). AdAlign used seeds 42 to 45 and PPO seeds 0 to 2. Each run saves its settings in its
+`run.yaml`.
+
+What to look at in `metrics.jsonl`, which W&B gets too:
+
+| Metric | What it tells |
+|---|---|
+| `game/return`, `game/apples` | Apples per player in 1000 rounds, and apples left on the map. Games often restart during training, with a full map. So this return is higher than that of a whole game, which only the evaluation measures. |
+| `sdi/explained_us` | Above 0 if the ledgers predict what co-players do to us, and at or below 0 if they are noise. |
+| `sdi/size_q2`, `_q1`, `_w` | How large each part of our term is. PPO's advantages have size 1. |
+| `sdi/zaps_after_harm`, `_help` | How often a player zaps a co-player in its beam who harmed or helped it before. Reciprocity is the difference. |
+| `sdi/meals_after_harm`, `_help` | The same for eating an apple next to it, with that co-player within 4 cells. |
+| `sdi/cost_...` | The 5 numbers of the regression, in apples. |

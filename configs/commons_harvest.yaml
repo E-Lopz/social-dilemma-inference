@@ -1,0 +1,51 @@
+# The sdi-agent, AdAlign and PPO on Melting Pot's Commons Harvest Open, all in AdAlign's
+# public code (github.com/jduquevan/advantage-alignment @ 2065e43). Everything that isn't
+# here is that code's own setting (its configs/meltingpot_new.yaml) and is the same for the
+# three methods. They differ only in what is added to PPO's advantages:
+#
+#   ppo      nothing
+#   adalign  AdAlign's term, with the authors' settings
+#   sdi      ours (sdi/agents/sdi_ppo.py)
+
+wandb_project: commons-harvest
+
+# Changes to that code's settings, for all methods.
+overrides:
+  # The paper's runs, which its last config differs from. The sources are in the decisions
+  # log (2026-12-19) and in configs/meltingpot_adalign.yaml.
+  training.total_steps: 34001  # Sec. 5.4: 34k steps
+  use_ss_loss: false
+  optimizer_ss.lr: 0
+  agent_rb_size: 200
+  rb_size: 840
+  env.num_agents: 7
+  # ours
+  wandb: offline  # the cluster's compute nodes have no internet
+  training.eval_every: 2000  # one episode of each test scenario, only to follow training
+  training.save_every: 500
+
+methods:
+  ppo:
+    training.actor_loss_mode: naive
+    training.kl_threshold: 0.01  # as in the paper's PPO runs
+  adalign:
+    training.actor_loss_mode: integrated_aa
+    training.aa_weight: 1  # Table 4
+  sdi:
+    training.actor_loss_mode: naive  # ours replaces AdAlign's term
+
+sdi:
+  # Our final runs also used --beta 30 --parts q2 and --beta 100 --parts q2 (sdi/training/README.md).
+  beta: 1.0
+  parts: [q2, q1, w]  # the whole gradient, as in configs/sdi_agent_tabular_donation_game.yaml
+  same_round: false  # how two moves of the same round work together. Only noise here
+  # What a player's own moves do for itself: a network.
+  hidden_size: 192  # as AdAlign's networks
+  lr: 0.001
+  updates: 8  # per step
+  recent_batches: 64  # it learns from these, not only from the last one
+  average: 0.999  # we use its weights averaged over its last updates, about 1000 of them
+  # What they do to us: a regression with 5 numbers.
+  ridge: 10
+  half_life: 1000  # in steps. It forgets slowly, because the effects are small.
+  half_life_spread: 100  # in steps, for the spread of the advantages, our unit

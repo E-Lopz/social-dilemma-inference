@@ -8,6 +8,10 @@ a best response), and figures. Figures and run outputs go under `outputs/`.
 | `cooperation.py` | How often each player cooperates after each observation, in two-action matrix games. `scripts/show_cooperation.py` prints it for a saved run. |
 | `tournament.py` | `tournament(env, players, seed=..., n_games=...)` plays every pair of players, and each against a copy of itself, and gives the table of average payoffs per round. Two fixed strategies are scored exactly, the rest are sampled. |
 | `players.py` | Builds the players and one tournament per action-error rate from a config. `scripts/tournament.py` runs it. |
+| `commons_harvest.py` | Scores agents on Melting Pot's Commons Harvest as AdAlign's paper does. `scripts/evaluate_commons_harvest.py` runs it. See below. |
+| `commons_harvest_figures.py` | Figures from those scores and from the training metrics: scores against the bots, self-play, apples left during a game, where each run ends up, training curves, and what our critic learned. `scripts/plot_commons_harvest.py` runs it. |
+| `commons_harvest_video.py`, `commons_harvest_overlay.py` | Record games of a trained checkpoint, and make videos and print-quality stills that are easy to follow: who is who, meals, lost patches, zaps, apples left, and in self-play the ledger arrows. `scripts/record_commons_harvest.py` runs it. |
+| `commons_harvest_ledger.py` | What each player's moves did to every other player in a recorded self-play game, as the run's critic prices it: the numbers that training adds to the reciprocity ledger. |
 
 ## Tournaments
 
@@ -51,3 +55,44 @@ laptop for the IPD tournament.
 Each pair plays once and fills both of its cells, which assumes a symmetric game. A match's
 random numbers depend only on the seed and the two names, so adding a player changes no other
 cell.
+
+## Commons Harvest
+
+```bash
+python scripts/evaluate_commons_harvest.py --adalign PATH_TO_ADVANTAGE_ALIGNMENT \
+    --runs outputs/commons_harvest/sdi_seed* --seed 1000 --out outputs/commons_harvest_eval
+```
+
+It measures two different things, and an agent can be good at one and bad at the other:
+
+- **The two test scenarios**, as in the paper: five of our agents and two selfish bots. The bots eat
+  everything in about 75 rounds, so an agent scores by eating faster than they do, or by keeping
+  them away from the apples.
+- **Self-play**: seven of our agents for a whole game. Here restraint pays, because apples grow back
+  only next to other apples. This is the social dilemma itself.
+
+Scores are normalised so that 0 is a random agent. `score_paper` is computed as in AdAlign's code,
+where 1 is the best published agent of any baseline. `score_exploiter` has 1 at a selfish agent, as
+the caption of their Figure 4 says. The paper reports the best of 10 seeds, averaged over the two
+scenarios (1.63, Sec. 5.4), so compare that with our best seed on the same average, and give our
+mean too.
+
+Figures, from those evaluations and the training runs' metrics (matplotlib is not a dependency):
+
+```bash
+uv run --with matplotlib python scripts/plot_commons_harvest.py \
+    --evaluations outputs/commons_harvest_eval --runs outputs/commons_harvest --step 34000 \
+    --methods "Ours=sdi_seed*" "PPO=ppo_seed*" --out outputs/figures/commons_harvest
+```
+
+Videos and stills replay games, so they run with the Python of AdAlign's environment:
+
+```bash
+PYTHONPATH=. PATH/TO/ITS/python scripts/record_commons_harvest.py --adalign PATH_TO_ADVANTAGE_ALIGNMENT \
+    --run outputs/commons_harvest/sdi_seed42 --kind self_play --games 1 --out outputs/videos/sdi_seed42
+```
+
+Each game is also saved as `gameG_frames.npz`, so `--from-frames` renders it again without
+replaying, and `--compare` puts two saved games side by side. In self-play, the arrows show what
+each co-player's moves in the last 15 rounds cost or left to the circled player, as estimated by the
+run's critic. This is the training signal of the ledger; the agent does not compute it while it plays.
