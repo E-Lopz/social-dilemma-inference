@@ -20,7 +20,7 @@
 :root {
   color-scheme: light;
   /* the poster's palette */
-  --bg: #eaecf0; --panel: #ffffff; --ink: #141a2e; --muted: #5c6580; --navy: #1b2a5c;
+  --bg: #edf1f7; --panel: #ffffff; --ink: #141a2e; --muted: #5c6580; --navy: #1b2a5c;
   --line: #d5dbe8; --soft: #f2f4f9; --call: #e7eef7;
   --orange: #d9731a; --blue: #2467b5; --red: #b3273f; --purple: #4b2065; --green: #1e8a6a;
   --sans: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -43,7 +43,7 @@ h1 { font: 700 36px/1.15 var(--sans); margin: 0 0 12px; letter-spacing: -0.015em
 .links .soon { color: #aeb8d6; border-style: dashed; }
 
 /* sticky nav: where you are on the page */
-nav { position: sticky; top: 0; z-index: 20; background: rgba(234,236,240,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+nav { position: sticky; top: 0; z-index: 20; background: rgba(237,241,247,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
 nav > div { max-width: 1040px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 nav > div::-webkit-scrollbar { display: none; }
 nav a { white-space: nowrap; text-decoration: none; font-size: 13px; color: var(--muted); padding: 5px 10px; border-radius: 999px; }
@@ -242,7 +242,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   <div class="links">
     <a href="https://github.com/E-Lopz/social-dilemma-inference">Code and tests</a>
     <a href="#team">Contact us</a>
-    <span class="soon">Poster, coming soon</span>
+    <a href="site/poster.pdf">Poster (PDF)</a>
     <span class="soon">Report, coming soon</span>
   </div>
 </div></header>
@@ -266,7 +266,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
 <section class="sec" id="model">
   <h2><span class="num">1</span>Model &amp; Theory</h2>
   <div class="diagram" tabindex="0" role="group" aria-label="Diagram of the model">
-  <svg class="d" viewBox="50 104 756 500" role="img" aria-label="Two episodes of the graphical model. Our shared policy theta picks our action in both episodes. Each round has our action, the opponent's action, and an optimality variable for each player. The opponent's policy in episode k picks its actions there. Its policy for episode k+1 comes from its previous policy, through the prior (memory) edge, and from episode k and its optimality: the opponent's learning transition.">
+  <svg class="d" viewBox="50 104 756 532" role="img" aria-label="Two episodes of the graphical model. Our shared policy theta picks our action in both episodes. Each round has our action, the opponent's action, and an optimality variable for each player. The opponent's policy in episode k picks its actions there. Its policy for episode k+1 comes from its previous policy, through the prior (memory) edge, and from episode k and its optimality: the opponent's learning transition.">
     <defs>
       <marker id="k" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#141a2e"/></marker>
       <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#2467b5"/></marker>
@@ -275,8 +275,8 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
         <rect x="61" y="218" width="320" height="252" rx="9" fill="#f2f4f9" stroke="#9aa6c2" stroke-width="1.4"/>
         <path class="e" d="M124 325L164 295" marker-end="url(#k)"/><path class="e" d="M124 353L164 383" marker-end="url(#k)"/>
         <path class="e" d="M207 287L318 330" marker-end="url(#k)"/><path class="e" d="M207 391L318 348" marker-end="url(#k)"/>
-        <path class="e ours" d="M208 274L242 267" marker-end="url(#b)"/><path class="e ours" d="M197 379L254 284" marker-end="url(#b)"/>
-        <path class="e opp" d="M197 299L254 394" marker-end="url(#r)"/><path class="e opp" d="M208 404L242 411" marker-end="url(#r)"/>
+        <path class="e" d="M208 274L242 267" marker-end="url(#k)"/><path class="e" d="M197 379L254 284" marker-end="url(#k)"/>
+        <path class="e" d="M197 299L254 394" marker-end="url(#k)"/><path class="e" d="M208 404L242 411" marker-end="url(#k)"/>
         <circle class="node" cx="105" cy="339" r="23.5"/><circle class="node" cx="185" cy="279" r="23.5"/>
         <circle class="node" cx="185" cy="399" r="23.5"/><circle class="node" cx="342" cy="339" r="23.5"/>
         <circle cx="268" cy="262" r="23.5" fill="#e7eef7" stroke="#2467b5" stroke-width="1.8"/>
@@ -291,19 +291,20 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
         <text class="m" x="264" y="424" style="fill:#b3273f">O</text>
         <text class="m s" x="280" y="413" style="fill:#b3273f;font-style:normal;font-size:14px">2</text>
         <text class="m s" x="280" y="431" style="fill:#b3273f;font-size:14px">t</text>
-        <text x="372" y="461" text-anchor="end">surv. γ</text>
+        <path d="M369 339H388" stroke="#141a2e" stroke-width="2.4" stroke-dasharray="0.1 7" stroke-linecap="round" fill="none"/>
       </g>
     </defs>
     <use href="#ep"/><use href="#ep" x="413"/>
-    <text x="75" y="243" style="font-weight:700;fill:#141a2e">Episode k</text>
-    <text x="488" y="243" style="font-weight:700;fill:#141a2e">Episode k+1</text>
-    <path d="M382 251H472" stroke="#5c6580" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#k)"/>
-    <text x="427" y="210" text-anchor="middle">surv. λ</text>
-    <path class="e ours" d="M402 137C270 137 185 175 185 253" marker-end="url(#b)"/>
-    <path class="e ours" d="M454 137C560 137 598 175 598 253" marker-end="url(#b)"/>
+    <text x="75" y="234" style="font-weight:700;font-size:16px">Episode <tspan style="font-weight:400;font-style:italic">k</tspan></text>
+    <text x="784" y="234" text-anchor="end" style="font-weight:700;font-size:16px">Episode <tspan style="font-weight:400;font-style:italic">k+1</tspan></text>
+    <text x="73" y="461">surv. γ</text><text x="784" y="461" text-anchor="end">surv. γ</text>
+    <path d="M392 339H472" stroke="#5c6580" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#k)"/>
+    <text x="430" y="330" text-anchor="middle">surv. λ</text>
+    <path class="e ours" stroke-dasharray="4 4" d="M402 137C270 137 185 175 185 253" marker-end="url(#b)"/>
+    <path class="e ours" stroke-dasharray="4 4" d="M454 137C560 137 598 175 598 253" marker-end="url(#b)"/>
     <path class="e opp" d="M185 539V425" marker-end="url(#r)"/><path class="e opp" d="M598 539V425" marker-end="url(#r)"/>
     <path class="e opp" d="M223 562H550" marker-end="url(#r)" style="stroke-width:2.4"/>
-    <path class="e opp" d="M335 471V492Q335 502 345 502H561Q575 502 575 512V536" marker-end="url(#r)" style="stroke-width:2.4"/>
+    <path class="e opp" d="M268 441C272 503 312 520 375 522C445 524 505 521 550 544" marker-end="url(#r)"/>
     <rect x="402" y="115" width="52" height="45" rx="5" fill="#e7eef7" stroke="#2467b5" stroke-width="2"/>
     <text class="m" x="428" y="146" style="fill:#2467b5;font-size:28px">θ</text>
     <g style="fill:#2467b5;font-style:italic">
@@ -315,9 +316,9 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
     <g style="fill:#b3273f">
       <text class="m" x="179" y="570" style="fill:inherit">π</text><text class="m" x="195" y="558" style="fill:inherit;font-style:normal;font-size:15px">2</text><text class="m" x="195" y="577" style="fill:inherit;font-size:15px">k</text>
       <text class="m" x="583" y="570" style="fill:inherit">π</text><text class="m" x="599" y="558" style="fill:inherit;font-style:normal;font-size:15px">2</text><text class="m" x="608" y="577" style="fill:inherit;font-size:15px">k+1</text>
-      <text x="440" y="525" text-anchor="middle" style="fill:inherit">episode k &amp; O<tspan dy="-6" style="font-size:11px">2</tspan><tspan dx="-6" dy="10" style="font-size:11px">k</tspan></text>
-      <text x="386" y="555" text-anchor="middle" style="fill:inherit;font-size:14.5px">prior (memory) edge: π<tspan dy="-6" style="font-size:10px">2</tspan><tspan dx="-5" dy="10" style="font-size:10px">k+1</tspan><tspan dy="-4"> ∝ π</tspan><tspan dy="-6" style="font-size:10px">2</tspan><tspan dx="-5" dy="10" style="font-size:10px">k</tspan><tspan dy="-4"> e</tspan><tspan dy="-7" style="font-size:10px">ηA²ₖ</tspan></text>
-      <text x="386" y="590" text-anchor="middle" style="fill:inherit;font-size:14.5px">opponent's learning transition K<tspan dy="4" style="font-size:10px">opp</tspan></text>
+      <text x="425" y="512" text-anchor="middle" style="fill:inherit">episode k &amp; O<tspan dy="-6" style="font-size:11px">2</tspan><tspan dx="-6" dy="10" style="font-size:11px">k</tspan></text>
+      <text x="386" y="626" text-anchor="middle" style="fill:inherit;font-size:14.5px">prior (memory) edge: π<tspan dy="-6" style="font-size:10px">2</tspan><tspan dx="-5" dy="10" style="font-size:10px">k+1</tspan><tspan dy="-4"> ∝ π</tspan><tspan dy="-6" style="font-size:10px">2</tspan><tspan dx="-5" dy="10" style="font-size:10px">k</tspan><tspan dy="-4"> e</tspan><tspan dy="-7" style="font-size:10px">ηA²ₖ</tspan></text>
+      <text x="386" y="602" text-anchor="middle" style="fill:inherit;font-size:14.5px">opponent's learning transition K<tspan dy="4" style="font-size:10px">opp</tspan></text>
     </g>
   </svg>
   </div>
@@ -358,8 +359,8 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   <table>
     <thead><tr><th>Method</th><th>Choice in our model</th><th>What it keeps</th></tr></thead>
     <tbody>
-      <tr><th>AdAlign <sup class="r"><a href="#refs">[6]</a></sup></th><td class="c">ρ = 1, 1st order</td><td>only the <math><msub><mo>∇</mo><mi>θ</mi></msub><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup></math> term (drops the other two)</td></tr>
-      <tr><th>LOQA <sup class="r"><a href="#refs">[5]</a></sup></th><td class="c">ρ = 0</td><td>memoryless Boltzmann <math><msup><mi>π</mi><mn>2</mn></msup><mo>∝</mo><msup><mi>e</mi><mrow><mi>η</mi><msup><mi>Q</mi><mn>2</mn></msup></mrow></msup></math></td></tr>
+      <tr><th>AdAlign <sup class="r"><a href="#refs">[5]</a></sup></th><td class="c">ρ = 1, 1st order</td><td>only the <math><msub><mo>∇</mo><mi>θ</mi></msub><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup></math> term (drops the other two)</td></tr>
+      <tr><th>LOQA <sup class="r"><a href="#refs">[4]</a></sup></th><td class="c">ρ = 0</td><td>memoryless Boltzmann <math><msup><mi>π</mi><mn>2</mn></msup><mo>∝</mo><msup><mi>e</mi><mrow><mi>η</mi><msup><mi>Q</mi><mn>2</mn></msup></mrow></msup></math></td></tr>
       <tr><th>LOLA <sup class="r"><a href="#refs">[2]</a></sup> / POLA <sup class="r"><a href="#refs">[3]</a></sup></th><td class="c">ρ = 1, weighted step</td><td>visitation-weighted logit update</td></tr>
       <tr><th>Naive RL (Ignore)</th><td class="c">η = 0</td><td><math><msup><mi>V</mi><mn>1</mn></msup></math> only</td></tr>
       <tr class="us"><th>Ours (First-order / Exact)</th><td class="c">ρ = 1</td><td>all three terms / exact <math><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo></math></td></tr>
@@ -386,16 +387,15 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
 
     <h4><span class="k">C</span>Joint payoff trajectories (Episode 0 → Episode 9)</h4>
     <img class="fig bc" src="site/fig_asym_c.svg" alt="Shaper payoff against learner payoff, from episode 0 to episode 9. Slow learner: Exact ends at (2.39, 0.79), First-order (1.90, 0.97), q2 only (1.56, 1.37), Ignore (0.42, -0.12). Fast learner: Exact (2.58, 0.27), First-order (1.75, 1.33), q2 only (1.26, 1.87), Ignore (-0.01, 0.02). Exact ends on the extortion frontier.">
-    <p class="call">Unilaterally shaping a naive learner leads to exploitation rather than fair cooperation. Getting
-    mutual cooperation requires self-play (below).</p>
+    <p class="call">Unilaterally shaping a naive learner leads to exploitation rather than fair cooperation.</p>
   </div>
 
   <div class="sub" id="tournament">
-    <h3><span class="num">3</span>15-player IPD tournament: zero-peeking self-play (sdi-agent)</h3>
+    <h3><span class="num">3</span>15-player IPD tournament</h3>
     <div class="scroll"><img class="fig wide" src="site/tournament_matrix.svg" alt="Payoff per round of each of 15 agents (rows) against each opponent (columns), with each row's mean. sdi-agent has the highest mean, 1.53, then AdAlign, TFT and Grim at 1.52."></div>
     <p class="note"><a href="site/tournament_matrix.svg">Open the matrix full size</a></p>
-    <p class="call">Trained in self-play without seeing π<sup>2</sup>, sdi-agent matches or tops AdAlign and TFT and
-    teaches live RL learners to cooperate.</p>
+    <p class="call">In our 15-player Iterated Prisoner's Dilemma (IPD) tournament, our agent learns to cooperate with
+    most opponents, performing slightly better overall than our baseline AdAlign <a href="#refs">[5]</a>.</p>
   </div>
 </section>
 
@@ -493,22 +493,24 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
 
 <!-- ======================= 4 · Melting Pot ======================= -->
 <section class="sec" id="meltingpot">
-  <div class="bar"><span class="num">4</span>Scaling to Melting Pot: zero-peeking GRU sdi-agent in spatial social dilemmas</div>
-  <h4 style="margin-top:0">Melting Pot substrates</h4>
+  <div class="bar"><span class="num">4</span>Our method also scales to high dimensional social dilemma games</div>
+  <h4 style="margin-top:0">Melting Pot (Commons Harvest) Results</h4>
   <div class="two">
-    <div class="ph"><b>fig_mp_env1.png</b><span>substrate 1</span></div>
-    <div class="ph"><b>fig_mp_env2.png</b><span>substrate 2</span></div>
+    <img class="fig" src="site/eaten_vs_left_self_play.svg" alt="Apples eaten per player against apples left on the map, one marker per run. The runs with the most apples left also eat the most: two of ours and one AdAlign run, at about 28 to 36 apples per player. The remaining runs, including the other runs of ours, are lower, most near 3 apples left and 11 eaten.">
+    <img class="fig" src="site/apples_over_time.svg" alt="Apples on the map over a game of 1000 rounds, one line per run. All start near 64. Two runs of ours and one AdAlign run decline slowly. The other runs drop much faster, several to zero within 200 rounds.">
   </div>
-  <p class="note">Multi-agent RGB environments (nearest-neighbor upscaled).</p>
-  <h4>Evaluation across Melting Pot scenarios</h4>
-  <div class="ph" style="min-height:300px"><b>fig_mp_results.pdf</b><span>Learning curves / bar plots</span><span>sdi-agent (GRU) vs. AdAlign vs. Naive (and LOQA)</span></div>
-  <p class="call">Comparison of zero-peeking sdi-agent against AdAlign and Naive RL on Melting Pot.</p>
+  <p class="note">Overall, our agent learns a policy that is more sustainable and fair without hoarding the harvest.
+  Leaving enough apples on the map is essential for the trees to regrow in the future.</p>
+  <h4>Commons Harvest</h4>
+  <img class="fig a" src="site/commons_harvest.jpg" width="1400" height="1063" alt="A game of Commons Harvest seen from above: seven players on a walled map with patches of apples on grass. Our agent, in blue, stands next to a patch.">
+  <p class="call">Our agent learns to cautiously pick the apples without damaging the re-growth. It learns to be fair to
+  the opponents.</p>
   <h4>Videos</h4>
   <!-- videos: replace each box with <video src="site/NAME.mp4" controls muted loop playsinline></video>, add or remove boxes as needed -->
   <div class="three">
-    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>sdi-agent</span></div>
+    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>Ours</span></div>
     <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>AdAlign</span></div>
-    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>Naive</span></div>
+    <div class="ph"><i aria-hidden="true">▶</i><b>Video to come</b><span>PPO</span></div>
   </div>
 </section>
 
@@ -516,14 +518,16 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
 <section class="sec dark" id="take">
   <h2>Takeaways</h2>
   <div class="take">
-    <p><b>We derived a generalized novel objective</b> that is naturally interpretable from a PGM starting point.</p>
+    <p><b>We derived a generalized novel objective</b> Using the control as inference formulation, we derive a novel
+      objective that is naturally interpretable from the PGM.</p>
     <p><b>First-order shaping tracks exact on slow learners</b> Keeping all three derived gradient terms consistently
       outperforms <i>q</i><sub>2</sub> alone.</p>
     <p><b>Unilateral shaping leads to extortion</b> Against a naive learner, optimal shaping exploits rather than
       cooperates.</p>
     <p><b>Self-play makes perfect cooperation emerge</b> Trained in self-play without seeing the opponent's policy, our
       agent learns to cooperate.</p>
-    <p><b>We scale it to Melting Pot</b> The same objective drives a zero-peeking GRU agent in spatial social dilemmas.</p>
+    <p><b>We scale it to Melting Pot</b> The same objective scales to high dimensional spatial
+      social dilemmas like commons harvest.</p>
   </div>
 </section>
 
@@ -532,6 +536,7 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
   <ul class="lim">
     <li>Our approximations are brittle against fast learners</li>
     <li>We rely on the naive-learner assumption</li>
+    <li>Our objective is not yet stable at scale like other baselines</li>
     <li class="next">Explore the different dynamics of the full gradient we derived</li>
     <li class="next">Derive a <i>k</i>-level theory-of-mind objective</li>
   </ul>
@@ -556,11 +561,10 @@ footer { margin-top: 14px; font-size: 13px; color: var(--muted); }
     <li>[1] Levine. <i>Reinforcement Learning and Control as Probabilistic Inference: Tutorial and Review.</i> 2018. <a href="https://arxiv.org/abs/1805.00909">arXiv</a></li>
     <li>[2] Foerster et al. <i>Learning with Opponent-Learning Awareness</i> (LOLA). 2018. <a href="https://arxiv.org/abs/1709.04326">arXiv</a></li>
     <li>[3] Zhao et al. <i>Proximal Learning with Opponent-Learning Awareness</i> (POLA). 2022. <a href="https://arxiv.org/abs/2210.10125">arXiv</a></li>
-    <li>[4] Balaguer et al. <i>The Good Shepherd: An Oracle Agent for Mechanism Design.</i> 2022. <a href="https://arxiv.org/abs/2202.10135">arXiv</a></li>
-    <li>[5] Aghajohari et al. <i>LOQA: Learning with Opponent Q-Learning Awareness.</i> 2024. <a href="https://arxiv.org/abs/2405.01035">arXiv</a></li>
-    <li>[6] Duque et al. <i>Advantage Alignment Algorithms</i> (AdAlign). 2024. <a href="https://arxiv.org/abs/2406.14662">arXiv</a></li>
+    <li>[4] Aghajohari et al. <i>LOQA: Learning with Opponent Q-Learning Awareness.</i> 2024. <a href="https://arxiv.org/abs/2405.01035">arXiv</a></li>
+    <li>[5] Duque et al. <i>Advantage Alignment Algorithms</i> (AdAlign). 2024. <a href="https://arxiv.org/abs/2406.14662">arXiv</a></li>
   </ol>
-  <footer>Work in progress. Dashed boxes mark Melting Pot images and videos that are not ready yet.</footer>
+  <footer>Work in progress. Dashed boxes mark Melting Pot videos that are not ready yet.</footer>
 </section>
 </main>
 

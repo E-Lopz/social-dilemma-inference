@@ -57,6 +57,6 @@ configs/           YAML, one file per experiment
 tests/             pytest
 third_party/       git submodules: reference implementations
 outputs/           gitignored; runs, checkpoints, figures
-docs/              proposal, decisions log, project page (`index.html`, open it in a browser)
+docs/              proposal, decisions log, project page (`index.html`, open it in a browser), poster (`site/poster.pdf`)
 notebooks/         exploration only, nothing load-bearing
 ```
