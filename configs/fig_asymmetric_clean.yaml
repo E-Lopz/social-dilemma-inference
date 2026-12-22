@@ -1,0 +1,62 @@
+# 3-panel asymmetric shaping figure (scripts/plot_asymmetric.py --panel-b asymmetric).
+# Compares only methods trained for the same asymmetric task (shaping one Uniform learner):
+#   A. 1-step approximation fidelity vs learner rate eta.
+#   B. 10-episode shaping dynamics (shaper payoff per round).
+#   C. Final-episode (ep 9) joint (shaper, learner) payoff space in the IPD feasible region.
+layout:
+  asymmetric:
+    size_cm: [34, 65]
+    grid: {height_ratios: [0.90, 1.05, 1.15], top: 0.92, bottom: 0.12, hspace: 0.85, wspace: 0.15}
+
+ablation:
+  config: configs/shaping_ablation_estimated.yaml
+  results: outputs/shaping_ablation/shaping_ablation_estimated
+  game: IPD
+  lines:
+    - {method: first_order, kind: first_order, label: "First-order (q$_2$+q$_1$+w)"}
+    - {method: eq7, kind: adalign, label: "q$_2$ term only (AdAlign / LOQA)", label_side: -1}
+  named: {0.2: slow, 1.0: fast}
+
+tournament:
+  seeds: [42, 1337, 2024, 3407, 12345]
+  right: Uniform
+  wrong: [AllD, AllC, TFT, WSLS, Grim]
+  fixed: [TFT, GTFT, Grim, WSLS, AllC, AllD]
+  learners:
+    - name: "Slow learner (η=0.2)"
+      eta: 0.2
+      results: outputs/learning_tournament/learning_tournament_asymmetric_slow
+      plans: "outputs/learning_tournament/learning_tournament_asymmetric_slow/seed42/assume_{start}_tft_eta0.2_steps6000-6000.json"
+    - name: "Fast learner (η=1)"
+      eta: 1.0
+      results: outputs/learning_tournament/learning_tournament_asymmetric_fast
+      plans: "outputs/learning_tournament/learning_tournament_asymmetric_fast/seed42/assume_{start}_tft_eta1.0_steps6000-6000.json"
+  groups:
+    - label: SHAPERS
+      rows:
+        - {label: "Exact Shaped Backup (10-ep)", kind: exact, plan: ten episodes}
+        - {label: "Exact Shaped Backup (1-step)", kind: exact, plan: one update}
+        - {label: "First-order (q$_2$+q$_1$+w)", kind: first_order, row: First-order-est}
+        - {label: "q$_2$ term only (AdAlign / LOQA)", kind: adalign, row: Eq7-est}
+    - label: BASELINES
+      rows:
+        - {label: "Ignore learning", kind: baseline, row: Ignore}
+  curves:
+    - row: "Exact Shaped Backup (10-ep)"
+      dy: [0, 0]
+      joint_label: [[14, -4, "left"], [14, -4, "left"]]
+    - row: "Exact Shaped Backup (1-step)"
+      colour: "#A569BD"
+      dy: [7, 0]
+      joint_label: [[-4, 24, "center"], [14, 4, "left"]]
+    - row: "First-order (q$_2$+q$_1$+w)"
+      dy: [-8, 0]
+      joint_label: [[-14, -14, "right"], [0, 24, "center"]]
+    - row: "q$_2$ term only (AdAlign / LOQA)"
+      dy: [0, 0]
+      joint_label: [[-14, 10, "right"], [-14, 10, "right"]]
+    - row: "Ignore learning"
+      dy: [0, 0]
+      joint_label: [[14, 16, "center"], [14, 0, "left"]]
+  xlim: [-0.2, 2.9]
+  xticks: [0, 0.5, 1, 1.5, 2, 2.5]

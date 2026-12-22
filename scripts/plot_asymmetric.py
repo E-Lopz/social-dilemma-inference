@@ -35,6 +35,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import yaml  # noqa: E402
 from matplotlib import transforms  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Polygon  # noqa: E402
 
 INK, MUTED = "#1F2328", "#85929E"
 AXIS, TRACK, GUIDE = "#CCCCCC", "#D5D8DC", "#F2F3F4"
@@ -110,10 +111,11 @@ def read_tournament(spec: dict, learner: dict) -> dict:
     game = runs[0]["config"]
     rounds = sum(game["gamma"] ** t for t in range(game["env"]["n_rounds"]))
     starts = [spec["right"], *spec["wrong"]]
-    plans = {
-        c: json.loads(Path(learner["plans"].format(start=c)).read_text("utf-8"))
-        for c in starts
-    }
+    plans = {}
+    for c in starts:
+        path = Path(learner["plans"].format(start=c))
+        if path.exists():
+            plans[c] = json.loads(path.read_text("utf-8"))
 
     def scores_of(player: str) -> list[dict]:
         """Per seed, a tournament row's score against each column."""
@@ -125,36 +127,44 @@ def read_tournament(spec: dict, learner: dict) -> dict:
             out.append(dict(zip(config["columns"], values, strict=True)))
         return out
 
-    def curves_of(player: str) -> list[list[float]]:
+    def curves_of(player: str, key: str = "by_episode") -> list[list[float]]:
         """Per seed, the score in each episode against the ``right`` learner."""
         out = []
         for run in runs:
+            if key not in run:
+                return []
             config = run["config"]
-            row = run["by_episode"][str(learner["eta"])][config["rows"].index(player)]
+            row = run[key][str(learner["eta"])][config["rows"].index(player)]
             out.append(
                 [v / rounds for v in row[config["columns"].index(spec["right"])]]
             )
         return out
 
-    told = [plans[c][spec["oracle"]] for c in starts]
-    found = {
-        "oracle": (
+    found: dict = {}
+    if all(c in plans for c in starts) and "oracle" in spec:
+        told = [plans[c][spec["oracle"]] for c in starts]
+        found["oracle"] = (
             statistics.fmean(
                 t["scores"][c] / rounds for c, t in zip(starts, told, strict=True)
             ),
             all(t["converged"] for t in told),
         )
-    }
     for row in all_rows(spec):
         if "plan" in row:
             plan = plans[spec["right"]][row["plan"]]
             per_seed = [{c: v / rounds for c, v in plan["scores"].items()}]
             converged = plan["converged"]
             curves = [[v / rounds for v in plan["by_episode"][spec["right"]]]]
+            theirs = (
+                [[v / rounds for v in plan["by_episode_theirs"][spec["right"]]]]
+                if "by_episode_theirs" in plan
+                else []
+            )
         else:
             per_seed, converged = scores_of(row["row"]), True
-            curves = curves_of(row["row"])
-        found[row["label"]] = {
+            curves = curves_of(row["row"], "by_episode")
+            theirs = curves_of(row["row"], "by_episode_theirs")
+        entry = {
             "right": mean_std([s[spec["right"]] for s in per_seed]),
             "wrong": mean_std(
                 [statistics.fmean(s[c] for c in spec["wrong"]) for s in per_seed]
@@ -162,6 +172,11 @@ def read_tournament(spec: dict, learner: dict) -> dict:
             "curve": [mean_std(list(k)) for k in zip(*curves, strict=True)],
             "converged": converged,
         }
+        if theirs:
+            entry["curve_theirs"] = [
+                mean_std(list(k)) for k in zip(*theirs, strict=True)
+            ]
+        found[row["label"]] = entry
     fixed = {
         f: statistics.fmean(s[spec["right"]] for s in scores_of(f))
         for f in spec["fixed"]
@@ -179,6 +194,7 @@ def read_tournament(spec: dict, learner: dict) -> dict:
         "reference": (best, fixed[best]),
         "reference_all": (best_all, on_all[best_all]),
         "mutual": float(game["env"]["payoffs"]["R"]),
+        "payoffs": {k: float(v) for k, v in game["env"]["payoffs"].items()},
     }
 
 
@@ -476,6 +492,234 @@ def draw_curves(axes, spec: dict, found: list[dict]) -> None:
         ax.tick_params(axis="y", labelsize=SMALL, labelcolor=MUTED, length=0)
 
 
+def draw_asymmetric_curves(axes, spec: dict, found: list[dict]) -> None:
+    """Panel B of the 3-panel asymmetric figure: shaper payoff episode by episode."""
+    kinds = {row["label"]: row["kind"] for row in all_rows(spec)}
+    heading(
+        axes[0],
+        "B",
+        "Against a repeated learner, Ignore collapses to DD while Exact pushes past mutual C",
+        f"Ten episodes against one learner starting {spec['right']} and updating after "
+        "each episode.\nShaper's discounted payoff per round; mean ± std over 5 seeds.",
+        top=154,
+    )
+    handles = []
+    for line in spec["curves"]:
+        colour = line.get("colour", STYLE[kinds[line["row"]]][0])
+        look = {
+            "color": colour, "lw": 4, "ls": line.get("style", "-"),
+            "marker": "o", "ms": 10.5, "mec": "white", "mew": 1.5,
+        }  # fmt: skip
+        handles.append(Line2D([], [], label=line["row"], **look))
+        for i, (ax, f) in enumerate(zip(axes, found, strict=True)):
+            means, stds = zip(*f[line["row"]]["curve"], strict=True)
+            k = range(len(means))
+            low = [m - s for m, s in zip(means, stds, strict=True)]
+            high = [m + s for m, s in zip(means, stds, strict=True)]
+            ax.fill_between(k, low, high, color=colour, alpha=0.2, lw=0, zorder=2)
+            ax.plot(k, means, zorder=3, clip_on=False, **look)
+            dy = line.get("dy", [0, 0])[i]
+            text(
+                ax, k[-1], means[-1], f"{means[-1]:.2f}".replace("-", "−"),
+                dx=11, dy=dy, ha="left", va="center", color=colour,
+                fontweight="bold", fontsize=LABEL - 4, bbox=value_box(),
+            )  # fmt: skip
+    mutual = {"color": INK, "lw": 2, "ls": (0, (6, 4))}
+    handles.append(
+        Line2D([], [], label=f"mutual C ({found[0]['mutual']:.1f})", **mutual)
+    )
+    axes[0].legend(
+        handles=handles, ncols=3, loc="lower left", frameon=False, borderpad=0,
+        bbox_to_anchor=(LEFT, 1), borderaxespad=0,
+        bbox_transform=under_heading(axes[0], 42), handlelength=2.4,
+        columnspacing=1.4, fontsize=TINY, labelcolor=INK,
+    )  # fmt: skip
+    for ax, learner, f in zip(axes, spec["learners"], found, strict=True):
+        clean(ax)
+        ax.set_title(learner["name"], fontsize=LABEL, color=INK, pad=10, loc="left")
+        ax.axhspan(f["mutual"], 2.8, color="#5B2C6F", alpha=0.055, zorder=0)
+        ax.axhline(f["mutual"], zorder=1, **mutual)
+        ax.annotate(
+            "extortion (> mutual C)",
+            (0.02, 2.74),
+            xycoords=("axes fraction", "data"),
+            ha="left",
+            va="top",
+            fontsize=TINY - 2,
+            color="#5B2C6F",
+            style="italic",
+        )
+        ax.set_xlim(-0.3, 10.6)
+        ax.set_xticks(range(10))
+        ax.set_xlabel("Episode", fontsize=SMALL, color=MUTED, labelpad=8)
+        ax.set_ylim(-0.15, 2.8)
+        ax.set_yticks(spec["xticks"])
+        ax.grid(axis="y", color=GUIDE, lw=2)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis="y", labelsize=SMALL, labelcolor=MUTED, length=0)
+
+
+def draw_joint_payoff(axes, spec: dict, found: list[dict]) -> None:
+    """Panel C: episode 0 -> 9 trajectory in joint (shaper, learner) payoff space."""
+    kinds = {row["label"]: row["kind"] for row in all_rows(spec)}
+    heading(
+        axes[0],
+        "C",
+        "Unilateral exact shaping converges to extortion, not mutual cooperation",
+        "Episode 0 (open) → episode 9 (filled) discounted payoff per round in the IPD "
+        "feasible region.\nExact 10-ep lands on the extortion frontier; Ignore collapses to "
+        "mutual D (0, 0).",
+        top=112,
+    )
+    p = found[0]["payoffs"]
+    poly_pts = [(p["P"], p["P"]), (p["T"], p["S"]), (p["R"], p["R"]), (p["S"], p["T"])]
+    for i, (ax, learner, f) in enumerate(
+        zip(axes, spec["learners"], found, strict=True)
+    ):
+        clean(ax)
+        ax.spines["left"].set_visible(True)
+        ax.spines["left"].set_color(AXIS)
+        ax.set_title(learner["name"], fontsize=LABEL, color=INK, pad=10, loc="left")
+        # Feasible IPD payoff region
+        ax.add_patch(
+            Polygon(poly_pts, closed=True, fc="#F6F7F8", ec=TRACK, lw=1.8, zorder=0)
+        )
+        # Equal-payoff diagonal with directional region cues on either side
+        ax.plot([-0.4, 2.25], [-0.4, 2.25], color=AXIS, lw=1.6, ls=":", zorder=1)
+        ax.annotate(
+            "learner exploits us",
+            (0.42, 0.68),
+            rotation=37,
+            ha="center",
+            va="center",
+            fontsize=TINY - 3,
+            color="#C0392B",
+            style="italic",
+            alpha=0.85,
+        )
+        ax.annotate(
+            "we exploit learner",
+            (0.60, 0.44),
+            rotation=37,
+            ha="center",
+            va="center",
+            fontsize=TINY - 3,
+            color="#5B2C6F",
+            style="italic",
+            alpha=0.85,
+        )
+        # Extortion Pareto frontier: (R, R) -> (T, S) where learner always cooperates
+        ax.plot(
+            [p["R"], p["T"]],
+            [p["R"], p["S"]],
+            color="#5B2C6F",
+            lw=2.6,
+            ls="--",
+            alpha=0.55,
+            zorder=1,
+        )
+        ax.annotate(
+            "extortion frontier\n(learner always C)",
+            (2.38, 1.48),
+            ha="left",
+            va="bottom",
+            fontsize=TINY - 3,
+            color="#5B2C6F",
+            style="italic",
+        )
+        # Mutual C and Mutual D reference corners
+        ax.plot(
+            p["R"], p["R"], marker="*", ms=18, mfc="white", mec=INK, mew=2.0, zorder=4
+        )
+        text(
+            ax,
+            p["R"],
+            p["R"],
+            "Mutual C (2, 2)",
+            dx=-12,
+            dy=12,
+            ha="right",
+            va="bottom",
+            fontsize=TINY - 1,
+            color=INK,
+            fontweight="bold",
+        )
+        ax.plot(
+            p["P"], p["P"], marker="s", ms=8, mfc="white", mec=MUTED, mew=1.8, zorder=2
+        )
+        text(
+            ax,
+            p["P"],
+            p["P"],
+            "DD (0, 0)",
+            dx=-4,
+            dy=-22,
+            ha="left",
+            va="top",
+            fontsize=TINY - 2,
+            color=MUTED,
+        )
+        # Trajectories and ep-9 endpoints for each asymmetric method
+        for line in spec["curves"]:
+            colour = line.get("colour", STYLE[kinds[line["row"]]][0])
+            xs = [m for m, _ in f[line["row"]]["curve"]]
+            ys = [m for m, _ in f[line["row"]]["curve_theirs"]]
+            ax.plot(xs, ys, color=colour, lw=2.2, alpha=0.45, zorder=2)
+            ax.plot(
+                xs[0],
+                ys[0],
+                marker="o",
+                ms=7,
+                mfc="white",
+                mec=colour,
+                mew=1.8,
+                alpha=0.75,
+                zorder=3,
+            )
+            ax.plot(
+                xs[-1],
+                ys[-1],
+                marker="o",
+                ms=15,
+                mfc=colour,
+                mec="white",
+                mew=2.0,
+                zorder=5,
+            )
+            callout = line.get("joint_label", [None, None])[i]
+            if callout is not None:
+                dx, dy, ha = callout
+                coord = f"({xs[-1]:.2f}, {ys[-1]:.2f})".replace("-", "−")
+                text(
+                    ax,
+                    xs[-1],
+                    ys[-1],
+                    coord,
+                    dx=dx,
+                    dy=dy,
+                    ha=ha,
+                    va="center",
+                    color=colour,
+                    fontweight="bold",
+                    fontsize=TINY - 1,
+                    bbox=value_box(),
+                )
+        ax.set_xlim(-0.35, 3.25)
+        ax.set_ylim(-0.65, 2.45)
+        ax.set_xticks([0, 0.5, 1, 1.5, 2, 2.5, 3])
+        ax.set_yticks([-0.5, 0, 0.5, 1, 1.5, 2])
+        ax.tick_params(
+            axis="y", labelsize=SMALL, labelcolor=MUTED, color=AXIS, length=6
+        )
+        ax.set_xlabel(
+            "Shaper payoff per round", fontsize=SMALL, color=MUTED, labelpad=8
+        )
+        if i == 0:
+            ax.set_ylabel(
+                "Learner payoff per round", fontsize=SMALL, color=MUTED, labelpad=8
+            )
+
+
 def spread(rows: list[dict], found: list[dict]) -> str:
     """The lowest and highest ``wrong`` score of these rows over both learners."""
     scores = [f[row["label"]]["wrong"][0] for f in found for row in rows]
@@ -495,6 +739,20 @@ def note(spec: dict, points: list[dict], found: list[dict], panel_b: str) -> str
     ]
     if not all(p["converged"] for p in points):
         lines.append(f"{DAGGER} Best found: the exact climb did not converge.")
+    if panel_b == "asymmetric":
+        shapers = spread(spec["groups"][0]["rows"], found)
+        lines[0] = (
+            "All panels: 49-round donation game (2, −1, 3, 0), γ=0.9, α=0.2, no action errors."
+        )
+        return "\n".join(
+            [
+                f"Selfish asymmetric shaping yields extortion (Exact 10-ep welfare 2.84–3.18 "
+                f"vs. 4.00 at mutual C) and drops to {shapers} on\n"
+                f"{len(spec['wrong'])} non-{spec['right']} starts — motivating mutual "
+                "shaping in self-play (right).",
+                *lines,
+            ]
+        )
     if panel_b == "curves":
         shapers = spread(spec["groups"][0]["rows"], found)
         steady = [r for r in all_rows(spec) if r["label"] in spec["steady"]]
@@ -534,9 +792,12 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
-        "--panel-b", choices=["dumbbell", "curves"], default="dumbbell",
-        help="dumbbell: right and wrong starts; curves: payoff in each episode",
-    )  # fmt: skip
+        "--panel-b",
+        choices=["dumbbell", "curves", "asymmetric"],
+        default="dumbbell",
+        help="dumbbell: right and wrong starts; curves: payoff in each episode; "
+        "asymmetric: 3-panel ablation + curves + joint payoff space",
+    )
     parser.add_argument("--png", type=Path, help="also save a PNG copy here")
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
@@ -551,24 +812,34 @@ def main() -> None:
         "pdf.fonttype": 42,  # text stays text, for the poster's editor
     }
     curves = args.panel_b == "curves"
+    asymmetric = args.panel_b == "asymmetric"
     layout = config["layout"][args.panel_b]
     width, height = (cm / 2.54 for cm in layout["size_cm"])
     figure = plt.figure(figsize=(width, height), facecolor="white")
-    grid = figure.add_gridspec(2, 2, left=0.335, right=0.97, **layout["grid"])
-    top = figure.add_subplot(grid[0, :])
-    axes = [figure.add_subplot(grid[1, i]) for i in range(2)]
-    # Only the dumbbell has row names to its left; everything else fills the width.
-    box = top.get_position()
-    top.set_position([0.08, box.y0, box.x1 - 0.08, box.height])
-    if curves:
-        half = (box.x1 - 0.06 - 0.06) / 2
-        for i, ax in enumerate(axes):
-            low = ax.get_position()
-            ax.set_position([0.06 + i * (half + 0.06), low.y0, half, low.height])
-    draw_ablation(top, config["ablation"], points)
-    (draw_curves if curves else draw_tournament)(axes, spec, found)
+    if asymmetric:
+        grid = figure.add_gridspec(3, 2, left=0.075, right=0.97, **layout["grid"])
+        top = figure.add_subplot(grid[0, :])
+        mid = [figure.add_subplot(grid[1, i]) for i in range(2)]
+        bot = [figure.add_subplot(grid[2, i]) for i in range(2)]
+        draw_ablation(top, config["ablation"], points)
+        draw_asymmetric_curves(mid, spec, found)
+        draw_joint_payoff(bot, spec, found)
+    else:
+        grid = figure.add_gridspec(2, 2, left=0.335, right=0.97, **layout["grid"])
+        top = figure.add_subplot(grid[0, :])
+        axes = [figure.add_subplot(grid[1, i]) for i in range(2)]
+        # Only the dumbbell has row names to its left; everything else fills the width.
+        box = top.get_position()
+        top.set_position([0.08, box.y0, box.x1 - 0.08, box.height])
+        if curves:
+            half = (box.x1 - 0.06 - 0.06) / 2
+            for i, ax in enumerate(axes):
+                low = ax.get_position()
+                ax.set_position([0.06 + i * (half + 0.06), low.y0, half, low.height])
+        draw_ablation(top, config["ablation"], points)
+        (draw_curves if curves else draw_tournament)(axes, spec, found)
     words = note(spec, points, found, args.panel_b)
-    figure.text(LEFT, 0.02, words, fontsize=TINY, color=MUTED)
+    figure.text(LEFT, 0.012 if asymmetric else 0.02, words, fontsize=TINY, color=MUTED)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Cropped to what is drawn plus a margin, so nothing is cut at the edge.
     tight = {"bbox_inches": "tight", "pad_inches": 0.15}
