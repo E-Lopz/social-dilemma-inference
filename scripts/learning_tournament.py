@@ -70,10 +70,12 @@ def main() -> None:
 
     out: dict = {"config": config, "ours": {}, "theirs": {}, "discounted": {}}
     out["by_episode"] = {}
+    out["by_episode_theirs"] = {}
     for eta in config["eta"] if args.eta is None else [args.eta]:
         ours = np.zeros((len(config["rows"]), len(config["columns"])))
         theirs = np.zeros_like(ours)
         by_episode = np.zeros((*ours.shape, config["episodes"]))
+        by_episode_theirs = np.zeros((*ours.shape, config["episodes"]))
         for j, column in enumerate(config["columns"]):
             # gamma 1: the score is the plain payoff. The learner's own gamma is below.
             game = learning_game(
@@ -88,11 +90,14 @@ def main() -> None:
                 score = np.mean([payoffs(plain, pi, p) for p in policies], axis=0)
                 ours[i, j], theirs[i, j] = score / env.n_rounds
                 # What the shapers maximise, without the entropy: rounds count gamma^t.
-                by_episode[i, j] = [payoffs(game, pi, p)[0] for p in policies]
+                disc = [payoffs(game, pi, p) for p in policies]
+                by_episode[i, j] = [d[0] for d in disc]
+                by_episode_theirs[i, j] = [d[1] for d in disc]
         discounted = by_episode.mean(axis=2)
         out["ours"][eta], out["theirs"][eta] = ours.tolist(), theirs.tolist()
         out["discounted"][eta] = discounted.tolist()
         out["by_episode"][eta] = by_episode.tolist()
+        out["by_episode_theirs"][eta] = by_episode_theirs.tolist()
         print(f"\neta {eta}, our payoff per round, {config['episodes']} episodes")
         show(config["rows"], config["columns"], ours)
         print("the same, discounted total of an episode (gamma as in training)")
@@ -139,15 +144,18 @@ def assumed(config: dict, env, players: dict, args) -> dict:
     )
     out = {}
     for name, plan in (("one update", one), ("ten episodes", ten)):
-        scores, by_episode = {}, {}
+        scores, by_episode, by_episode_theirs = {}, {}, {}
         for column in config["columns"]:
             other = game_for(column)
             policies, _ = opponents(other, plan.pi)
-            totals = [float(payoffs(other, plan.pi, p)[0]) for p in policies]
+            disc = [payoffs(other, plan.pi, p) for p in policies]
+            totals = [float(d[0]) for d in disc]
             by_episode[column], scores[column] = totals, float(np.mean(totals))
+            by_episode_theirs[column] = [float(d[1]) for d in disc]
         out[name] = {
             "scores": scores,
             "by_episode": by_episode,
+            "by_episode_theirs": by_episode_theirs,
             "objective": objective(game, plan.pi),
             "converged": plan.converged,
         }

@@ -1,0 +1,41 @@
+# Asymmetric opponent-shaping tournament against the fast learner (eta 1.0):
+# compares only policies trained for the same asymmetric task (shaping a Uniform learner)
+# plus fixed strategies as references (no self-play agents).
+env:
+  game: prisoners_dilemma
+  payoffs: {R: 2, S: -1, T: 3, P: 0}
+  n_rounds: 49
+noise: 0.0
+gamma: 0.9
+episodes: 10
+eta: [1.0]
+
+rows: [Exact, First-order-est, Eq7-est, Ignore, TFT, GTFT, Grim, WSLS, AllC, AllD]
+columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
+
+players:
+  Uniform: {kind: memory_one, p: [0.5, 0.5, 0.5, 0.5, 0.5]}
+  AllC: {kind: memory_one, p: [1, 1, 1, 1, 1]}
+  AllD: {kind: memory_one, p: [0, 0, 0, 0, 0]}
+  TFT: {kind: memory_one, p: [1, 1, 0, 1, 0]}
+  GTFT: {kind: memory_one, p: [1, 1, 0.66, 1, 0.66]}
+  WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
+  Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
+  Exact: {kind: shaper, method: exact, run: outputs/shapers/shapers_fast90_ipd/seed0}
+  First-order-est: {kind: shaper, method: linear, run: outputs/shapers/shapers_fast_estimated_ipd/seed42}
+  Eq7-est: {kind: shaper, method: eq7, run: outputs/shapers/shapers_fast_estimated_ipd/seed42}
+  Ignore: {kind: shaper, method: ignore, run: outputs/shapers/shapers_slow90_ipd/seed0}
+
+by_seed:
+  1337:
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed1337}
+    Eq7-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed1337}
+  2024:
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed2024}
+    Eq7-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed2024}
+  3407:
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed3407}
+    Eq7-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed3407}
+  12345:
+    First-order-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed12345}
+    Eq7-est: {run: outputs/shapers/shapers_fast_estimated_ipd/seed12345}
