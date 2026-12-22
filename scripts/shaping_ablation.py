@@ -30,7 +30,6 @@ import json
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from unittest import mock
 
 import numpy as np
 import torch
@@ -38,7 +37,7 @@ import yaml
 from learning_game_checks import climb, exact_path_values, surrogate_gradient
 
 from sdi.agents.fixed import TFT
-from sdi.agents.shaped import PathValues, centred, shaped_signal
+from sdi.agents.shaped import PathValues, eq7_signal, shaped_signal
 from sdi.inference.learning_game import (
     LearningGame,
     learning_game,
@@ -58,47 +57,6 @@ def build(config: dict, name: str, setting: str, **change) -> LearningGame:
     env = make_env(**config["games"][name], n_rounds=s["n_rounds"], noise=0.0)
     options = {"gamma": s["gamma"], "alpha": config["alpha"], "eta": s["eta"]} | change
     return learning_game(env, memory=s["memory"], **options)
-
-
-# --- AdAlign's Eq. 7 ----------------------------------------------------------------------
-
-
-def eq7_signal(
-    values: PathValues,
-    played: np.ndarray,
-    kernel: np.ndarray,
-    *,
-    alpha: float,
-    eta: float,
-) -> np.ndarray:
-    """``shaped_signal`` with only the q2 part of the shaping,
-
-        S_t(a) = Q1(x_t, a) - alpha log pi(a | x_t)
-                 + eta [sum_{k<t} A1(x_k, b_k) Q2(x_t, a)
-                        + sum_b pi2(b) A1(x_t, b) Q2(x_t, a, b)],
-
-    that is without A2 (how we move our own values, q1) and W (which states we visit, w).
-    Only for games without action errors, where ``kernel`` is the identity.
-    """
-    if not np.allclose(kernel, np.eye(len(kernel))):
-        raise ValueError("eq7_signal does not handle action errors")
-    v = values
-    a1 = centred(np.einsum("...a,...ab->...b", v.pi, v.q[..., 0]), v.old)
-    q1 = np.einsum("...b,...ab->...a", v.old, v.q[..., 0])
-    q2 = np.einsum("...b,...ab->...a", v.old, v.q[..., 1])
-    credit = np.take_along_axis(a1, played[..., None], axis=-1)[..., 0]
-    before = np.cumsum(credit, axis=1) - credit
-    same_round = np.einsum("...b,...ab->...a", v.old * a1, v.q[..., 1])
-    soft = q1 - alpha * np.log(np.maximum(v.pi, 1e-300))
-    return centred(soft + eta * (before[..., None] * q2 + same_round), v.pi)
-
-
-class Eq7Learner(training.ShapedLearner):
-    """The first-order method, critics and all, climbing along ``eq7_signal``."""
-
-    def step(self) -> None:
-        with mock.patch.object(training, "shaped_signal", eq7_signal):
-            super().step()
 
 
 # --- runs ---------------------------------------------------------------------------------
@@ -151,8 +109,9 @@ def work(config: dict, seed: int | None, job: tuple) -> dict:
     game, began, extra = build(config, name, setting), time.perf_counter(), {}
     if method in ("eq7", "first_order"):
         assert seed is not None
-        learner = {"eq7": Eq7Learner, "first_order": training.ShapedLearner}[method](
-            game, training.ShapedConfig(**config["training"]), seed
+        terms = "q2" if method == "eq7" else "all"
+        learner = training.ShapedLearner(
+            game, training.ShapedConfig(**config["training"], terms=terms), seed
         )
         for _ in range(config["training"]["iterations"]):
             learner.step()

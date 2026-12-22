@@ -33,7 +33,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from sdi.agents.shaped import PathValues, alignment, shaped_signal
+from sdi.agents.shaped import PathValues, alignment, eq7_signal, shaped_signal
 from sdi.inference.learning_game import LearningGame, softmax
 
 
@@ -50,6 +50,7 @@ class ShapedConfig:
     critic_lr: float = 0.003
     critic_updates: int = 5
     opponent: Literal["estimated", "given"] = "estimated"
+    terms: Literal["all", "q2"] = "all"
 
 
 @dataclass(frozen=True, eq=False)
@@ -251,7 +252,8 @@ class ShapedLearner:
         where = where.reshape(config.batch_size, -1)
         v = self._values(states)
         on_paths = PathValues(v.pi[where], v.old[where], v.q[where], v.w[where])
-        signal = shaped_signal(
+        signal_fn = eq7_signal if config.terms == "q2" else shaped_signal
+        signal = signal_fn(
             on_paths, paths.e[..., 1], game.kernel, alpha=game.alpha, eta=game.eta
         )
         signal *= game.gamma ** np.arange(signal.shape[1])[:, None] / config.batch_size

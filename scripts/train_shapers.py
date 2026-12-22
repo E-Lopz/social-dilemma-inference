@@ -26,7 +26,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
-    methods = ["ignore", "exact", "linear"]
+    methods = ["ignore", "exact", "linear", "eq7"]
     parser.add_argument("--method", choices=methods, required=True)
     parser.add_argument("--noise", type=float, required=True)
     args = parser.parse_args()
@@ -48,7 +48,8 @@ def main() -> None:
         pi = best.pi
         print(f"{args.method}: converged {best.converged}")
     else:
-        run = ShapedConfig(**config["train"])
+        terms = "q2" if args.method == "eq7" else "all"
+        run = ShapedConfig(**config["train"], terms=terms)
         *_, (_, learner) = train_shaped(game, run, args.seed, log_every=10**9)
         pi = learner.policy()
     path = folder / f"{args.method}_noise{args.noise}.npz"

@@ -89,6 +89,36 @@ def shaped_signal(
     return centred(signal, v.pi)
 
 
+def eq7_signal(
+    values: PathValues,
+    played: np.ndarray,
+    kernel: np.ndarray,
+    *,
+    alpha: float,
+    eta: float,
+) -> np.ndarray:
+    """``shaped_signal`` with only the ``q2`` part of the shaping (AdAlign Eq. 7),
+
+        S_t(a) = Q1(x_t, a) - alpha log pi(a | x_t)
+                 + eta [sum_{k<t} A1(x_k, b_k) Q2(x_t, a)
+                        + sum_b pi2(b) A1(x_t, b) Q2(x_t, a, b)],
+
+    omitting A2 (how we move our own values, q1) and W (which states we visit, w).
+    """
+    v = values
+    a1 = centred(np.einsum("...a,...ab->...b", v.pi, v.q[..., 0]), v.old)
+    q1 = np.einsum("...b,...ab->...a", v.old, v.q[..., 0])
+    q2 = np.einsum("...b,...ab->...a", v.old, v.q[..., 1])
+    soft = q1 - alpha * np.log(np.maximum(v.pi, 1e-300))
+
+    def at_played(x: np.ndarray) -> np.ndarray:
+        return np.take_along_axis(x @ kernel, played[..., None], axis=-1)[..., 0]
+
+    g = _before(at_played(v.old * a1) / at_played(v.old))
+    same_round = np.einsum("...b,...ab->...a", v.old * a1, v.q[..., 1])
+    return centred(soft + eta * (g[..., None] * q2 + same_round), v.pi)
+
+
 def _before(x: np.ndarray) -> np.ndarray:
     """``sum_{k<t} x_k``."""
     return np.cumsum(x, axis=1) - x

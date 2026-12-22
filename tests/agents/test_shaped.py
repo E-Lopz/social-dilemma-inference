@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from sdi.agents.fixed import memory_one
-from sdi.agents.shaped import PathValues, alignment, shaped_signal
+from sdi.agents.shaped import PathValues, alignment, eq7_signal, shaped_signal
 from sdi.envs import IteratedMatrixGame, prisoners_dilemma
 from sdi.inference.learning_game import (
     backward,
@@ -179,6 +179,26 @@ def test_the_opponents_true_policy_is_only_played_against(hidden, monkeypatch):
 
     monkeypatch.setattr(shaped, "play_paths", play)
     for _ in range(3):
+        learner.step()
+    assert np.isfinite(learner.policy()).all()
+    assert np.abs(learner.policy() - 0.5).max() > 0.01
+
+
+def test_eq7_signal_reduces_to_shaped_signal_at_eta_zero_and_trains():
+    game, _ = game_and_policy(0.0, "full", 0)
+    learner = ShapedLearner(game, ShapedConfig(10, 64, 0.05, terms="q2"), seed=0)
+    paths = play_paths(game, learner._pi, learner._real, 32, np.random.default_rng(0))
+    states, where = np.unique(paths.x[:, :-1], return_inverse=True)
+    where = where.reshape(32, -1)
+    v = learner._values(states)
+    on_paths = PathValues(v.pi[where], v.old[where], v.q[where], v.w[where])
+    np.testing.assert_allclose(
+        eq7_signal(on_paths, paths.e[..., 1], game.kernel, alpha=game.alpha, eta=0.0),
+        shaped_signal(
+            on_paths, paths.e[..., 1], game.kernel, alpha=game.alpha, eta=0.0
+        ),
+    )
+    for _ in range(5):
         learner.step()
     assert np.isfinite(learner.policy()).all()
     assert np.abs(learner.policy() - 0.5).max() > 0.01
