@@ -6,7 +6,7 @@ no branch of this repo, so nothing here relies on it.
 
 **Scope.** This file stays on the report's own model: one known learner, its objective, and
 two ways to climb it. It is the fixed reference; it changes only if the report's
-model does. Everything that goes beyond the report (tournaments against learners) is in
+model does. The experiments with learners over ten episodes are in
 [learning_game_experiments.md](learning_game_experiments.md).
 
 **Removed for now (2026-12-19):** the two sampled methods with the exact gradient (`ratio`, which
@@ -30,7 +30,7 @@ payoffs, the opponent's start and its learning rule. Both methods read that same
   errors, up to 4 episodes).
 - `linear`, with every episode enumerated = the gradient of the report's own objective.
   Its gap to exact shrinks 4 times when eta halves, as the report proves.
-- With no learning, the exact solver is our older planner.
+- With no learning, the exact solver is the variational soft Bellman backup.
 
 Trained on the same game from the same uniform start (score J; 600 steps of 512 episodes):
 
