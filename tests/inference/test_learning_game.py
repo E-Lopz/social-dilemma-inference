@@ -1,4 +1,4 @@
-"""The exact backup against autograd on the definition, and against the old planner."""
+"""The exact backup against autograd on the definition, and against the soft Bellman backup."""
 
 import dataclasses
 
@@ -8,7 +8,6 @@ import torch
 
 from sdi.agents.fixed import TFT
 from sdi.envs import IteratedMatrixGame, prisoners_dilemma
-from sdi.inference.history_planner import history_tree, plan
 from sdi.inference.learning_game import (
     MEMORIES,
     episode_weights,
@@ -20,7 +19,7 @@ from sdi.inference.learning_game import (
     softmax,
     solve,
 )
-from sdi.inference.opponent_types import TableType
+from sdi.inference.soft_bellman import soft_backup
 
 PD = prisoners_dilemma(R=2.0, S=-1.0, T=3.0, P=0.0)
 
@@ -83,20 +82,19 @@ def test_gradient_is_autograd_of_the_definition(memory, rho, weights):
         np.testing.assert_allclose(ours.gradient(game, pi), expected, atol=1e-12)
 
 
-def test_without_learning_it_is_the_old_planner():
-    """K = 0 is the archived filter and planner, here with one known opponent."""
+def test_without_learning_it_is_the_soft_bellman_backup():
+    """K = 0 is the variational backup against one known, fixed opponent."""
     env = IteratedMatrixGame(PD, n_rounds=4, noise=0.05)
     game = learning_game(
         env, memory="full", gamma=1.0, alpha=0.3, eta=1.0, weights=(1.0,), opponent=TFT,
         floor=1e-9,
     )  # fmt: skip
-    tree = history_tree(env, [TableType(env, TFT)], np.ones(1))
-    policy, _ = plan(env, tree, alpha=0.3, care=np.zeros(1))
+    policy = soft_backup(env, TFT, alpha=0.3, method="variational").policy
     solution = solve(game, seed=0, n_starts=1)
     w = reach(game, solution.pi, opponents(game, solution.pi)[0][0])
     assert solution.converged
     for s, expected in zip(game.rounds, policy, strict=True):
-        error = np.abs(solution.pi[s] - expected).max(axis=1)
+        error = np.abs(solution.pi[s] - expected[game.last[s]]).max(axis=1)
         assert (w[s] * error).max() < 1e-5
 
 

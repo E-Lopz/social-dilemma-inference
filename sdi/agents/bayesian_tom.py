@@ -242,33 +242,6 @@ class ReciprocatorBeliefs:
         self._log_lik = np.zeros((batch_size, 2, len(self.type_names)))
 
     @property
-    def evidence(self) -> np.ndarray:
-        """``[game, player, type]``: the sum of log-likelihoods so far (a copy). With
-        the last executed actions it is all the model remembers; see ``resume``."""
-        if self._log_lik is None:
-            raise RuntimeError("call reset first")
-        return self._log_lik.copy()
-
-    def resume(self, last: np.ndarray, evidence: np.ndarray) -> None:
-        """Continue games from a given point instead of from the start.
-
-        Args:
-            last: ``last[game, player]``, the latest executed actions, -1 for a player
-                that has not acted yet.
-            evidence: what ``evidence`` returned at that point. Copied.
-        """
-        last = np.array(last)
-        evidence = np.array(evidence, dtype=float)
-        if last.ndim != 2 or last.shape[1] != 2 or not np.isin(last, (-1, 0, 1)).all():
-            raise ValueError("last must have shape (games, 2) and entries -1, 0 or 1")
-        if evidence.shape != (len(last), 2, len(self.type_names)):
-            raise ValueError(
-                f"evidence must have shape {(len(last), 2, len(self.type_names))}, "
-                f"got {evidence.shape}"
-            )
-        self._last, self._log_lik = last, evidence
-
-    @property
     def beliefs(self) -> np.ndarray:
         """``B[game, player, type]``: probability that ``player`` is of ``type``."""
         if self._log_lik is None:

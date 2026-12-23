@@ -1,6 +1,5 @@
-# configs/learning_tournament.yaml against the fast learner only (eta 1), with the Exact row
-# replaced by the converged climb of configs/shapers_fast90_ipd.yaml (the old one stopped at
-# 800 steps). First order and Ignore are those of configs/shapers_ipd.yaml, as before. The fast
+# The learner tournament against the fast learner (eta 1). Exact is the converged climb of
+# configs/shapers_fast90_ipd.yaml; First-order and Ignore are configs/shapers_ipd.yaml's. The fast
 # column of docs/figures/fig_asymmetric.pdf; its ten-episode plan is the control, run with
 # --assume Uniform --start tft --eta 1.0.
 env:
@@ -15,7 +14,7 @@ eta: [1.0]       # the shapers were trained for 1.0
 rows: [Exact, First-order, First-order-est, Ignore, AdAlign-tab, LOQA-paper, LOQA-tab, Naive-tab, TFT, GTFT, Grim, WSLS, AllC, AllD]
 columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
 
-# Who trained against whom, as in configs/learning_tournament.yaml:
+# Who trained against whom:
 #   vs. Uniform (eta 1): Exact, First-order (told the learner's policy), First-order-est
 #                (estimates it from the moves), Ignore
 #   self-play:   AdAlign-tab, LOQA-paper, LOQA-tab, Naive-tab
@@ -29,7 +28,8 @@ players:
   WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
   Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
   AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed42}
-  # LOQA rows: see configs/learning_tournament.yaml.
+  # LOQA rows: final tables of LOQA's own code, run by scripts/run_loqa_nstep.py of commit 2d743cb
+  # (docs/decisions.md, 2026-12-20).
   LOQA-paper: {kind: memory_one, p: [0.999183, 0.999166, 0.007228, 0.99938, 0.004668]}
   LOQA-tab: {kind: memory_one, p: [1.0, 1.0, 0.000008, 0.006339, 0.000009]}
   Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed42}

@@ -8,10 +8,10 @@ Playing episodes, the training loop, and running experiments from configs. It us
 | `rollout.py` | `play` collects whole episodes between any two agents, as numpy arrays. |
 | `loop.py` | `one_side` turns one player's side of a batch into encoded PyTorch tensors. `learning_step` updates both players in the order of AdAlign's Algorithm 1, and `train` repeats it. |
 | `self_play.py` | `PastAgents`, a replay buffer of past agents, and `train_self_play`, which trains one player against it. |
-| `loqa.py` | LOQA's loop (`loqa_step`, `train_loqa`) and `run_loqa`, which runs a config and saves it. It has its own `main`, with a required `--iterations`. |
-| `experiment.py` | Runs a config from start to finish and saves the results. The scripts call its `main`. |
 | `exact.py` | `every_episode` plays every possible episode of a short game, and `train_exact` trains on them with AdAlign's exact gradients. This is the ground truth for AdAlign on sampled episodes. |
 | `experiment.py` | Runs a config from start to finish and saves the run, and `load_run` loads a saved run again. The scripts call its `main`. |
+| `loqa.py` | LOQA's loop (`loqa_step`, `train_loqa`) and `run_loqa`, which runs a config and saves it. It has its own `main`, with a required `--iterations`. |
+| `shaped.py` | Trains the first-order shaper against one learner from played episodes (`scripts/train_shapers.py`). `terms` picks all three shaping terms or q2 only. |
 
 ## Configs
 
@@ -31,8 +31,8 @@ versions apart:
 | | Tabular policies | RNN (GRU) policies |
 |---|---|---|
 | Naive learners | `naive_tabular` | `naive_rnn` |
-| LOQA | `loqa_tabular` | `loqa_rnn` (not written yet) |
 | AdAlign | `adalign_tabular` | `adalign_rnn` |
+| LOQA | `loqa_tabular` | `loqa_rnn` (not written yet) |
 
 For example, `naive_rnn` means `scripts/train_naive_rnn.py`, `configs/naive_rnn_<game>.yaml` and
 `outputs/naive_rnn/`:

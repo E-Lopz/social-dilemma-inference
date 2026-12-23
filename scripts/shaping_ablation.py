@@ -1,9 +1,9 @@
 """How much of the gain from shaping one learner does each method recover?
 
-    uv run python scripts/shaping_ablation.py fixed --config configs/shaping_ablation.yaml
-    uv run python scripts/shaping_ablation.py run --config configs/shaping_ablation.yaml --seed 42
-    uv run python scripts/shaping_ablation.py table --config configs/shaping_ablation.yaml
-    uv run python scripts/shaping_ablation.py check --config configs/shaping_ablation.yaml --seed 0
+    uv run python scripts/shaping_ablation.py fixed --config configs/shaping_ablation_estimated.yaml
+    uv run python scripts/shaping_ablation.py run --config configs/shaping_ablation_estimated.yaml --seed 42
+    uv run python scripts/shaping_ablation.py table --config configs/shaping_ablation_estimated.yaml
+    uv run python scripts/shaping_ablation.py check --config configs/shaping_ablation_estimated.yaml --seed 0
 
 Every method trains against the same learner: it starts uniform and updates once. Whatever a
 method believes or maximises, its policy is scored by the exact J = V1(pi, softmax(phi +

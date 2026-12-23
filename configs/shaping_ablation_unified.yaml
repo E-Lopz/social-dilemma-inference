@@ -1,7 +1,7 @@
 # Panel A of docs/figures/fig_asymmetric.pdf (scripts/shaping_ablation.py): how much of the
 # gain from shaping one learner each approximation recovers, as the learner's rate grows.
 # The game of the whole figure: the 49-round donation game of configs/shapers_ipd.yaml and
-# configs/learning_tournament.yaml (memory last_count, gamma 0.9, alpha 0.2, no errors).
+# configs/learning_tournament_fast.yaml (memory last_count, gamma 0.9, alpha 0.2, no errors).
 # One learner that starts uniform and updates once. eta 0.2 is the figure's slow learner,
 # 1.0 its fast one.
 seeds: [42, 1337, 2024, 3407, 12345]
@@ -23,5 +23,5 @@ exact_iterations: {}
 
 # eq7 and first_order learn from played episodes. opponent given: told the learner's true
 # policy, as the shapers of panels B and C (configs/shapers_ipd.yaml); the older
-# configs/shaping_ablation.yaml estimates it from its moves.
+# configs/shaping_ablation.yaml (in commit 2d743cb) estimates it from its moves.
 training: {iterations: 600, batch_size: 512, lr: 0.05, opponent: given}

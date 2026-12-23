@@ -1,6 +1,6 @@
 """A tournament against opponents that learn between episodes.
 
-    uv run python scripts/learning_tournament.py --config configs/learning_tournament.yaml --seed 0
+    uv run python scripts/learning_tournament.py --config configs/learning_tournament_asymmetric_slow.yaml --seed 42
 
 Rows are policies that are played unchanged in every episode, as in the model. Columns are
 learners: each starts from a strategy and after every episode takes the model's step,

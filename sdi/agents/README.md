@@ -91,46 +91,6 @@ are evaluated against. Always Defect walks to every coin; Always Cooperate walks
 coins and away from the other's. `FixedAgent` plays them and `CoinGame.expected_returns`
 scores them exactly.
 
-Ours, to test agents on players they were not told about, all made of the same two walks:
-`tit_for_tat(game, generosity)` (Always Defect while the other took my last coin; GTFT with
-`generosity` 1/3), `opportunist(game)` (Always Cooperate, but takes the other's coin when one
-step does it) and `CoinGrim` (Always Defect for good after its first lost coin; not a table).
-In configs: `coin_baseline` with `strategy` `tit_for_tat`, `generous_tit_for_tat`,
-`opportunist` or `grim`.
-
-## Planners on the Coin Game (`coin_planner.py`) and the reactive agent (`reactive_agent.py`)
-
-`CoinPlannerAgent` plays the history planner on the Coin Game. Like the ToM agent there, it
-chooses each step between Always Cooperate and Always Defect, and plans on the iterated
-matrix game of those two behaviours (payoffs `behaviour_payoffs`). A move is evidence about
-a behaviour, and only when the coin is the partner's; the filter takes it as soft evidence
-(`Planner.update_soft`). With ToM's model of the field it plays like ToM (tested move for
-move on the ToM's own memory). In configs it is `history_planner` in a Coin Game. Its
-temperature is in payoff units: a step pays about a tenth of an IPD round, so use about
-`alpha: 0.02` where the IPD uses 0.1.
-
-`ReactiveAgent` is our second design: told nothing about the field, it learns how the
-opponent answers the last round (one belief per context on a grid), lets the opponent
-change at any time (online changepoints, Adams & MacKay 2007), and plans the rest of the
-game against the mean table. The prior is a mixture of four archetypes (reciprocal, nice,
-nasty, unknown). `CoinReactiveAgent` is the same on the Coin Game's two behaviours, with
-contexts from each player's last revealed behaviour. In configs: `reactive`, with `alpha`,
-`hazard` and `min_noise`. `docs/planner_report.md` compares both designs.
-
-## Filter with a plain backup (`filter_backup.py`)
-
-`FilterBackupAgent` keeps the history planner's forward filter and plans with
-`soft_backup` against the filter's prediction of the next move. It shows how far the plain
-backup gets once the filter is good (`docs/design_comparison.md`): it misses that our move
-changes a reciprocator's memory, so it does much worse than the tree.
-
-## Stress opponents (`stress_opponents.py`)
-
-Players that break our planners' assumptions on purpose. `Switcher` plays one agent for the
-first rounds and another after that (config kind `switcher`, naming two earlier players and
-`at`). `QLearner` learns during the game by tabular Q-learning on the last round (kind
-`q_learner`). `configs/compare_designs_ipd.yaml` uses both.
-
 ## Learning agents
 
 Networks, gradients and optimisers use PyTorch. This folder holds the agents and how each one
@@ -143,8 +103,8 @@ from this folder, but nothing here imports from it.
 | `policy_agent.py` | `Agent`, the interface every agent shares, and `PolicyAgent`, which plays a policy network in one seat and encodes its own observations. |
 | `population.py` | `PopulationAgent`, which lets several agents share one seat, each in its own block of episodes. |
 | `actor_critic.py` | GAE, the losses, the weights, and `ActorCritic`, which is one player's learner. |
-| `loqa.py` | LOQA's losses, `QCritic`, `EpsilonGreedy` and `LOQALearner`. |
 | `adalign.py` | AdAlign (Duque et al., 2024). `exact_values` and `shaping_objective` are exact on short games, where every episode can be listed. `adalign_weights` are its weights for sampled episodes. |
+| `loqa.py` | LOQA's losses, `QCritic`, `EpsilonGreedy` and `LOQALearner`. |
 
 Every algorithm updates its policy with the same `actor_loss` and changes only the weights, through
 a `WeightsFn`. The naive baseline uses `naive_weights`. AdAlign uses `adalign_weights`, which also
@@ -216,84 +176,6 @@ error rate unless given its own `noise=...`, which a game without errors needs. 
 All of them follow the agent interface above, so they can play the fixed and the learned agents;
 `sdi.training.rollout.play` plays any two and gives their rewards.
 
-## Type filter (`type_filter.py`)
-
-`TypeFilterAgent(env, types, alpha=..., rule=...)` is the first agent of our own method.
-Its opponent is one of a list of fixed strategies, and it is not told which. Before
-play it runs a soft Bellman backup against each one; during play it keeps a belief over
-them (`sdi/inference/forward_filter.py`). `rule` says how the two are combined:
-
-| `rule` | Policy | What to know |
-|---|---|---|
-| `exact` | the exact posterior of the graphical model | Optimistic about who the opponent is: it leans towards the type that would pay best, so it defects against tit for tat hoping for an unconditional cooperator. |
-| `sample` | each type's plan, weighted by the belief | Posterior sampling. It keeps trying things, which finds the type out but costs against opponents that punish. |
-| `average` | plan on the Q-values averaged over the belief | QMDP. It never acts to find the type out, so it can settle for less than the best against a type it has not told apart. |
-
-The equations are in the module docstring. The tests check the exact rule against the
-posterior computed by brute force, and the other two against the best policy on the tree
-of histories. It has no "an agent like me" among its types, so it has no model of itself
-or of the ToM agent. Iterated matrix games only, and the game must be symmetric.
-
-    uv run python scripts/tournament.py --config configs/tournament_ipd_filter.yaml --seed 0
-    uv run python scripts/tournament.py --config configs/tournament_stag_hunt_filter.yaml --seed 0
-
-## Table filter (`table_filter.py`)
-
-`TableFilterAgent(env, alpha=..., rule=..., n_grid=...)` needs no list of opponents. It
-assumes a memory-1 opponent and learns its table during the game: one belief per
-observation about how likely the opponent is to cooperate after it. Every round it
-builds an opponent table from those beliefs and plans the rest of the game against it.
-
-| `rule` | Plans against | What to know |
-|---|---|---|
-| `mean` | the expected table | It treats its current guess as the truth, so it never tries a move just to see how the opponent answers. |
-| `sample` | a table drawn from the belief, a new one each round | Some draws are more hopeful than the guess, so it tries things. |
-
-It can only learn a row the opponent actually plays from. What the opponent does after
-mutual cooperation stays unknown until both have cooperated once. So where it starts
-matters a lot:
-
-- With a uniform start it expects an opponent that cooperates half the time whatever
-  happens, so it opens by defecting and loses the opponents that do not forgive.
-- `prior=pseudo_count_prior(grid, expected, strength)` starts it as if it had already
-  seen the strategy `expected` played `strength` times in every situation. Expecting tit
-  for tat makes it open by cooperating, and it then does about as well as the ToM agent.
-  The price: it no longer finds out that it could exploit AllC, and it gives up on AllD
-  slowly.
-
-Two-action symmetric iterated matrix games only. Both tournament configs above enter it
-as `TableMeanTFT` and `TableSampleTFT`.
-
-## Mixture filter (`mixture_filter.py`)
-
-`MixtureFilterAgent(env, types, learners=..., alpha=..., depth=...)` is the two agents
-above as one, and is meant to replace them. Its list holds fixed strategies and
-learners (`sdi/inference/opponent_models.py`), with one belief over all of them.
-
-- With fixed strategies only and `depth=0` it is the type filter's `average` rule,
-  move for move (tested).
-- A learner is the fallback for an opponent that is not on the list. With learners
-  only, the agent is told nothing, like the table filter.
-
-**A learner that has seen nothing predicts a coin flip**, and the best answer to a
-coin flip is to defect. So the learners should start with a small share of the belief
-(`learner_prior` in the configs). They take over only once the fixed strategies have
-failed to predict the opponent.
-
-**`depth` is the backward pass on the belief.** The soft Bellman backup gives a value
-per state against a known opponent. With an unknown opponent the value also depends
-on the belief, so the same recursion runs over what could happen next: each possible
-move of the opponent leads to a new belief. That tree grows fourfold per round, so it
-is run for `depth` rounds and closed with the `average` rule. Each round of depth lets
-the agent count what a move would reveal for one more round. With `depth` at least the
-rounds left it is the best policy on the tree of histories (tested by brute force).
-
-What depth does not do: it only fears what some entry of the list predicts. A deeper
-tree tries more moves to see the answer, which costs against an opponent that never
-forgives unless such a type is on the list.
-
-    uv run python scripts/tournament.py --config configs/tournament_ipd_filter.yaml --seed 0
-
 ## LOQA
 
 LOQA (Aghajohari et al., ICLR 2024) models the opponent as a softmax over its Q-values. It shapes the
@@ -304,3 +186,9 @@ It lives in `loqa.py`, with its own learner instead of a weights function for `A
 a Q-critic, the opponent's Q-values for every action, the opponent's rewards and actions, and its
 own update order. The training loop is in `sdi/training/loqa.py`. `docs/decisions.md` lists what we
 copy from their code, including a bug that `copy_their_bug` reproduces.
+
+## The first-order shaper (`shaped.py`, `state_agent.py`)
+
+`shaped_signal` gives the weight of each of our moves under the report's first-order objective, with
+all three shaping terms (q2, q1, w). `eq7_signal` keeps only q2, AdAlign's Eq. 7. Training is in
+`sdi/training/shaped.py`. `StateAgent` plays a trained policy; in configs it is `shaper`.

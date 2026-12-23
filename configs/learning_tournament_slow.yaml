@@ -1,4 +1,4 @@
-# configs/learning_tournament.yaml against the slow learner: eta 0.2, and the shapers trained
+# The learner tournament against the slow learner: eta 0.2, and the shapers trained
 # for it (configs/shapers_slow90_ipd.yaml: 49 rounds, gamma 0.9, eta 0.2). The slow column of
 # docs/figures/fig_asymmetric.pdf. There is no ten-episode shaper for eta 0.2: its plan is the
 # control, run with --assume Uniform --start tft --eta 0.2.
@@ -14,7 +14,7 @@ eta: [0.2]       # the shapers were trained for 0.2
 rows: [Exact, First-order, First-order-est, Ignore, AdAlign-tab, LOQA-paper, LOQA-tab, Naive-tab, TFT, GTFT, Grim, WSLS, AllC, AllD]
 columns: [Uniform, AllD, AllC, TFT, WSLS, Grim]
 
-# Who trained against whom, as in configs/learning_tournament.yaml:
+# Who trained against whom:
 #   vs. Uniform (eta 0.2): Exact, First-order (told the learner's policy), First-order-est
 #                (estimates it from the moves), Ignore
 #   self-play:   AdAlign-tab, LOQA-paper, LOQA-tab, Naive-tab
@@ -28,7 +28,8 @@ players:
   WSLS: {kind: memory_one, p: [1, 1, 0, 0, 1]}
   Grim: {kind: memory_one, p: [1, 1, 0, 0, 0]}
   AdAlign-tab: {kind: trained, run: outputs/adalign_tabular/adalign_tabular_donation_game/seed42}
-  # LOQA rows: see configs/learning_tournament.yaml.
+  # LOQA rows: final tables of LOQA's own code, run by scripts/run_loqa_nstep.py of commit 2d743cb
+  # (docs/decisions.md, 2026-12-20).
   LOQA-paper: {kind: memory_one, p: [0.999183, 0.999166, 0.007228, 0.99938, 0.004668]}
   LOQA-tab: {kind: memory_one, p: [1.0, 1.0, 0.000008, 0.006339, 0.000009]}
   Naive-tab: {kind: trained, run: outputs/naive_tabular/naive_tabular_donation_game/seed42}

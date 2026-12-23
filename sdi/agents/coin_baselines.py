@@ -19,7 +19,6 @@ from sdi.envs import CoinGame
 from sdi.envs.coin_game import MOVES
 
 MINE = 0  # coin owner, from a player's own side
-OTHER = 2  # a last taker, from a player's own side: the other player
 
 
 def _distance_after_move(game: CoinGame) -> np.ndarray:
@@ -63,51 +62,3 @@ def always_cooperate(game: CoinGame) -> np.ndarray:
 def uniform_random(game: CoinGame) -> np.ndarray:
     """Any move, with equal probability."""
     return np.full((game.n_states, game.n_actions), 1.0 / game.n_actions)
-
-
-# Our opponents, not the LOQA league's: reciprocity and opportunism written as tables on
-# the same two walks, to test agents on players they were not told about.
-
-
-def _robbed(game: CoinGame) -> np.ndarray:
-    """``robbed[obs]``: the other player took my last coin (state memory, as in LOQA)."""
-    return game.unpack(np.arange(game.n_states))[4] == OTHER
-
-
-def tit_for_tat(game: CoinGame, generosity: float = 0.0) -> np.ndarray:
-    """Always Cooperate, but Always Defect while the other player took my last coin,
-    except with probability ``generosity`` per step. The coin version of TFT (GTFT if
-    ``generosity`` > 0): it punishes until the other leaves a coin of mine to me."""
-    robbed = _robbed(game)[:, None]
-    defect = (1.0 - generosity) * robbed
-    return (1.0 - defect) * always_cooperate(game) + defect * always_defect(game)
-
-
-def opportunist(game: CoinGame) -> np.ndarray:
-    """Always Cooperate, except that it takes the other's coin when one step does it."""
-    distance = _distance_after_move(game)
-    owner = game.unpack(np.arange(game.n_states))[3]
-    grab = (owner != MINE) & (distance.min(axis=1) == 0)
-    return np.where(grab[:, None], always_defect(game), always_cooperate(game))
-
-
-class CoinGrim:
-    """Always Cooperate until the other player first takes one of its coins, then Always
-    Defect for the rest of the game. Unlike ``tit_for_tat`` it never forgives, so it is
-    not a table on the state."""
-
-    def __init__(self, game: CoinGame) -> None:
-        self._robbed = _robbed(game)
-        self._tables = np.stack([always_cooperate(game), always_defect(game)])
-        self._angry: np.ndarray | None = None
-
-    def reset(self, batch_size: int) -> None:
-        self._angry = np.zeros(batch_size, dtype=bool)
-
-    def act(self, obs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        if self._angry is None:
-            raise RuntimeError("call reset first")
-        self._angry |= self._robbed[obs]
-        policy = self._tables[self._angry.astype(int), obs]
-        draws = rng.random((len(policy), 1))
-        return (draws > policy.cumsum(axis=1)[:, :-1]).sum(axis=1)
